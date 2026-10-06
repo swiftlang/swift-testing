@@ -34,7 +34,7 @@ public struct _AttachableEncodableWrapper<T> where T: Encodable {
   /// must pass `encodableValue` as an existential box instead of an instance of
   /// `T` because otherwise `_encode` captures a reference to the generic type
   /// `T` which is not guaranteed to conform to `SendableMetatype`.
-  private var _encode: @Sendable (_ encodableValue: any Encodable, _ body: (UnsafeRawBufferPointer) throws(any Error) -> Void) throws(any Error) -> Void
+  private var _encode: @Sendable (_ encodableValue: any Encodable) throws(any Error) -> any ContiguousBytes
 
 #if canImport(Combine)
   /// Initialize an instance of this type representing a given encodable value
@@ -50,27 +50,24 @@ public struct _AttachableEncodableWrapper<T> where T: Encodable {
     } else if encoder is JSONEncoder {
       _encodingFormat = .json
     }
-    _encode = { encodableValue, body in
-      let buffer = try encoder.encode(encodableValue)
-      try buffer.withUnsafeBytes(body)
+    _encode = { encodableValue in
+      try encoder.encode(encodableValue)
     }
   }
 #else
   init<E>(encoding encodableValue: T, using encoder: E) where E: PropertyListEncoder & Sendable {
     _encodableValue = encodableValue
     _encodingFormat = .propertyListFormat(encoder.outputFormat)
-    _encode = { encodableValue, body in
-      let buffer = try encoder.encode(encodableValue)
-      try buffer.withUnsafeBytes(body)
+    _encode = { encodableValue in
+      try encoder.encode(encodableValue)
     }
   }
 
   init<E>(encoding encodableValue: T, using encoder: E) where E: JSONEncoder & Sendable {
     _encodableValue = encodableValue
     _encodingFormat = .json
-    _encode = { encodableValue, body in
-      let buffer = try encoder.encode(encodableValue)
-      try buffer.withUnsafeBytes(body)
+    _encode = { encodableValue in
+      try encoder.encode(encodableValue)
     }
   }
 #endif
@@ -86,11 +83,24 @@ extension _AttachableEncodableWrapper: AttachableWrapper {
   }
 
   public func withUnsafeBytes<R>(for attachment: borrowing Attachment<_AttachableEncodableWrapper>, _ body: (UnsafeRawBufferPointer) throws(any Error) -> R) throws(any Error) -> R {
-    var result: R!
-    try _encode(_encodableValue) { buffer in
-      result = try body(buffer)
+    let buffer = try _encode(_encodableValue)
+    return try buffer.withUnsafeBytes(body)
+  }
+
+  @available(_spanAPI, *)
+  @_lifetime(borrow self)
+  public borrowing func span(for attachment: borrowing Attachment<Self>) throws(any Error) -> AttachableSpan {
+    let buffer = try _encode(_encodableValue)
+
+    // JSONEncoder and PropertyListEncoder both produce Data, which can directly
+    // produce an AttachableSpan for us. Other ContiguousBytes-conforming types
+    // (if any apply!) may or may not have a Span property and must be copied.
+    guard let buffer = buffer as? Data else {
+      let buffer = buffer.withUnsafeBytes { ContiguousArray($0) }
+      return AttachableSpan(viewing: buffer)
     }
-    return result
+
+    return AttachableSpan(viewing: buffer)
   }
 
   public borrowing func preferredName(for attachment: borrowing Attachment<_AttachableEncodableWrapper>, basedOn suggestedName: String) -> String {

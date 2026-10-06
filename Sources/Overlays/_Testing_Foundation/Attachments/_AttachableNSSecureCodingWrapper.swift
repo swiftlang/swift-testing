@@ -45,7 +45,15 @@ extension _AttachableNSSecureCodingWrapper: AttachableWrapper {
     _encodableValue
   }
 
-  public func withUnsafeBytes<R>(for attachment: borrowing Attachment<_AttachableNSSecureCodingWrapper>, _ body: (UnsafeRawBufferPointer) throws(any Error) -> R) throws(any Error) -> R {
+  /// Get the serialized representation of the wrapped object.
+  ///
+  /// - Parameters:
+  ///   - attachment: The attachment that is requesting a buffer or span.
+  ///
+  /// - Returns: A serialized representation of the wrapped object.
+  ///
+  /// - Throws: Any error that occurred while serializing the wrapped object.
+  private func _data(for attachment: borrowing Attachment<_AttachableNSSecureCodingWrapper>) throws(any Error) -> Data {
     var data = try NSKeyedArchiver.archivedData(withRootObject: _encodableValue, requiringSecureCoding: true)
 
     // BUG: Foundation does not offer a variant of
@@ -58,7 +66,17 @@ extension _AttachableNSSecureCodingWrapper: AttachableWrapper {
       data = try PropertyListSerialization.data(fromPropertyList: plist, format: _propertyListFormat, options: 0)
     }
 
-    return try data.withUnsafeBytes(body)
+    return data
+  }
+
+  public func withUnsafeBytes<R>(for attachment: borrowing Attachment<_AttachableNSSecureCodingWrapper>, _ body: (UnsafeRawBufferPointer) throws(any Error) -> R) throws(any Error) -> R {
+    return try _data(for: attachment).withUnsafeBytes(body)
+  }
+
+  @available(_spanAPI, *)
+  @_lifetime(borrow self)
+  public borrowing func span(for attachment: borrowing Attachment<_AttachableNSSecureCodingWrapper>) throws(any Error) -> AttachableSpan {
+    return try AttachableSpan(viewing: _data(for: attachment))
   }
 
   public borrowing func preferredName(for attachment: borrowing Attachment<_AttachableNSSecureCodingWrapper>, basedOn suggestedName: String) -> String {

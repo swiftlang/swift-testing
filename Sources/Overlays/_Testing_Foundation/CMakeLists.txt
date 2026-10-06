@@ -18,6 +18,7 @@ add_library(_Testing_Foundation
   Attachments/Data+Attachable.swift
   Attachments/Attachable+Encodable+NSSecureCoding.swift
   Attachments/Attachable+Encodable.swift
+  Attachments/AttachableSpan+Data.swift
   Events/Clock+Date.swift
   ReexportTesting.swift)
 

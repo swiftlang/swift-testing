@@ -187,6 +187,12 @@ struct AttachmentTests {
         try Array(string.utf8).withUnsafeBytes(body)
       }
 
+      @available(_spanAPI, *)
+      @_lifetime(borrow self)
+      func span(for attachment: borrowing Attachment<Self>) -> AttachableSpan {
+        AttachableSpan(viewing: string.utf8Span)
+      }
+
       func preferredName(for attachment: borrowing Attachment<Self>, basedOn suggestedName: String) -> String {
         ""
       }
@@ -233,11 +239,18 @@ struct AttachmentTests {
 #if !SWT_NO_FILE_CLONING
   @Test func cloneAttachment() async throws {
     struct MyFileClonable: Attachable, FileClonable {
-      var withUnsafeBytesCalled: Confirmation
+      var withUnsafeBytesOrSpanCalled: Confirmation
 
       func withUnsafeBytes<R>(for attachment: borrowing Attachment<Self>, _ body: (UnsafeRawBufferPointer) throws -> R) throws -> R {
-        withUnsafeBytesCalled()
+        withUnsafeBytesOrSpanCalled()
         return try Array<UInt8>().withUnsafeBytes(body)
+      }
+
+      @available(_spanAPI, *)
+      @_lifetime(borrow self)
+      func span(for attachment: borrowing Attachment<Self>) throws(any Error) -> AttachableSpan {
+        withUnsafeBytesOrSpanCalled()
+        return AttachableSpan(viewing: [])
       }
 
       var cloneCalled: Confirmation
@@ -248,9 +261,9 @@ struct AttachmentTests {
       }
     }
 
-    try await confirmation("withUnsafeBytes(for:_:) called", expectedCount: 0) { withUnsafeBytesCalled in
+    try await confirmation("withUnsafeBytes(for:_:) or span(for:) called", expectedCount: 0) { withUnsafeBytesOrSpanCalled in
       try await confirmation("clone(toFileAtPath:) called") { cloneCalled in
-        let attachableValue = MyFileClonable(withUnsafeBytesCalled: withUnsafeBytesCalled, cloneCalled: cloneCalled)
+        let attachableValue = MyFileClonable(withUnsafeBytesOrSpanCalled: withUnsafeBytesOrSpanCalled, cloneCalled: cloneCalled)
         _ = try Attachment(attachableValue).write(toFileInDirectoryAtPath: "/not/real/directory/")
       }
     }
@@ -1197,6 +1210,16 @@ struct MyAttachable: Attachable, ~Copyable {
       try body(.init(buffer))
     }
   }
+
+  @available(_spanAPI, *)
+  @_lifetime(borrow self)
+  func span(for attachment: borrowing Attachment<Self>) throws(any Error) -> AttachableSpan {
+    if let errorToThrow {
+      throw errorToThrow
+    }
+
+    return AttachableSpan(viewing: string.utf8Span)
+  }
 }
 
 @available(*, unavailable)
@@ -1212,6 +1235,13 @@ struct MySendableAttachable: Attachable, Sendable {
       try body(.init(buffer))
     }
   }
+
+  @available(_spanAPI, *)
+  @_lifetime(borrow self)
+  func span(for attachment: borrowing Attachment<Self>) -> AttachableSpan {
+    #expect(attachment.attachableValue.string == string)
+    return AttachableSpan(viewing: string.utf8Span)
+  }
 }
 
 struct MySendableAttachableWithDefaultByteCount: Attachable, Sendable {
@@ -1222,6 +1252,12 @@ struct MySendableAttachableWithDefaultByteCount: Attachable, Sendable {
     return try string.withUTF8 { buffer in
       try body(.init(buffer))
     }
+  }
+
+  @available(_spanAPI, *)
+  @_lifetime(borrow self)
+  func span(for attachment: borrowing Attachment<Self>) -> AttachableSpan {
+    return AttachableSpan(viewing: string.utf8Span)
   }
 }
 

@@ -137,7 +137,11 @@ extension ABI.EncodedAttachment: JSON.Encodable {
         result["path"] = path.jsonValue(in: context)
       } else if V.includesExperimentalFields {
         do {
-          try attachment.withUnsafeBytes(encodeBytes)
+          // Always use `withUnsafeBytes(for:_:)` rather than `span(for:)` here
+          // because third-party `Attachable` types may not have implemented the
+          // latter yet and the default implementation must impose a copy.
+          @diagnose(DeprecatedDeclaration, as: ignored)
+          let _ = try attachment.withUnsafeBytes(encodeBytes)
         } catch {
           // An error occurred while serializing the attachment. Encode it
           // separately for recovery on the calling side.
@@ -180,6 +184,7 @@ extension ABI.EncodedAttachment: Attachable {
   /// a request for the underlying attachment's bytes.
   fileprivate struct BytesUnavailableError: Error {}
 
+  @available(swift, deprecated: 100000.0)
   public borrowing func withUnsafeBytes<R>(for attachment: borrowing Attachment<Self>, _ body: (UnsafeRawBufferPointer) throws(any Error) -> R) throws(any Error) -> R {
     switch kind {
     case let .savedAtPath(path):
@@ -200,7 +205,36 @@ extension ABI.EncodedAttachment: Attachable {
     case let .inMemory(bytes):
       return try bytes.withUnsafeBytes(body)
     case let .abstract(attachment):
-      return try attachment.withUnsafeBytes(body)
+      let result = try attachment.withUnsafeBytes(body)
+      return result
+    case let .error(error):
+      throw error
+    }
+  }
+
+  @available(_spanAPI, *)
+  @_lifetime(borrow self)
+  public borrowing func span(for attachment: borrowing Attachment<Self>) throws(any Error) -> AttachableSpan {
+    switch kind {
+    case let .savedAtPath(path):
+#if !SWT_NO_FILE_IO
+#if !SWT_NO_FOUNDATION
+      // Leverage Foundation's file-mapping logic since we're using Data anyway.
+      let url = URL(fileURLWithPath: path, isDirectory: false)
+      let bytes = try Data(contentsOf: url, options: [.mappedIfSafe])
+#else
+      let fileHandle = try FileHandle(forReadingAtPath: path)
+      let bytes = try fileHandle.readToEnd()
+#endif
+      return AttachableSpan(owner: bytes, span: bytes.span)
+#else
+      // Cannot read the attachment from disk on this platform.
+      throw BytesUnavailableError()
+#endif
+    case let .inMemory(bytes):
+      return AttachableSpan(viewing: bytes)
+    case let .abstract(attachment):
+      return try AttachableSpan(owner: attachment, span: attachment.span)
     case let .error(error):
       throw error
     }

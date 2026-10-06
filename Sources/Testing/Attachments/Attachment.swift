@@ -135,7 +135,15 @@ public struct AnyAttachable: AttachableWrapper, Sendable, Copyable {
 
   init<A>(_ attachment: Attachment<A>) where A: Attachable & Sendable & ~Copyable {
     _estimatedAttachmentByteCount = { attachment.attachableValue.estimatedAttachmentByteCount }
-    _withUnsafeBytes = { try attachment.withUnsafeBytes($0) }
+    _withUnsafeBytes = {
+      @diagnose(DeprecatedDeclaration, as: ignored)
+      let _ = try attachment.withUnsafeBytes($0)
+    }
+    if #available(_spanAPI, *) {
+      // The compiler cannot see that the lifetime of `attachment.span` is bound
+      // to that of `self`, so we must use `_overrideLifetime()` to show it.
+      _span = { try _overrideLifetime(attachment.span, borrowing: $0) } as _Span
+    }
     _preferredName = { attachment.attachableValue.preferredName(for: attachment, basedOn: $0) }
 #if !SWT_NO_FILE_CLONING
     _clone = { attachment.attachableValue.clone(toFileAtPath: $0, for: attachment) }
@@ -160,6 +168,28 @@ public struct AnyAttachable: AttachableWrapper, Sendable, Copyable {
       result = try body(bytes)
     }
     return result
+  }
+
+  /// The type of the `_span` property, which provides the implementation of
+  /// ``span(for:)``.
+  ///
+  /// Because stored properties cannot have availability annotations, `_span`
+  /// is stored as an existential. We use this type to recover its value.
+  @available(_spanAPI, *)
+  private typealias _Span = @_lifetime(borrow anyAttachable) @Sendable (_ anyAttachable: borrowing AnyAttachable) throws(any Error) -> AttachableSpan
+
+  /// The implementation of ``span(for:)`` borrowed from the original
+  /// attachment.
+  ///
+  /// Because stored properties cannot have availability annotations, this
+  /// closure is stored as an existential.
+  private var _span: (any Sendable)?
+
+  @available(_spanAPI, *)
+  @_lifetime(borrow self)
+  public borrowing func span(for attachment: borrowing Attachment<Self>) throws(any Error) -> AttachableSpan {
+    let span = _span as! _Span
+    return try span(self)
   }
 
   /// The implementation of ``preferredName(for:basedOn:)`` borrowed from the
@@ -336,8 +366,12 @@ extension Attachment where AttachableValue: ~Copyable {
   /// }
   public static func record(_ attachment: consuming Self, sourceLocation: SourceLocation = #Testing::sourceLocation) {
     do {
-      let bufferCopy = try attachment.withUnsafeBytes { Array($0) }
-      Attachment<Array>.record(bufferCopy, sourceLocation: sourceLocation)
+      // Always use `withUnsafeBytes(for:_:)` rather than `span(for:)` here
+      // because third-party `Attachable` types may not have implemented the
+      // latter yet and the default implementation must impose a copy.
+      @diagnose(DeprecatedDeclaration, as: ignored)
+      let bufferCopy = try attachment.withUnsafeBytes { ContiguousArray($0) }
+      Attachment<ContiguousArray>.record(bufferCopy, sourceLocation: sourceLocation)
     } catch {
       let sourceContext = SourceContext(backtrace: .current(), sourceLocation: sourceLocation)
       Issue(kind: .valueAttachmentFailed(error), severity: .warning, comments: [], sourceContext: sourceContext).record()
@@ -396,8 +430,31 @@ extension Attachment where AttachableValue: ~Copyable {
   ///   @Available(Swift, introduced: 6.2)
   ///   @Available(Xcode, introduced: 26.0)
   /// }
+  @available(swift, deprecated: 100000.0, message: "Call 'span' instead of 'withUnsafeBytes(_:)'.")
   @inlinable public borrowing func withUnsafeBytes<R>(_ body: (UnsafeRawBufferPointer) throws(any Error) -> R) throws(any Error) -> R {
     try attachableValue.withUnsafeBytes(for: self, body)
+  }
+
+  /// A span representing the value of this instance's ``attachableValue-2tnj5``
+  /// property.
+  ///
+  /// - Throws: Any error that prevented the creation of the span.
+  ///
+  /// The testing library uses this property when saving an attachment. This
+  /// property calls the ``Attachable/span(for:)`` function on this
+  /// attachment's ``attachableValue-2tnj5`` property.
+  @available(_spanAPI, *)
+  public var span: AttachableSpan {
+    @_lifetime(borrow self)
+    borrowing get throws(AttachableValue.AttachableSpanFailure) {
+      // The compiler cannot see that the lifetime of `attachableValue` is bound
+      // to that of `self`, so we must use `_overrideLifetime()` to show it.
+      @_lifetime(borrow attachment)
+      func make(_ attachableValue: borrowing AttachableValue, for attachment: borrowing Attachment) throws(AttachableValue.AttachableSpanFailure) -> AttachableSpan {
+        try _overrideLifetime(attachableValue.span(for: self), borrowing: attachment)
+      }
+      return try make(attachableValue, for: self)
+    }
   }
 }
 
@@ -443,10 +500,15 @@ extension Attachable where Self: ~Copyable {
     }
 #endif
 
-    try withUnsafeBytes(for: attachment) { buffer in
-      // The underlying `fopen()` call should fail with `EEXIST` if a file
-      // exists at `filePath`.
-      let file = try FileHandle(atPath: filePath, options: [.writeAccess, .creationRequired])
+    // The underlying `fopen()` call should fail with `EEXIST` if a file
+    // exists at `filePath`.
+    let file = try FileHandle(atPath: filePath, options: [.writeAccess, .creationRequired])
+
+    // Always use `withUnsafeBytes(for:_:)` rather than `span(for:)` here
+    // because third-party `Attachable` types may not have implemented the
+    // latter yet and the default implementation must impose a copy.
+    @diagnose(DeprecatedDeclaration, as: ignored)
+    let _ = try withUnsafeBytes(for: attachment) { buffer in
       try file.write(buffer.bytes)
     }
   }

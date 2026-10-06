@@ -35,6 +35,12 @@ extension CIImage: AttachableAsImage, AttachableAsCGImage {
     try withUnsafeBytesImpl(as: imageFormat, body)
   }
 
+  @available(_spanAPI, *)
+  @_lifetime(borrow self)
+  public borrowing func span(as imageFormat: AttachableImageFormat) throws(any Error) -> AttachableSpan {
+    try spanImpl(as: imageFormat)
+  }
+
   public func _copyAttachableValue() -> Self {
     // CIImage is documented as thread-safe, but does not conform to Sendable.
     // It conforms to NSCopying but does not actually copy itself, so there's no

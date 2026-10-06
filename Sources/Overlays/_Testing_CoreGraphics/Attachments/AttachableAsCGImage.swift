@@ -70,11 +70,15 @@ extension AttachableAsCGImage {
     1.0
   }
 
-  /// The shared implementation of ``AttachableAsImage/withUnsafeBytes(as:_:)``
-  /// used by types that conform to ``AttachableAsCGImage``.
+  /// Get the serialized representation of the wrapped image.
   ///
-  /// For documentation, see ``AttachableAsImage/withUnsafeBytes(as:_:)``.
-  package func withUnsafeBytesImpl<R>(as imageFormat: AttachableImageFormat, _ body: (UnsafeRawBufferPointer) throws(any Error) -> R) throws(any Error) -> R {
+  /// - Parameters:
+  ///   - imageFormat: The image format to use when encoding this image.
+  ///
+  /// - Returns: A serialized representation of the wrapped image.
+  ///
+  /// - Throws: Any error that occurred while serializing the wrapped image.
+  private func _data(as imageFormat: AttachableImageFormat) throws(any Error) -> NSMutableData {
     let data = NSMutableData()
 
     // Convert the image to a CGImage.
@@ -114,12 +118,32 @@ extension AttachableAsCGImage {
       throw ImageAttachmentError.couldNotConvertImage
     }
 
+    return data
+  }
+
+  /// The shared implementation of ``AttachableAsImage/withUnsafeBytes(as:_:)``
+  /// used by types that conform to ``AttachableAsCGImage``.
+  ///
+  /// For documentation, see ``AttachableAsImage/withUnsafeBytes(as:_:)``.
+  package func withUnsafeBytesImpl<R>(as imageFormat: AttachableImageFormat, _ body: (UnsafeRawBufferPointer) throws(any Error) -> R) throws(any Error) -> R {
     // Pass the bits of the image out to the body. Note that we have an
     // NSMutableData here so we have to use slightly different API than we would
     // with an instance of Data.
+    let data = try _data(as: imageFormat)
     return try withExtendedLifetime(data) {
       try body(UnsafeRawBufferPointer(start: data.bytes, count: data.length))
     }
+  }
+
+  /// The shared implementation of ``AttachableAsImage/span(as:)``  used by
+  /// types that conform to ``AttachableAsCGImage``.
+  ///
+  /// For documentation, see ``AttachableAsImage/span(as:)``.
+  @available(_spanAPI, *)
+  @_lifetime(borrow self)
+  package func spanImpl(as imageFormat: AttachableImageFormat) throws(any Error) -> AttachableSpan {
+    let data = try _data(as: imageFormat) as Data
+    return AttachableSpan(owner: data, span: data.span)
   }
 }
 #endif

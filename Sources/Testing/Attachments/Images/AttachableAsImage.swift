@@ -81,7 +81,32 @@ public protocol AttachableAsImage {
   ///   @Available(Swift, introduced: 6.3)
   ///   @Available(Xcode, introduced: 26.4)
   /// }
+  @available(swift, deprecated: 100000.0, message: "Implement 'span(as:)' instead of 'withUnsafeBytes(as:_:)'.")
   borrowing func withUnsafeBytes<R>(as imageFormat: AttachableImageFormat, _ body: (UnsafeRawBufferPointer) throws(any Error) -> R) throws(any Error) -> R
+
+  /// The type of error that ``span(as:)`` throws if it fails.
+  ///
+  /// By default, this type equals [`any Error`](https://developer.apple.com/documentation/swift/error).
+  /// If ``span(as:)`` does not throw any errors, it equals [`Never`](https://developer.apple.com/documentation/swift/never).
+  @available(_spanAPI, *)
+  associatedtype AttachableSpanFailure: Error = any Error
+
+  /// Get a span that views a representation of this image in a given image
+  /// format.
+  ///
+  /// - Parameters:
+  ///   - imageFormat: The image format to use when encoding this image.
+  ///
+  /// - Returns: A span viewing memory that represents this instance.
+  ///
+  /// - Throws: Any error that prevented the creation of the span.
+  ///
+  /// The testing library uses this function when saving an image as an
+  /// attachment. The implementation should use `imageFormat` to determine what
+  /// encoder to use.
+  @available(_spanAPI, *)
+  @_lifetime(borrow self)
+  borrowing func span(as imageFormat: AttachableImageFormat) throws(AttachableSpanFailure) -> AttachableSpan
 
   /// Make a copy of this instance to pass to an attachment.
   ///
@@ -121,4 +146,27 @@ extension AttachableAsImage {
   }
 
   public func _deinitializeAttachableValue() {}
+}
+
+@available(_spanAPI, *) // For DocC
+extension AttachableAsImage {
+  @available(_spanAPI, *)
+  @export(implementation)
+  @_documentation(visibility: private)
+  public borrowing func withUnsafeBytes<R>(
+    as imageFormat: AttachableImageFormat,
+    _ body: (UnsafeRawBufferPointer) throws(any Error) -> R
+  ) throws(any Error) -> R {
+    let span = try span(as: imageFormat)
+    return try span.span.withUnsafeBytes(body)
+  }
+
+  @available(_spanAPI, *)
+  @available(*, deprecated, message: "Implement 'span(as:)' instead of 'withUnsafeBytes(as:_:)'.")
+  @_documentation(visibility: private)
+  @_lifetime(borrow self)
+  public borrowing func span(as imageFormat: AttachableImageFormat) throws(any Error) -> AttachableSpan where AttachableSpanFailure == any Error {
+    let bytes = try withUnsafeBytes(as: imageFormat) { ContiguousArray($0) }
+    return AttachableSpan(viewing: bytes)
+  }
 }

@@ -24,5 +24,11 @@ extension Data: Attachable {
   public func withUnsafeBytes<R>(for attachment: borrowing Attachment<Self>, _ body: (UnsafeRawBufferPointer) throws(any Error) -> R) throws(any Error) -> R {
     try withUnsafeBytes(body)
   }
+
+  @available(_spanAPI, *)
+  @_lifetime(borrow self)
+  public borrowing func span(for attachment: borrowing Attachment<Self>) -> AttachableSpan {
+    AttachableSpan(viewing: self)
+  }
 }
 #endif

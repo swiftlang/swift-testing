@@ -208,5 +208,16 @@ extension AttachableAsIWICBitmapSource {
     let byteCount = GlobalSize(global)
     return try body(UnsafeRawBufferPointer(start: baseAddress, count: Int(byteCount)))
   }
+
+  /// The shared implementation of ``AttachableAsImage/span(as:)``  used by
+  /// types that conform to ``AttachableAsIWICBitmapSource``.
+  ///
+  /// For documentation, see ``AttachableAsImage/span(as:)``.
+  @_lifetime(borrow self)
+  package func spanImpl(as imageFormat: AttachableImageFormat) throws(any Error) -> AttachableSpan {
+    // TODO: find a clean way to share references to this memory between an IStream/HGLOBAL and a Swift span
+    let bytes = try withUnsafeBytesImpl(as: imageFormat) { ContiguousArray($0) }
+    return AttachableSpan(bytes)
+  }
 }
 #endif

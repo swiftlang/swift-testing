@@ -1,0 +1,223 @@
+//
+// This source file is part of the Swift.org open source project
+//
+// Copyright (c) 2026 Apple Inc. and the Swift project authors
+// Licensed under Apache License v2.0 with Runtime Library Exception
+//
+// See https://swift.org/LICENSE.txt for license information
+// See https://swift.org/CONTRIBUTORS.txt for Swift project authors
+//
+
+private import _TestingInternals
+
+/// A type representing a contiguous region of memory containing a serialized
+/// representation of a value that conforms to ``Attachable``.
+///
+/// An instance of ``AttachableSpan`` is a non-owning, non-escaping view into
+/// memory. When an instance of ``AttachableSpan`` is created, it inherits the
+/// lifetime of the attachable value owning the contiguous memory, ensuring
+/// temporal safety and avoiding use-after-free errors. Operations on instances
+/// of ``AttachableSpan`` are bounds-checked, ensuring spatial safety and
+/// avoiding buffer overflow errors.
+@available(_spanAPI, *)
+public struct AttachableSpan: ~Escapable {
+  /// An enumeration describing the possible kinds of attachable span.
+  private enum _Kind: ~Escapable {
+    /// The attachable span wraps a plain `Span`.
+    case span(owner: Any?, span: Span<UInt8>)
+
+    /// The attachable span wraps a `UTF8Span`.
+    case utf8Span(owner: Any?, span: UTF8Span)
+  } 
+
+  /// The kind of attachable span.
+  private var _kind: _Kind
+
+  /// Construct an instance of this type that views an empty region of memory.
+	@inlinable
+  @_lifetime(immortal)
+  public init() {
+    self.init(viewing: Span())
+  }
+
+  /// Construct an instance of this type that views the same memory as the given
+  /// span.
+  ///
+  /// - Parameters:
+  ///   - span: The span to view.
+  ///
+  /// The lifetime of the resulting instance of ``AttachableSpan`` equals that
+  /// of `span`.
+  @_lifetime(copy span)
+  public init(viewing span: Span<UInt8>) {
+    _kind = .span(owner: nil, span: span)
+  }
+
+  /// Construct an instance of this type that views the same memory as the given
+  /// span.
+  ///
+  /// - Parameters:
+  ///   - span: The span to view.
+  ///
+  /// The lifetime of the resulting instance of ``AttachableSpan`` equals that
+  /// of `span`.
+  @_lifetime(copy span)
+  public init(viewing span: UTF8Span) {
+    _kind = .utf8Span(owner: nil, span: span)
+  }
+
+  /// Construct an instance of this type that views the same memory as the given
+  /// span and which is owned by `owner`.
+  ///
+  /// - Parameters:
+  ///   - owner: The owner of the memory that `span` views.
+  ///   - span: The span to view.
+  ///
+  /// The lifetime of the resulting instance of ``AttachableSpan`` equals that
+  /// of `owner`. Because the compiler cannot enforce the relationship between
+  /// `owner` and `span`, the caller is responsible for ensuring that `span`
+  /// views memory owned by `owner`.
+  @_lifetime(immortal)
+  @unsafe package init<T>(owner: borrowing T, span: Span<UInt8>) {
+    _kind = .span(owner: copy owner, span: span)
+  }
+
+  /// Construct an instance of this type that views the same memory as the given
+  /// span and which is owned by `owner`.
+  ///
+  /// - Parameters:
+  ///   - owner: The owner of the memory that `span` views.
+  ///   - span: The span to view.
+  ///
+  /// The lifetime of the resulting instance of ``AttachableSpan`` equals that
+  /// of `owner`. Because the compiler cannot enforce the relationship between
+  /// `owner` and `span`, the caller is responsible for ensuring that `span`
+  /// views memory owned by `owner`.
+  @_lifetime(immortal)
+  @unsafe package init<T>(owner: borrowing T, span: AttachableSpan) {
+    _kind = .span(owner: copy owner, span: span.span)
+  }
+
+  /// An instance of [`Span`](https://developer.apple.com/documentation/swift/span)
+  /// that views the same region of memory as this instance of
+  /// ``AttachableSpan``.
+  public var span: Span<UInt8> {
+    @_lifetime(borrow self)
+    borrowing get {
+      switch _kind {
+      case let .span(_, span):
+        span
+      case let .utf8Span(_, span):
+        span.span
+      }
+    }
+  }
+
+  /// Call a function and pass a buffer to it that represents the memory this
+  /// instance views.
+  ///
+  /// - Parameters:
+  ///   - body: A function to call. A temporary buffer representing the same
+  ///     memory as this instance is passed to it.
+  ///
+  /// - Returns: Whatever is returned by `body`.
+  ///
+  /// - Throws: Whatever is thrown by `body`.
+  @safe @inlinable
+  public func withUnsafeBufferPointer<R, E>(_ body: (_ buffer: UnsafeBufferPointer<UInt8>) throws(E) -> R) throws(E) -> R where R: ~Copyable {
+    try span.withUnsafeBufferPointer(body)
+  }
+}
+
+@available(*, unavailable)
+extension AttachableSpan: Sendable {}
+
+// MARK: - RawSpan
+
+@available(_spanAPI, *)
+extension AttachableSpan {
+  /// Construct an instance of this type that views the same memory as the given
+  /// span.
+  ///
+  /// - Parameters:
+  ///   - span: The span to view.
+  ///
+  /// The lifetime of the resulting instance of ``AttachableSpan`` equals that
+  /// of `span`.
+  @inlinable
+  @_lifetime(copy span)
+  public init(viewing span: RawSpan) {
+    self.init(viewing: Span(viewing: span))
+  }
+
+  /// An instance of [`RawSpan`](https://developer.apple.com/documentation/swift/rawspan)
+  /// that views the same region of memory as this instance of
+  /// ``AttachableSpan``.
+  public var bytes: RawSpan {
+    @inlinable
+    @_lifetime(borrow self)
+    borrowing get {
+      span.bytes
+    }
+  }
+
+  /// Call a function and pass a buffer to it that represents the memory this
+  /// instance views.
+  ///
+  /// - Parameters:
+  ///   - body: A function to call. A temporary buffer representing the same
+  ///     memory as this instance is passed to it.
+  ///
+  /// - Returns: Whatever is returned by `body`.
+  ///
+  /// - Throws: Whatever is thrown by `body`.
+  @safe @inlinable
+  public func withUnsafeBytes<R, E>(_ body: (_ buffer: UnsafeRawBufferPointer) throws(E) -> R) throws(E) -> R where R: ~Copyable {
+    try span.withUnsafeBytes(body)
+  }
+}
+
+// MARK: - Conveniences
+
+@available(_spanAPI, *)
+extension AttachableSpan {
+  /// Construct an instance of this type that views the given array's underlying
+  /// contiguous memory.
+  ///
+  /// - Parameters:
+  ///   - bytes: The array to view.
+  @_lifetime(immortal)
+  public init(viewing bytes: [UInt8]) {
+    self.init(owner: bytes, span: bytes.span)
+  }
+
+  /// Construct an instance of this type that views the given array's underlying
+  /// contiguous memory.
+  ///
+  /// - Parameters:
+  ///   - bytes: The array to view.
+  @_lifetime(immortal)
+  public init(viewing bytes: ArraySlice<UInt8>) {
+    self.init(owner: bytes, span: bytes.span)
+  }
+
+  /// Construct an instance of this type that views the given array's underlying
+  /// contiguous memory.
+  ///
+  /// - Parameters:
+  ///   - bytes: The array to view.
+  @_lifetime(immortal)
+  public init(viewing bytes: ContiguousArray<UInt8>) {
+    self.init(owner: bytes, span: bytes.span)
+  }
+
+  /// Construct an instance of this type that views the given array's underlying
+  /// contiguous memory.
+  ///
+  /// - Parameters:
+  ///   - bytes: The array to view.
+  @_lifetime(immortal)
+  public init<let count: Int>(viewing bytes: InlineArray<count, UInt8>) {
+    self.init(owner: bytes, span: bytes.span)
+  }
+}
