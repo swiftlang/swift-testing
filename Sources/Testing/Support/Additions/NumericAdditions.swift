@@ -42,37 +42,35 @@ extension UInt8 {
 
 // MARK: -
 
-extension FixedWidthInteger where Self: UnsignedInteger {
-  /// Get the hexadecimal representation of this number as an ASCII string.
+extension FixedWidthInteger where Self: UnsignedInteger & ConvertibleToBytes {
+  /// Store this value as a sequence of hexadecimal ASCII characters to the
+  /// given address.
   ///
   /// - Parameters:
-  ///   - body: A function to invoke. A buffer containing the ASCII hexadecimal
-  ///     representation of `self` is passed to this function. For example, if
-  ///     `self` is 16 bits wide and equals `123` (`0x7B`), the buffer contains
-  ///     `["0", "0", "7", "B"]`. The buffer does not include a `"0x"` prefix
-  ///     and is not NUL-terminated.
+  ///   - destination: A pointer to memory large enough to hold the hexadecimal
+  ///     ASCII representation of this value, which is always twice the size of
+  ///     this numeric value (2 bytes for an instance of `UInt8`, 4 bytes for an
+  ///     instance of `UInt16`, etc.) This function does _not_ verify the size
+  ///     of the memory at `destination`.
   ///
-  /// - Returns: Whatever is returned by `body`.
-  func withASCIIHexadecimalRepresentation<R>(_ body: (UnsafeBufferPointer<UInt8>) -> R) -> R {
-    let byteCount = Self.bitWidth / UInt8.bitWidth
-    return withUnsafeTemporaryAllocation(of: UInt8.self, capacity: byteCount * 2) { buffer in
-      let baseAddress = buffer.baseAddress!
-
-      func appendNybble(_ nybble: UInt8, to address: UnsafeMutablePointer<UInt8>) {
+  /// For example, if `self` is an instance of `UInt8` and its value is 30
+  /// (`0x1E`), this function stores `UInt8(ascii: "1")` and `UInt8(ascii: "e")`
+  /// in `destination[0]` and `destination[1]`, respectively.
+  ///
+  /// This function always produces lowercase letters.
+  func storeASCIIHexadecimalValue(to destination: UnsafeMutablePointer<UInt8>) {
+    withUnsafeBytes(of: self.bigEndian) { bytes in
+      func storeNybble(_ nybble: UInt8, to dest: UnsafeMutablePointer<UInt8>) {
         if nybble < 0xA {
-          address.pointee = UInt8(ascii: "0") + nybble
+          dest.initialize(to: UInt8(ascii: "0") + nybble - 0x0)
         } else {
-          address.pointee = UInt8(ascii: "A") + (nybble - 0xA)
+          dest.initialize(to: UInt8(ascii: "a") + nybble - 0xA)
         }
       }
-
-      withUnsafeBytes(of: self.bigEndian) { bytes in
-        for i in 0 ..< byteCount {
-          appendNybble((bytes[i] & 0xF0) >> 4, to: baseAddress + (i * 2))
-          appendNybble((bytes[i] & 0x0F) >> 0, to: baseAddress + (i * 2) + 1)
-        }
+      for i in 0 ..< bytes.count {
+        storeNybble((bytes[i] & 0xF0) >> 4, to: destination + (i * 2) + 0)
+        storeNybble((bytes[i] & 0x0F) >> 0, to: destination + (i * 2) + 1)
       }
-      return body(.init(buffer))
     }
   }
 }

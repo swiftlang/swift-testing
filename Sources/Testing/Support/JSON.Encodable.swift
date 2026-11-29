@@ -226,12 +226,13 @@ extension JSON.Value {
         buffer.append(UInt8(ascii: #"\"#))
         switch c {
         case UInt8(ascii: #"\"#), UInt8(ascii: #"""#):
-          // These characters can be escaped verbatim. They can also be escaped as
-          // Unicode code points, but that's not very idiomatic for JSON.
+          // These characters can be escaped verbatim. They can also be escaped
+          // as Unicode code points, but that's not very idiomatic for JSON.
           buffer.append(c)
         default:
           buffer.append(UInt8(ascii: "u"))
-          UInt16(c).withASCIIHexadecimalRepresentation { hex in
+          withUnsafeTemporaryAllocation(of: UInt8.self, capacity: MemoryLayout<UInt16>.size * 2) { hex in
+            UInt16(c).storeASCIIHexadecimalValue(to: hex.baseAddress!)
             buffer += hex
           }
         }

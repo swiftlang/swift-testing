@@ -75,10 +75,14 @@ extension Test.Case.ID: CustomStringConvertible {
     bytes.append(isStable ? 1 : 0)
     let hash = SHA256.hash(bytes)
     return hash.withUnsafeBufferPointer { bytes in
-      bytes.withMemoryRebound(to: UInt64.self) { words in
-        words.lazy
-          .map { $0.withASCIIHexadecimalRepresentation { String(decoding: $0, as: Unicode.ASCII.self) } }
-          .joined()
+      let utf8ByteCount = SHA256.digestByteCount * 2
+      return withUnsafeTemporaryAllocation(of: UInt8.self, capacity: utf8ByteCount + 1) { utf8 in
+        let utf8 = utf8.baseAddress!
+        for i in 0 ..< hash.count {
+          hash[i].storeASCIIHexadecimalValue(to: utf8 + (i * 2))
+        }
+        utf8[utf8ByteCount] = 0
+        return utf8.withMemoryRebound(to: CChar.self, capacity: utf8ByteCount + 1) { String(cString: $0) }
       }
     }
   }
