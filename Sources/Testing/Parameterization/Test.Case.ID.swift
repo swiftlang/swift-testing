@@ -74,9 +74,13 @@ extension Test.Case.ID: CustomStringConvertible {
     }
     bytes.append(isStable ? 1 : 0)
     let hash = SHA256.hash(bytes)
-    return hash.map { byte in
-      byte >= 0x10 ? String(byte, radix: 16) : "0\(String(byte, radix: 16))"
-    }.joined()
+    return hash.withUnsafeBufferPointer { bytes in
+      bytes.withMemoryRebound(to: UInt64.self) { words in
+        words.lazy
+          .map { $0.withASCIIHexadecimalRepresentation { String(decoding: $0, as: Unicode.ASCII.self) } }
+          .joined()
+      }
+    }
   }
 }
 

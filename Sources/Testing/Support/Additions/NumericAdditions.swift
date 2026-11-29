@@ -39,3 +39,40 @@ extension UInt8 {
     UInt8(ascii: "\n")
   }
 }
+
+// MARK: -
+
+extension FixedWidthInteger where Self: UnsignedInteger {
+  /// Get the hexadecimal representation of this number as an ASCII string.
+  ///
+  /// - Parameters:
+  ///   - body: A function to invoke. A buffer containing the ASCII hexadecimal
+  ///     representation of `self` is passed to this function. For example, if
+  ///     `self` is 16 bits wide and equals `123` (`0x7B`), the buffer contains
+  ///     `["0", "0", "7", "B"]`. The buffer does not include a `"0x"` prefix
+  ///     and is not NUL-terminated.
+  ///
+  /// - Returns: Whatever is returned by `body`.
+  func withASCIIHexadecimalRepresentation<R>(_ body: (UnsafeBufferPointer<UInt8>) -> R) -> R {
+    let byteCount = Self.bitWidth / UInt8.bitWidth
+    return withUnsafeTemporaryAllocation(of: UInt8.self, capacity: byteCount * 2) { buffer in
+      let baseAddress = buffer.baseAddress!
+
+      func appendNybble(_ nybble: UInt8, to address: UnsafeMutablePointer<UInt8>) {
+        if nybble < 0xA {
+          address.pointee = UInt8(ascii: "0") + nybble
+        } else {
+          address.pointee = UInt8(ascii: "A") + (nybble - 0xA)
+        }
+      }
+
+      withUnsafeBytes(of: self.bigEndian) { bytes in
+        for i in 0 ..< byteCount {
+          appendNybble((bytes[i] & 0xF0) >> 4, to: baseAddress + (i * 2))
+          appendNybble((bytes[i] & 0x0F) >> 0, to: baseAddress + (i * 2) + 1)
+        }
+      }
+      return body(.init(buffer))
+    }
+  }
+}

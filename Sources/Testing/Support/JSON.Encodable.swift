@@ -231,18 +231,9 @@ extension JSON.Value {
           buffer.append(c)
         default:
           buffer.append(UInt8(ascii: "u"))
-          buffer.append(UInt8(ascii: "0"))
-          buffer.append(UInt8(ascii: "0"))
-
-          func encodeNybble(_ nybble: UInt8, to buffer: inout [UInt8]) {
-            if nybble < 0xA {
-              buffer.append(UInt8(ascii: "0") + nybble)
-            } else {
-              buffer.append(UInt8(ascii: "A") + (nybble - 0xA))
-            }
+          UInt16(c).withASCIIHexadecimalRepresentation { hex in
+            buffer += hex
           }
-          encodeNybble((c & 0xF0) >> 4, to: &buffer)
-          encodeNybble((c & 0x0F) >> 0, to: &buffer)
         }
       } else {
         buffer.append(c)
