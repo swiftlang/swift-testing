@@ -10,6 +10,8 @@
 
 #if os(anyAppleOS) || os(Windows)
 // These platforms support image attachments.
+#elseif canImport(QtGui)
+// The QtGui overlay provides platform-agnostic image attachment support.
 #elseif hasFeature(Embedded)
 // Embedded Swift can support image attachments, but the implementation will be
 // platform-specific and we cannot automatically provide it.
