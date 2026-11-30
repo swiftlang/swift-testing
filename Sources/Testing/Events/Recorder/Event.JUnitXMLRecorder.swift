@@ -126,6 +126,15 @@ extension Event.JUnitXMLRecorder {
         context.testData[keyPath] = _Context.TestData(id: id, startInstant: instant, skipInfo: skipInfo)
       }
       return nil
+    case let .testCancelled(skipInfo) where false == test?.isSuite:
+      // This case is similar to .testSkipped, but needs to preserve test data
+      // captured when the test started.
+      let id = test!.id
+      let keyPath = id.keyPathRepresentation
+      _context.value.withLock { context in
+        context.testData[keyPath]?.skipInfo = skipInfo
+      }
+      return nil
     case let .issueRecorded(issue):
       if issue.isKnown || issue.severity < .error {
         return nil
@@ -147,7 +156,9 @@ extension Event.JUnitXMLRecorder {
           .compactMap { $0.value?.issues.count }
           .reduce(into: 0, +=) + context.issuesForUnknownTests.count
         let skipCount = context.testData
-          .compactMap { $0.value?.skipInfo }
+          .compactMap { $0.value }
+          .filter { $0.issues.isEmpty }
+          .compactMap { $0.skipInfo }
           .count
         let durationSeconds = context.runStartInstant
           .map { $0.duration(to: instant) / .seconds(1) } ?? 0.0
@@ -195,7 +206,7 @@ extension Event.JUnitXMLRecorder {
       for issue in testData.issues.lazy.map(String.init(describingForTest:)) {
         minutiae.append(#"      <failure message="\#(Self._escapeForXML(issue))" />"#)
       }
-      if let skipInfo = testData.skipInfo {
+      if testData.issues.isEmpty, let skipInfo = testData.skipInfo {
         if let comment = skipInfo.comment.map(String.init(describingForTest:)) {
           minutiae.append(#"      <skipped>\#(Self._escapeForXML(comment))</skipped>"#)
         } else {
