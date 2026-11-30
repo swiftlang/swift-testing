@@ -15,9 +15,9 @@ for Android, copy them to an Android emulator, and run them there with `adb`.
 
 Install a Swift toolchain and the matching Swift SDK for Android by following
 [these instructions](https://www.swift.org/documentation/articles/swift-sdk-for-android-getting-started.html).
-The examples below use the `swift-DEVELOPMENT-SNAPSHOT-2026-11-01-a` snapshot of
+The examples below use the `swift-DEVELOPMENT-SNAPSHOT-2026-11-29-a` snapshot of
 the main branch. You can also use a later snapshot, such as a
-`swift-6.5.x-DEVELOPMENT-SNAPSHOT-2026-11-dd-a` snapshot of the release branch,
+`swift-6.5.x-DEVELOPMENT-SNAPSHOT-YYYY-MM-DD-a` snapshot of the release branch,
 or the `swift-6.5-RELEASE` release when they're available. Install the toolchain
 and the Swift SDK for Android with the same tag. Snapshots are listed under
 [Development Snapshots](https://www.swift.org/install/macos/#development-snapshots)
@@ -95,7 +95,7 @@ emulator's architecture and API level. On an x86-64 machine, use
 them in the same shell:
 
 ```sh
-SWIFT_SDK=swift-DEVELOPMENT-SNAPSHOT-2026-11-01-a_android
+SWIFT_SDK=swift-DEVELOPMENT-SNAPSHOT-2026-11-29-a_android
 TRIPLE=aarch64-unknown-linux-android33  # or x86_64-unknown-linux-android33
 swift build --build-tests --swift-sdk "$SWIFT_SDK" --triple "$TRIPLE"
 ```
@@ -151,7 +151,8 @@ run each of them. For example, this repository's tests build into
 
 You can pass command-line options of the testing library after the runner's
 name. For example, to list all tests and to filter them by name, use the
-following commands:
+following commands. These options work only for tests that use the testing
+library, not for XCTest tests:
 
 ```sh
 adb shell "cd /data/local/tmp/android-tests && \
