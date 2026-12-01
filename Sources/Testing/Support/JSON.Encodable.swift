@@ -184,9 +184,9 @@ extension JSON.Value {
   private static let _true = Array("true".utf8)
   private static let _false = Array("false".utf8)
   private static let _null = Array("null".utf8)
-  private static let _positiveInfinity = Array(JSON.positiveInfinityString.utf8)
-  private static let _negativeInfinity = Array(JSON.negativeInfinityString.utf8)
-  private static let _nan = Array(JSON.nanString.utf8)
+  private static let _positiveInfinity = Array(#""\#(JSON.positiveInfinityString)""#.utf8)
+  private static let _negativeInfinity = Array(#""\#(JSON.negativeInfinityString)""#.utf8)
+  private static let _nan = Array(#""\#(JSON.nanString)""#.utf8)
 
   /// Encode the given string and append it to the given buffer.
   ///
