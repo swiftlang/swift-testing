@@ -85,7 +85,7 @@ public func __checkValue(
     if let expressionWithCapturedRuntimeValues = expressionWithCapturedRuntimeValues() {
       expression = expressionWithCapturedRuntimeValues
     }
-    if expression.runtimeValue == nil {
+    if isNegated || expression.runtimeValue == nil {
       expression = expression.capturingRuntimeValues(condition)
     }
   }
@@ -1289,7 +1289,7 @@ public func __checkClosureCall(
 ) async -> Result<ExitTest.Result?, any Error> {
   await callExitTest(
     identifiedBy: exitTestID,
-    encodingCapturedValues: [],
+    encodingCapturedValues: (),
     processExitsWith: expectedExitCondition,
     observing: observedValues,
     expression: expression(),
@@ -1321,7 +1321,7 @@ public func __checkClosureCall<each T>(
 ) async -> Result<ExitTest.Result?, any Error> where repeat each T: Codable & Sendable {
   await callExitTest(
     identifiedBy: exitTestID,
-    encodingCapturedValues: Array(repeat each capturedValues),
+    encodingCapturedValues: (repeat each capturedValues),
     processExitsWith: expectedExitCondition,
     observing: observedValues,
     expression: expression(),

@@ -41,26 +41,28 @@ enum CommandLine {
 #endif
 
 extension CommandLine {
-#if !hasFeature(Embedded) && !os(WASI) && !SWT_TARGET_OS_APPLE
+#if !hasFeature(Embedded) && !os(WASI) && !os(anyAppleOS)
 #if os(Windows)
   private typealias FPEncoding = UTF16
+  private typealias FPCodeUnit = UTF16.CodeUnit
 #else
   private typealias FPEncoding = UTF8
+  private typealias FPCodeUnit = CChar
 #endif
 
-  private static var executablePathCString: ContiguousArray<FPEncoding.CodeUnit>? {
+  private static var executablePathCString: ContiguousArray<FPCodeUnit>? {
     @_silgen_name("_swift_stdlib_executablePathCString") get
   }
 #endif
 
   /// The path to the current process' executable.
   static var executablePath: String {
-    get throws {
+    get throws(any Error) {
 #if hasFeature(Embedded) || os(WASI)
       // Embedded Swift and WASI do not currently support getting the executable
       // path via the standard library.
       throw SystemError(description: "The current executable path is not available on this platform.")
-#elseif SWT_TARGET_OS_APPLE
+#elseif os(anyAppleOS)
       var result: String?
 #if DEBUG
       var bufferCount = UInt32(1) // force looping
@@ -87,10 +89,12 @@ extension CommandLine {
 #endif
       }
       return try executablePathCString.withUnsafeBufferPointer { executablePathCString in
-        guard let result = String.decodeCString(executablePathCString.baseAddress!, as: FPEncoding.self)?.result else {
-          throw SystemError(description: "Could not decode the current executable's path as \(FPEncoding.self).")
+        try executablePathCString.withMemoryRebound(to: FPEncoding.CodeUnit.self) { executablePathCString in
+          guard let result = String.decodeCString(executablePathCString.baseAddress!, as: FPEncoding.self)?.result else {
+            throw SystemError(description: "Could not decode the current executable's path as \(FPEncoding.self).")
+          }
+          return result
         }
-        return result
       }
 #endif
     }
