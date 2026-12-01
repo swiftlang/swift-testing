@@ -319,3 +319,133 @@ extension __ExpectationContext where Output: ~Copyable {
     __as(value, valueID, type, typeID) != nil
   }
 }
+
+// MARK: - Take 3
+
+@available(macOS 27, *)
+extension __ExpectationContext where Output: ~Copyable {
+  public struct __Value<T>: ~Copyable & ~Escapable where T: ~Copyable {
+    fileprivate enum State: ~Copyable & ~Escapable {
+      case borrowed(Ref<T>)
+      case unevaluated(() -> T)
+      case evaluated(T)
+    }
+    private var _state: State
+
+    @_lifetime(borrow value)
+    init(borrowing value: borrowing T, identifiedBy id: @convention(thin) () -> __ExpressionID) {
+      _state = .borrowed(Ref(value))
+      _id = id
+    }
+
+    subscript() -> T {
+      mutating _read {
+        switch _state {
+        case let .borrowed(ref):
+          yield ref.value
+        case let .unevaluated(accessor):
+          yield accessor()
+        case let .evaluated(value):
+          yield value
+        }
+      }
+    }
+
+    private var _id: () -> __ExpressionID
+
+    var id: __ExpressionID {
+      _id()
+    }
+
+    var isEvaluated: Bool {
+      switch _state {
+      case .borrowed:
+        true
+      case .unevaluated:
+        false
+      case .evaluated:
+        true
+      }
+    }
+
+    borrowing func capture() -> __Expression.Value? {
+      switch _state {
+      case .borrowed:
+        return __Expression.Value(failingToReflectInstanceOf: T.self)
+      case .unevaluated:
+        return nil
+      case let .evaluated(value):
+        guard let value = makeExistential(value) else {
+          return nil
+        }
+        return __Expression.Value(reflecting: value)
+      }
+    }
+  }
+
+  @_disfavoredOverload
+  @_lifetime(borrow value)
+  public borrowing func register<T>(_ value: borrowing T, _ id: @autoclosure @convention(thin) () -> __ExpressionID) -> __Value<T> where T: ~Copyable {
+    __Value(borrowing: value, identifiedBy: id)
+  }
+
+  @_lifetime(immortal)
+  public borrowing func register<T>(_ value: @escaping @autoclosure () -> T, _ id: @autoclosure @convention(thin) () -> __ExpressionID) -> __Value<T> where T: Copyable {
+    __Value(lazilyEvaluating: value, identifiedBy: id)
+  }
+
+  public borrowing func capture<T>(_ value: borrowing __Value<T>) where T: ~Copyable {
+    if value.isEvaluated {
+      let id = value.id
+      if let runtimeValue = value.capture() {
+        runtimeValues.append((id, { runtimeValue }))
+      }
+    }
+  }
+
+  public borrowing func finalize(_ success: consuming Bool, capturingValuesWith capture: () -> Void) -> Bool where Output == Bool {
+    if !success {
+      capture()
+    }
+    return success
+  }
+
+  public borrowing func finalize<T>(_ optionalValue: consuming T?, capturingValuesWith capture: () -> Void) -> T? where Output == T? {
+    guard let value = optionalValue else {
+      capture()
+      return nil
+    }
+    return value
+  }
+}
+
+@available(macOS 27, *)
+extension __ExpectationContext.__Value where Output: ~Copyable, T: Copyable & Escapable {
+  subscript() -> T {
+    mutating get {
+      switch _state {
+      case let .borrowed(ref):
+        return ref.value
+      case let .unevaluated(accessor):
+        let value = accessor()
+        _state = .evaluated(value)
+        return value
+      case let .evaluated(value):
+        return value
+      }
+    }
+  }
+
+  @_lifetime(immortal)
+  init(lazilyEvaluating value: @escaping () -> T, identifiedBy id: @convention(thin) () -> __ExpressionID) {
+    _state = .unevaluated(value)
+    _id = id
+  }
+}
+
+@available(*, unavailable)
+extension __ExpectationContext.__Value: Sendable where Output: ~Copyable {}
+
+@available(macOS 27, *)
+extension __ExpectationContext.__Value.State: Copyable where Output: ~Copyable, T: Copyable {}
+

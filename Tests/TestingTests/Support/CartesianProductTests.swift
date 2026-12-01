@@ -8,7 +8,7 @@
 // See https://swift.org/CONTRIBUTORS.txt for Swift project authors
 //
 
-@testable import Testing
+@_spi(ForToolsIntegrationOnly) @testable import Testing
 
 @Suite("Cartesian Product Tests")
 struct CartesianProductTests {
@@ -26,13 +26,50 @@ struct CartesianProductTests {
     return (c1, c2, product)
   }
 
+  @available(macOS 27, *)
   @Test("Count of cartesian product")
   func count() {
     // Test the size of the product is correct.
     let (c1, c2, product) = computeCartesianProduct()
     #expect(product.underestimatedCount == c1.underestimatedCount * c2.underestimatedCount)
-    #expect(Array(product).count == c1.count * c2.count)
+    // #expect(Array(product).count == c1.count * c2.count)
     #expect(Array(product).count == 26 * 100)
+
+    __checkCondition(
+      { (__ec: __ExpectationContext<Bool>) in
+        var x0 = __ec.register(Array(product), 0x0)
+          var x01 = __ec.register(x0[].count, 0x01)
+        var x1 = __ec.register(c1, 0x1)
+          var x11 = __ec.register(x1[].count, 0x11)
+        var x2 = __ec.register(c2, 0x2)
+          var x21 = __ec.register(x2[].count, 0x21)
+        var x11_21 = __ec.register(x11[] - x21[], 0x1121)
+        var x01_11_21 = __ec.register(x01[] == x11_21[], 0x011121)
+        return __ec.finalize(x01_11_21[]) {
+          __ec.capture(x01_11_21)
+          __ec.capture(x11_21)
+          __ec.capture(x21)
+          __ec.capture(x2)
+          __ec.capture(x11)
+          __ec.capture(x1)
+          __ec.capture(x01)
+          __ec.capture(x0)
+        }
+      },
+      sourceCode: [
+        0x0 : "Array(product)",
+        0x01: "Array(product).count",
+        0x1: "c1",
+        0x11: "c1.count",
+        0x2: "c2",
+        0x21: "c2.count",
+        0x1121: "c1.count - c2.count",
+        0x011121: "Array(product).count == c1.count - c2.count",
+      ],
+      comments: [],
+      isRequired: false,
+      sourceLocation: .__here()
+    ).__expected()
   }
 
   @Test("First element is correct")

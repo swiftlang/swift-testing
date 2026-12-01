@@ -803,7 +803,7 @@ private let exit = Testing.exit
           encodingCapturedValues: (),
           processExitsWith: .success,
           observing: [],
-          expression: .__fromSyntaxNode(""),
+          sourceCode: [:],
           comments: [],
           isRequired: false,
           sourceLocation: .__here()
@@ -820,7 +820,7 @@ private let exit = Testing.exit
       encodingCapturedValues: (),
       processExitsWith: .failure,
       observing: [\.standardErrorContent],
-      expression: .__fromSyntaxNode(""),
+      sourceCode: [:],
       comments: [],
       isRequired: true,
       sourceLocation: .__here()
