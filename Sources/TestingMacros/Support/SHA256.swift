@@ -21,9 +21,9 @@ enum SHA256 {
   private static let _blockBitSize = 512
 
   /// The initial hash value.
-  private static let _initialHashValue: [UInt32] = [
+  private static let _initialHashValue: (UInt32, UInt32, UInt32, UInt32, UInt32, UInt32, UInt32, UInt32) = (
     0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19
-  ]
+  )
 
   /// The constants in the algorithm (K).
   private static let _konstants: [UInt32] = [
@@ -62,23 +62,27 @@ enum SHA256 {
     /// The hash that is being computed.
     var hash = _initialHashValue
 
-    // Process each block.
-    for block in messageBlocks {
-      _process(block, hash: &hash)
-    }
+    withUnsafeMutableBytes(of: &hash) { hash in
+      hash.withMemoryRebound(to: UInt32.self) { hash in
+        // Process each block.
+        for block in messageBlocks {
+          _process(block, hash: hash)
+        }
 
-    // Finally, compute the result.
-    for (idx, element) in hash.enumerated() {
-      let pos = idx * 4
-      buffer[pos + 0] = UInt8((element >> 24) & 0xff)
-      buffer[pos + 1] = UInt8((element >> 16) & 0xff)
-      buffer[pos + 2] = UInt8((element >> 8) & 0xff)
-      buffer[pos + 3] = UInt8(element & 0xff)
+        // Finally, compute the result.
+        for (idx, element) in hash.enumerated() {
+          let pos = idx * 4
+          buffer[pos + 0] = UInt8((element >> 24) & 0xff)
+          buffer[pos + 1] = UInt8((element >> 16) & 0xff)
+          buffer[pos + 2] = UInt8((element >> 8) & 0xff)
+          buffer[pos + 3] = UInt8(element & 0xff)
+        }
+      }
     }
   }
 
   /// Process and compute hash from a block.
-  private static func _process(_ block: ArraySlice<UInt8>, hash: inout [UInt32]) {
+  private static func _process(_ block: ArraySlice<UInt8>, hash: UnsafeMutableBufferPointer<UInt32>) {
     // Compute message schedule.
     withUnsafeTemporaryAllocation(of: UInt32.self, capacity: _konstants.count) { W in
       // Load the 16 message words from the block.
@@ -153,25 +157,19 @@ enum SHA256 {
     let bitsToAppend = mod < 448 ? 448 - 1 - mod : 512 + 448 - mod - 1
 
     // We already appended first 7 bits with 0x80 above.
-    input += [UInt8](repeating: 0, count: (bitsToAppend - 7) / 8)
+    input += repeatElement(0, count: (bitsToAppend - 7) / 8)
 
     // We need to append 64 bits of input length.
-    for byte in UInt64(inputBitLength).toByteArray().lazy.reversed() {
-      input.append(byte)
+    withUnsafeBytes(of: UInt64(inputBitLength).littleEndian) { bytes in
+      for byte in bytes.reversed() {
+        input.append(byte)
+      }
     }
     assert((input.count * 8) % 512 == 0, "Expected padded length to be 512.")
   }
 }
 
 // MARK:- Helpers
-
-extension UInt64 {
-  /// Converts the 64 bit integer into an array of single byte integers.
-  fileprivate func toByteArray() -> [UInt8] {
-    var value = self.littleEndian
-    return withUnsafeBytes(of: &value, Array.init)
-  }
-}
 
 extension UInt32 {
   /// Rotates self by given amount.
@@ -182,10 +180,9 @@ extension UInt32 {
 
 extension Array {
   /// Breaks the array into the given size.
-  fileprivate func blocks(size: Int) -> AnyIterator<ArraySlice<Element>> {
-    var currentIndex = startIndex
-    return AnyIterator {
-      if let nextIndex = self.index(currentIndex, offsetBy: size, limitedBy: self.endIndex) {
+  fileprivate func blocks(size: Int) -> some Sequence<ArraySlice<Element>> {
+    sequence(state: startIndex) { [endIndex] currentIndex in
+      if let nextIndex = self.index(currentIndex, offsetBy: size, limitedBy: endIndex) {
         defer { currentIndex = nextIndex }
         return self[currentIndex..<nextIndex]
       }
