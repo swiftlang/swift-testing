@@ -50,7 +50,7 @@
 #endif
 
 #if SWIFT_TESTING_COMPILER_HAS_ATTRIBUTE(__warn_unused_result__)
-#define SWIFT_TESTING_NODISCARD __attribute__((warn_unused_result))
+#define SWIFT_TESTING_NODISCARD __attribute__((__warn_unused_result__))
 #else
 #define SWIFT_TESTING_NODISCARD
 #endif
@@ -74,6 +74,82 @@
 #define SWIFT_TESTING_NULLABLE
 #define SWIFT_TESTING_NONNULL
 #endif
+
+/// An attribute that declares a symbol to have weak linkage.
+///
+/// A _defined_ symbol with weak linkage can be overridden by another symbol
+/// with non-weak linkage at link time. This allows us to provide default
+/// implementations for functions.
+///
+/// This definition of "weak linkage" differs from the one used for
+/// `__attribute__((__weak_import__))` which some platforms (particularly Apple
+/// platforms) use to mark a _declared_ symbol as potentially being unavailable
+/// at runtime.
+///
+/// ## See Also
+///
+/// - [`__attribute__((__weak__))` on clang.llvm.org](https://clang.llvm.org/docs/AttributeReference.html#weak)
+#if SWIFT_TESTING_COMPILER_HAS_ATTRIBUTE(__weak__)
+#define SWIFT_TESTING_WEAK __attribute__((__weak__))
+#else
+#define SWIFT_TESTING_WEAK
+#endif
+
+
+/// Run tests in the current process according to the specified configuration
+/// and call a completion handler when the test run ends.
+///
+/// - Parameters:
+///   - argc: The number of command-line arguments at `argv`, as per C's
+///     specification of `main()`.
+///   - argv: The command-line arguments passed to the process, as per C's
+///     specification of `main()`.
+///   - envp: The environment variables set in the process, laid out as per the
+///     POSIX standard for the `environ` global variable.
+///   - context: A pointer to pass to `completionHandler` that can contain any
+///     necessary context for that function. The testing library does not
+///     dereference this pointer. The caller and completion handler are
+///     responsible for managing the addressed memory.
+///   - completionHandler: A callback this function calls after finishing a
+///     test run.
+///
+/// This function serves as the entry point to the testing library in Embedded
+/// Swift. Call this function in your `main()` function.
+///
+/// When the test run is finished, this function calls `completionHandler` and
+/// passes it a C exit code, representing the overall state of the test run, and
+/// the `context` argument.
+///
+/// - Important: If the process terminates early or abnormally (for example,
+///   because test code calls `exit()` or `fatalError()`), the testing library
+///   may not have an opportunity to call `completionHandler`.
+///
+/// The testing library exports this function by default; you do not need to
+/// provide an implementation when you implement the testing library's Platform
+/// Abstraction Layer annex.
+///
+/// ### Passing command-line arguments and environment variables
+///
+/// You can directly pass the `argc` and `argv` arguments from your C `main()`
+/// function to this function. On many platforms, `main()` can be declared with
+/// an additional `envp` argument representing the environment block, which you
+/// can also pass.
+///
+/// Alternatively, the testing library can get the program's command-line
+/// arguments or environment variables by calling functions from its Platform
+/// Abstraction Layer annex instead:
+///
+/// - If `argc` is `0` or `argv` is `nil`, the testing library calls the
+///   function `_swift_testing_getArgcArgv()` to get values for them.
+/// - If `envp` is `nil`, the testing library calls the function
+/// `_swift_testing_getEnvironment()` to get a value for it.
+///
+/// - Important: If not `nil`, `argv` and `envp` must remain valid for the
+///   lifetime of the program.
+///
+/// - Warning: This function's signature is subject to change. This function may
+///   be removed in a future update.
+SWIFT_TESTING_EXTERN void swift_testing_embeddedMainWithCompletionHandler(int argc, char *SWIFT_TESTING_NONNULL argv[SWIFT_TESTING_NULLABLE], char *SWIFT_TESTING_NULLABLE envp[SWIFT_TESTING_NULLABLE], void *SWIFT_TESTING_NULLABLE context, void (* SWIFT_TESTING_NONNULL SWIFT_TESTING_SENDABLE completionHandler)(void *SWIFT_TESTING_NULLABLE context, int exitCode));
 
 /// Run tests in the current process according to the specified configuration.
 ///
@@ -153,6 +229,11 @@ typedef struct swift_testing_argc_argv_t {
 /// before running any tests. For more information about valid command-line
 /// arguments, review the documentation for the `swift test` command.
 ///
+/// ### Default implementation
+///
+/// The default implementation returns `false`, indicating no command-line
+/// arguments are available.
+///
 /// ### Reference implementations
 ///
 /// An implementation that has access to the command-line arguments of the
@@ -204,6 +285,11 @@ SWIFT_TESTING_EXTERN SWIFT_TESTING_NODISCARD bool _swift_testing_getArgcArgv(swi
 /// before running any tests. For more information about environment variables
 /// that the testing library uses, review `EnvironmentVariables.md` in this
 /// repository's `Documentation` folder.
+///
+/// ### Default implementation
+///
+/// The default implementation returns `false`, indicating no environment block
+/// is available.
 ///
 /// ### Reference implementations
 ///
@@ -264,6 +350,11 @@ SWIFT_TESTING_EXTERN SWIFT_TESTING_NODISCARD bool _swift_testing_getEnvironment(
 /// include useful information about the system's hardware, software, or other
 /// defining characteristics.
 ///
+/// ### Default implementation
+///
+/// The default implementation returns `false`, indicating no platform-specific
+/// information is available.
+///
 /// ### Reference implementations
 ///
 /// On POSIX-compliant targets, this function can be implemented as a call to
@@ -323,7 +414,7 @@ typedef struct swift_testing_console_capabilities_t {
   ///
   /// - ``Event/ConsoleOutputRecorder/Options/ansiColorBitDepth``
   unsigned int ansiColorBitDepth : 5;
-} swift_testing_console_capabilities_t;
+} swift_testing_console_capabilities_t SWIFT_TESTING_SENDABLE;
 
 /// Get the capabilities of the current system's console output.
 ///
@@ -336,7 +427,7 @@ typedef struct swift_testing_console_capabilities_t {
 /// - Returns: Whether or not `*outConsoleCapabilities` was successfully
 ///   initialized. If the function returns `false`, the value of
 ///   `*outConsoleCapabilities` is undefined and the testing library assumes the
-///   system console has none of the supported capabilities.
+///   system console has none of the enumerated capabilities.
 ///
 /// The testing library uses this function to determine what, if any,
 /// capabilities the system console has.
@@ -351,10 +442,34 @@ typedef struct swift_testing_console_capabilities_t {
 ///   swift_testing_console_capabilities_t bad;
 ///   ```
 ///
+/// ### Default implementation
+///
+/// The default implementation returns `false`, indicating the current system's
+/// console has none of the enumerated capabilities.
+///
 /// ### Reference implementations
 ///
+/// If you write console output to `stderr` and the system supports the POSIX
+/// [`isatty()`](https://pubs.opengroup.org/onlinepubs/9799919799/functions/isatty.html)
+/// function, you could implement this function as follows to enable 16-color
+/// output:
+///
+/// ```c
+/// bool _swift_testing_getConsoleCapabilities(swift_testing_console_capabilities_t *outConsoleCapabilities) {
+///   if (isatty(STDERR_FILENO)) {
+///     const char *term = getenv("TERM");
+///     if (term && 0 != strcmp(term, "dumb")) {
+///       outConsoleCapabilities->useANSIEscapeCodes = true;
+///       outConsoleCapabilities->ansiColorBitDepth = 4;
+///       return true;
+///     }
+///   }
+///   return false;
+/// }
+/// ```
+///
 /// This function can be implemented to simply return `false` if the current
-/// system's console has none of the supported capabilities:
+/// system's console has none of the enumerated capabilities:
 ///
 /// ```c
 /// bool _swift_testing_getConsoleCapabilities(swift_testing_console_capabilities_t *outConsoleCapabilities) {
@@ -384,6 +499,11 @@ SWIFT_TESTING_EXTERN SWIFT_TESTING_NODISCARD bool _swift_testing_getConsoleCapab
 ///   `chars` may contain ANSI escape codes or other metacontent in addition to
 ///   human-readable text. If the current system's console only supports plain
 ///   text, make sure your implementation of that function returns `false`.
+///
+/// ### Default implementation
+///
+/// The testing library does not provide a default implementation of this
+/// function.
 ///
 /// ### Reference implementations
 ///
@@ -438,6 +558,11 @@ SWIFT_TESTING_EXTERN void _swift_testing_writeToConsole(const uint8_t *SWIFT_TES
 /// address of a hardware register) if appropriate to the platform. Ultimately,
 /// the semantic meaning of this string is unspecified by the testing library.
 ///
+/// ### Default implementation
+///
+/// The default implementation returns `false`, indicating the current system
+/// does not handle the JSON event stream.
+///
 /// ### Reference implementations
 ///
 /// If your system supports file I/O and the C file API, you could implement
@@ -488,7 +613,7 @@ typedef struct swift_testing_duration_t {
   ///
   /// The value of this field should be less than `1000000000`.
   uint32_t nanoseconds : 30;
-} swift_testing_duration_t;
+} swift_testing_duration_t SWIFT_TESTING_SENDABLE;
 
 /// Get the amount of time that has passed since the system's epoch.
 ///
@@ -518,6 +643,11 @@ typedef struct swift_testing_duration_t {
 /// - Note: Where possible, the implementation should use a suspending clock
 ///   rather than a continuous clock (that is, time the system spends asleep
 ///   should not, ideally, count toward the result of this function).
+///
+/// ### Default implementation
+///
+/// The default implementation of this function calls the core Platform
+/// Abstraction Layer function `_swift_clockSuspending_getTime()`.
 ///
 /// ### Reference implementations
 ///

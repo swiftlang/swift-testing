@@ -211,7 +211,7 @@ extension Issue {
   static func withErrorRecording(
     at sourceLocation: SourceLocation?,
     configuration: Configuration? = nil,
-    _ body: () throws -> Void
+    _ body: () throws(any Error) -> Void
   ) -> (any Error)? {
 #if !hasFeature(Embedded)
     // Ensure that we are capturing backtraces for errors before we start
@@ -257,7 +257,7 @@ extension Issue {
   nonisolated(nonsending) static func withErrorRecording(
     at sourceLocation: SourceLocation?,
     configuration: Configuration? = nil,
-    _ body: nonisolated(nonsending) () async throws -> Void
+    _ body: nonisolated(nonsending) () async throws(any Error) -> Void
   ) async -> (any Error)? {
 #if !hasFeature(Embedded)
     // Ensure that we are capturing backtraces for errors before we start

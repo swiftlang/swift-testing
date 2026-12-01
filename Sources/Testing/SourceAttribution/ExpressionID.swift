@@ -155,7 +155,7 @@ extension __ExpressionID: CustomStringConvertible, CustomDebugStringConvertible 
 // MARK: - ExpressibleByIntegerLiteral
 
 extension __ExpressionID: ExpressibleByIntegerLiteral {
-#if SWT_TARGET_OS_APPLE
+#if os(anyAppleOS)
   public typealias IntegerLiteralType = UInt64
 #else
   public typealias IntegerLiteralType = UInt128

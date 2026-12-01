@@ -627,7 +627,7 @@ public nonisolated(nonsending) func __checkClosureCall(
 ) async -> Result<ExitTest.Result?, ExpectationFailedError> {
   await callExitTest(
     identifiedBy: exitTestID,
-    encodingCapturedValues: [],
+    encodingCapturedValues: (),
     processExitsWith: expectedExitCondition,
     observing: observedValues,
     sourceCode: sourceCode(),
@@ -659,7 +659,7 @@ public nonisolated(nonsending) func __checkClosureCall<each T>(
 ) async -> Result<ExitTest.Result?, ExpectationFailedError> where repeat each T: Codable & Sendable {
   await callExitTest(
     identifiedBy: exitTestID,
-    encodingCapturedValues: Array(repeat each capturedValues),
+    encodingCapturedValues: (repeat each capturedValues),
     processExitsWith: expectedExitCondition,
     observing: observedValues,
     sourceCode: sourceCode(),
