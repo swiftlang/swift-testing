@@ -240,7 +240,7 @@ SWIFT_TESTING_EXTERN SWIFT_TESTING_NORETURN void swift_testing_embeddedMain(int 
 ///   // ...
 /// }
 ///
-/// int main(int argc, char *argv) {
+/// int main(int argc, char *argv[]) {
 ///   // Set up the signal handler to listen for SIGINT.
 ///   signal(SIGINT, &handleSIGINT);
 ///

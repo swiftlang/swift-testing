@@ -78,7 +78,7 @@ public func swift_testing_embeddedMain(
 
 @c @implementation
 public func swift_testing_embeddedCancel() {
-  _task.withLock { $0?.cancel() }
+  _task.rawValue?.cancel()
 }
 
 // MARK: - Argument storage
