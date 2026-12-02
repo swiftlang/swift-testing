@@ -68,9 +68,7 @@ public struct Backtrace: Sendable {
       initializedCount = backtrace_async(addresses.baseAddress!, addresses.count, nil)
 #elseif os(Android)
       if #available(Android 33, *) {
-        initializedCount = addresses.withMemoryRebound(to: UnsafeMutableRawPointer.self) { addresses in
-          .init(clamping: backtrace(addresses.baseAddress!, .init(clamping: addresses.count)))
-        }
+        initializedCount = .init(clamping: backtrace(addresses.baseAddress!, .init(clamping: addresses.count)))
       }
 #elseif os(Linux) || os(FreeBSD) || os(OpenBSD)
       initializedCount = .init(clamping: backtrace(addresses.baseAddress!, .init(clamping: addresses.count)))
