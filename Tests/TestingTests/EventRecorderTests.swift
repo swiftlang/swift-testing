@@ -532,6 +532,12 @@ struct EventRecorderTests {
     }
   }
 
+  func testCaseLines(_ xmlString: String) -> some RandomAccessCollection<Substring> {
+    xmlString
+      .split(whereSeparator: \.isNewline)
+      .filter { $0.contains("<testcase") }
+  }
+
   @Test(
     "JUnit XML omits time for skipped tests",
     .bug("https://github.com/swiftlang/swift-testing/issues/740")
@@ -549,11 +555,90 @@ struct EventRecorderTests {
     #expect(xmlString.hasPrefix("<?xml"))
     #expect(xmlString.contains(#"tests="1""#))
     #expect(xmlString.contains(#"skipped="1""#))
-    let testCaseLines = xmlString
-      .split(whereSeparator: \.isNewline)
-      .filter { $0.contains("<testcase") }
+    #expect(xmlString.contains(#"failures="0""#))
+    let testCaseLines = testCaseLines(xmlString)
     #expect(!testCaseLines.isEmpty)
     #expect(!testCaseLines.contains { $0.contains("time=") })
+  }
+
+  @Test(
+    "JUnit XML reports issue recorded before a test starts",
+    .bug("https://github.com/swiftlang/swift-testing/issues/1978")
+  )
+  func junitXMLWithIssueRecordedAndNoTestStarted() async throws {
+    let stream = Stream()
+
+    let eventRecorder = Event.JUnitXMLRecorder(writingUsing: stream.write)
+    eventRecorder.record(Event(.runStarted, testID: nil, testCaseID: nil), in: Event.Context(test: nil, testCase: nil, iteration: nil, configuration: nil))
+    let test = Test {}
+    let issue = Issue(kind: .unconditional)
+    eventRecorder.record(Event(.issueRecorded(issue), testID: test.id, testCaseID: nil), in: Event.Context(test: test, testCase: nil, iteration: nil, configuration: nil))
+    eventRecorder.record(Event(.runEnded, testID: nil, testCaseID: nil), in: Event.Context(test: nil, testCase: nil, iteration: nil, configuration: nil))
+
+    let xmlString = stream.buffer.rawValue
+    #expect(xmlString.hasPrefix("<?xml"))
+    #expect(xmlString.contains(#"tests="1""#))
+    #expect(xmlString.contains(#"failures="1""#))
+    #expect(xmlString.contains(#"<failure"#))
+    let testCaseLines = testCaseLines(xmlString)
+    #expect(!testCaseLines.isEmpty)
+    #expect(!testCaseLines.contains { $0.contains("time=") })
+  }
+
+  @Test(
+    "JUnit XML reports cancelled test as skipped",
+    .bug("https://github.com/swiftlang/swift-testing/issues/1979")
+  )
+  func junitXMLWithCancelledTest() async throws {
+    let stream = Stream()
+
+    let eventRecorder = Event.JUnitXMLRecorder(writingUsing: stream.write)
+    eventRecorder.record(Event(.runStarted, testID: nil, testCaseID: nil), in: Event.Context(test: nil, testCase: nil, iteration: nil, configuration: nil))
+    let test = Test {}
+    eventRecorder.record(Event(.testStarted, testID: test.id, testCaseID: nil), in: Event.Context(test: test, testCase: nil, iteration: nil, configuration: nil))
+    eventRecorder.record(Event(.testCancelled(.init(sourceContext: .init())), testID: test.id, testCaseID: nil), in: Event.Context(test: test, testCase: nil, iteration: nil, configuration: nil))
+    eventRecorder.record(Event(.testEnded, testID: test.id, testCaseID: nil), in: Event.Context(test: test, testCase: nil, iteration: nil, configuration: nil))
+    eventRecorder.record(Event(.runEnded, testID: nil, testCaseID: nil), in: Event.Context(test: nil, testCase: nil, iteration: nil, configuration: nil))
+
+    let xmlString = stream.buffer.rawValue
+    #expect(xmlString.hasPrefix("<?xml"))
+    #expect(xmlString.contains(#"tests="1""#))
+    #expect(xmlString.contains(#"skipped="1""#))
+    #expect(xmlString.contains(#"<skipped"#))
+    #expect(xmlString.contains(#"failures="0""#))
+    #expect(!xmlString.contains(#"<failure"#))
+    let testCaseLines = testCaseLines(xmlString)
+    #expect(!testCaseLines.isEmpty)
+    #expect(testCaseLines.contains { $0.contains("time=") })
+  }
+
+  @Test(
+    "JUnit XML does not report cancelled test with recorded issue as skipped",
+    .bug("https://github.com/swiftlang/swift-testing/issues/1979")
+  )
+  func junitXMLWithCancelledTestAfterRecordingIssue() async throws {
+    let stream = Stream()
+
+    let eventRecorder = Event.JUnitXMLRecorder(writingUsing: stream.write)
+    eventRecorder.record(Event(.runStarted, testID: nil, testCaseID: nil), in: Event.Context(test: nil, testCase: nil, iteration: nil, configuration: nil))
+    let test = Test {}
+    eventRecorder.record(Event(.testStarted, testID: test.id, testCaseID: nil), in: Event.Context(test: test, testCase: nil, iteration: nil, configuration: nil))
+    let issue = Issue(kind: .unconditional)
+    eventRecorder.record(Event(.issueRecorded(issue), testID: test.id, testCaseID: nil), in: Event.Context(test: test, testCase: nil, iteration: nil, configuration: nil))
+    eventRecorder.record(Event(.testCancelled(.init(sourceContext: .init())), testID: test.id, testCaseID: nil), in: Event.Context(test: test, testCase: nil, iteration: nil, configuration: nil))
+    eventRecorder.record(Event(.testEnded, testID: test.id, testCaseID: nil), in: Event.Context(test: test, testCase: nil, iteration: nil, configuration: nil))
+    eventRecorder.record(Event(.runEnded, testID: nil, testCaseID: nil), in: Event.Context(test: nil, testCase: nil, iteration: nil, configuration: nil))
+
+    let xmlString = stream.buffer.rawValue
+    #expect(xmlString.hasPrefix("<?xml"))
+    #expect(xmlString.contains(#"tests="1""#))
+    #expect(xmlString.contains(#"skipped="0""#))
+    #expect(!xmlString.contains(#"<skipped"#))
+    #expect(xmlString.contains(#"failures="1""#))
+    #expect(xmlString.contains(#"<failure"#))
+    let testCaseLines = testCaseLines(xmlString)
+    #expect(!testCaseLines.isEmpty)
+    #expect(testCaseLines.contains { $0.contains("time=") })
   }
 #endif
 

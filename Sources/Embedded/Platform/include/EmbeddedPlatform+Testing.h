@@ -95,7 +95,6 @@
 #define SWIFT_TESTING_WEAK
 #endif
 
-
 /// Run tests in the current process according to the specified configuration
 /// and call a completion handler when the test run ends.
 ///
@@ -124,6 +123,14 @@
 ///   because test code calls `exit()` or `fatalError()`), the testing library
 ///   may not have an opportunity to call `completionHandler`.
 ///
+/// The context (thread, task, etc.) in which the testing library calls
+/// `completionHandler` is unspecified.
+///
+/// - Warning: This function's signature is subject to change. This function may
+///   be removed in a future update.
+///
+/// ### Default implementation
+///
 /// The testing library exports this function by default; you do not need to
 /// provide an implementation when you implement the testing library's Platform
 /// Abstraction Layer annex.
@@ -146,9 +153,6 @@
 ///
 /// - Important: If not `nil`, `argv` and `envp` must remain valid for the
 ///   lifetime of the program.
-///
-/// - Warning: This function's signature is subject to change. This function may
-///   be removed in a future update.
 SWIFT_TESTING_EXTERN void swift_testing_embeddedMainWithCompletionHandler(int argc, char *SWIFT_TESTING_NONNULL argv[SWIFT_TESTING_NULLABLE], char *SWIFT_TESTING_NULLABLE envp[SWIFT_TESTING_NULLABLE], void *SWIFT_TESTING_NULLABLE context, void (* SWIFT_TESTING_NONNULL SWIFT_TESTING_SENDABLE completionHandler)(void *SWIFT_TESTING_NULLABLE context, int exitCode));
 
 /// Run tests in the current process according to the specified configuration.
@@ -167,6 +171,11 @@ SWIFT_TESTING_EXTERN void swift_testing_embeddedMainWithCompletionHandler(int ar
 /// This function does not return. When the test run is finished, this function
 /// terminates the current process by calling `_swift_exit()`.
 ///
+/// - Warning: This function's signature is subject to change. This function may
+///   be removed in a future update.
+///
+/// ### Default implementation
+///
 /// The testing library exports this function by default; you do not need to
 /// provide an implementation when you implement the testing library's Platform
 /// Abstraction Layer annex.
@@ -189,10 +198,62 @@ SWIFT_TESTING_EXTERN void swift_testing_embeddedMainWithCompletionHandler(int ar
 ///
 /// - Important: If not `nil`, `argv` and `envp` must remain valid for the
 ///   lifetime of the program.
+SWIFT_TESTING_EXTERN SWIFT_TESTING_NORETURN void swift_testing_embeddedMain(int argc, char *SWIFT_TESTING_NONNULL argv[SWIFT_TESTING_NULLABLE], char *SWIFT_TESTING_NULLABLE envp[SWIFT_TESTING_NULLABLE]);
+
+/// Cancel the currently-running test run started with `swift_testing_embeddedMain()`
+/// or `swift_testing_embeddedMainWithCompletionHandler()`.
+///
+/// This function allows you to cancel the Swift Concurrency task associated
+/// with the current test run from a C caller. If there is no test run currently
+/// running, this function has no effect. Use this function if your platform
+/// implements cancellation using an external mechanism such as an interrupt or
+/// keypress and you want to propagate that cancellation to the test run.
 ///
 /// - Warning: This function's signature is subject to change. This function may
 ///   be removed in a future update.
-SWIFT_TESTING_EXTERN SWIFT_TESTING_NORETURN void swift_testing_embeddedMain(int argc, char *SWIFT_TESTING_NONNULL argv[SWIFT_TESTING_NULLABLE], char *SWIFT_TESTING_NULLABLE envp[SWIFT_TESTING_NULLABLE]);
+///
+/// ### Default implementation
+///
+/// The testing library exports this function by default; you do not need to
+/// provide an implementation when you implement the testing library's Platform
+/// Abstraction Layer annex.
+///
+/// ### Reference implementations
+///
+/// If your system is POSIX-compliant, you could poll for the `SIGINT` signal
+/// (traditionally raised when the user presses Ctrl+C) in your implementation
+/// of `_swift_testing_writeToConsole()`:
+///
+/// ```c
+/// static sig_atomic_t testsCancelled = 0;
+///
+/// static void handleSIGINT(int sig) {
+///   // SIGINT was raised. Cancel testing at the next opportunity.
+///   testsCancelled = 1;
+/// }
+///
+/// void _swift_testing_writeToConsole(const uint8_t *chars, size_t count) {
+///   if (testsCancelled) {
+///     // SIGINT was raised. Cancel testing now.
+///     swift_testing_embeddedCancel();
+///   }
+///   // ...
+/// }
+///
+/// int main(int argc, char *argv[]) {
+///   // Set up the signal handler to listen for SIGINT.
+///   signal(SIGINT, &handleSIGINT);
+///
+///   // Begin the test run.
+///   swift_testing_embeddedMain(argc, argv, NULL);
+/// }
+/// ```
+///
+/// ### Concurrency support
+///
+/// This function is concurrency-safe, but is not [async-signal-safe](https://pubs.opengroup.org/onlinepubs/9799919799/functions/V2_chap02.html).
+///   Do not call this function from within a signal handler.
+SWIFT_TESTING_EXTERN void swift_testing_embeddedCancel(void);
 
 // MARK: - Process configuration
 
@@ -576,7 +637,7 @@ SWIFT_TESTING_EXTERN void _swift_testing_writeToConsole(const uint8_t *SWIFT_TES
 /// If your system supports file I/O and the C file API, you could implement
 /// this function with the following algorithm in C:
 ///
-/// ```c++
+/// ```c
 /// static FILE *getOrCreateCachedFILE(const char *path) {
 ///   FILE *result = NULL;
 ///   lockCache(); {
