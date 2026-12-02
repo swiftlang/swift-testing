@@ -222,7 +222,7 @@ SWIFT_TESTING_EXTERN SWIFT_TESTING_NORETURN void swift_testing_embeddedMain(int 
 ///
 /// If your system is POSIX-compliant, you could poll for the `SIGINT` signal
 /// (traditionally raised when the user presses Ctrl+C) in your implementation
-/// of `_swift_testing_writeToConsole()`:
+/// of `_swift_testing_heartbeat()`:
 ///
 /// ```c
 /// static sig_atomic_t testsCancelled = 0;
@@ -232,12 +232,11 @@ SWIFT_TESTING_EXTERN SWIFT_TESTING_NORETURN void swift_testing_embeddedMain(int 
 ///   testsCancelled = 1;
 /// }
 ///
-/// void _swift_testing_writeToConsole(const uint8_t *chars, size_t count) {
+/// void _swift_testing_heartbeat(void) {
 ///   if (testsCancelled) {
 ///     // SIGINT was raised. Cancel testing now.
 ///     swift_testing_embeddedCancel();
 ///   }
-///   // ...
 /// }
 ///
 /// int main(int argc, char *argv[]) {
@@ -252,7 +251,11 @@ SWIFT_TESTING_EXTERN SWIFT_TESTING_NORETURN void swift_testing_embeddedMain(int 
 /// ### Concurrency support
 ///
 /// This function is concurrency-safe, but is not [async-signal-safe](https://pubs.opengroup.org/onlinepubs/9799919799/functions/V2_chap02.html).
-///   Do not call this function from within a signal handler.
+/// Do not call this function from within a signal handler.
+///
+/// ## See Also
+///
+/// - ``_swift_testing_heartbeat()``
 SWIFT_TESTING_EXTERN void swift_testing_embeddedCancel(void);
 
 // MARK: - Process configuration
@@ -766,4 +769,56 @@ typedef struct swift_testing_duration_t {
 /// This function's implementation must be concurrency-safe unless the system is
 /// single-threaded.
 SWIFT_TESTING_EXTERN SWIFT_TESTING_NODISCARD bool _swift_testing_getDurationSinceSystemEpoch(swift_testing_duration_t *SWIFT_TESTING_NONNULL outDuration);
+
+/// Perform any actions that need to be performed regularly, but which may be
+/// blocked by a test run.
+///
+/// The testing library uses this function to ensure that any time-sensitive,
+/// platform-specific operations have a chance to run.
+///
+/// During a test run, the testing library calls this function whenever the
+/// testing library posts an event. At a minimum, events occur every time a test
+/// suite, test function, or test case starts and ends, as well as every time a
+/// test records an issue or attachment.
+///
+/// If your implementation of this function causes the testing library to post
+/// an event, the testing library does not call back into this function unless
+/// that event is posted from another task.
+///
+/// - Important: This function is not guaranteed to be called at a specific time
+///   interval. A long-running test function that never records an issue or
+///   attachment may not post any events until it completes.
+///
+/// ### Default implementation
+///
+/// The default implementation of this function does nothing.
+///
+/// ### Reference implementations
+///
+/// On systems with external event or message queues, you can use this function
+/// to ensure that they are serviced periodically. For example, if your test
+/// process uses Core Foundation and schedules work on the main run loop, you
+/// can implement this function to call `CFRunLoopRunInMode()`:
+///
+/// ```c
+/// void _swift_testing_heartbeat(void) {
+///   if (pthread_main_np()) {
+///     (void)CFRunLoopRunInMode(kCFRunLoopDefaultMode, 0.0, true);
+///   }
+/// }
+/// ```
+///
+/// See the documentation for ``swift_testing_embeddedCancel()`` for a reference
+/// implementation of this function that cancels a test run when the user
+/// presses Ctrl+C.
+///
+/// ### Concurrency support
+///
+/// This function's implementation must be concurrency-safe unless the system is
+/// single-threaded.
+///
+/// ## See Also
+///
+/// - ``swift_testing_embeddedCancel()``
+SWIFT_TESTING_EXTERN void _swift_testing_heartbeat(void);
 #endif

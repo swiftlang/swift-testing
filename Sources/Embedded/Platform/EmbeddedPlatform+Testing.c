@@ -39,4 +39,6 @@ SWIFT_TESTING_WEAK bool _swift_testing_getDurationSinceSystemEpoch(swift_testing
   outDuration->nanoseconds = nanoseconds;
   return true;
 }
+
+SWIFT_TESTING_WEAK void _swift_testing_heartbeat(void) {}
 #endif
