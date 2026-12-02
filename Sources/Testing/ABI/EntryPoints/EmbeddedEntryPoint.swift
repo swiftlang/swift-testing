@@ -22,6 +22,9 @@ internal import Synchronization
 @_silgen_name("swift_task_asyncMainDrainQueue")
 private func _asyncMainDrainQueue() -> Never
 
+/// The task that is responsible for the test run, if any.
+private let _task = Mutex<Task<Void, Never>?>(nil)
+
 @c @implementation
 public func swift_testing_embeddedMainWithCompletionHandler(
   _ argc: CInt = 0,
@@ -52,9 +55,12 @@ public func swift_testing_embeddedMainWithCompletionHandler(
 #endif
 
   nonisolated(unsafe) let context = context
-  _ = Task {
-    let exitCode = await entryPoint(passing: nil, eventHandler: nil)
-    completionHandler(context, exitCode)
+  _task.withLock { task in
+    task = Task {
+      let exitCode = await entryPoint(passing: nil, eventHandler: nil)
+      _task.withLock { $0 = nil }
+      completionHandler(context, exitCode)
+    }
   }
 }
 
@@ -68,6 +74,11 @@ public func swift_testing_embeddedMain(
     exit(exitCode)
   }
   _asyncMainDrainQueue()
+}
+
+@c @implementation
+public func swift_testing_embeddedCancel() {
+  _task.rawValue?.cancel()
 }
 
 // MARK: - Argument storage
