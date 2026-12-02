@@ -40,6 +40,8 @@ SWIFT_TESTING_WEAK bool _swift_testing_getDurationSinceSystemEpoch(swift_testing
   return true;
 }
 
+SWIFT_TESTING_WEAK void _swift_testing_heartbeat(void) {}
+
 SWIFT_TESTING_EXTERN SWIFT_TESTING_NORETURN void _swift_exit(int exitCode);
 
 SWIFT_TESTING_WEAK void _swift_testing_exit(int exitCode) {
