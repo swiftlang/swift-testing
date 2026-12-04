@@ -32,8 +32,10 @@ struct `Color tests` {
     "encode purple": "purple"
     }
     """
-    let fileHandle = try Testing.FileHandle(forWritingAtPath: jsonPath)
-    try fileHandle.write(ContiguousArray(jsonContent.utf8).span)
+    do {
+      let fileHandle = try Testing.FileHandle(forWritingAtPath: jsonPath)
+      try fileHandle.write(ContiguousArray(jsonContent.utf8).span)
+    }
     defer {
       _ = remove(jsonPath)
     }
