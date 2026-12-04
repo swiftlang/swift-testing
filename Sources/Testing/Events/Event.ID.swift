@@ -8,6 +8,10 @@
 // See https://swift.org/CONTRIBUTORS.txt for Swift project authors
 //
 
+#if canImport(Synchronization)
+private import Synchronization
+#endif
+
 @available(_uint128API, *)
 extension Event: Identifiable {
   /// This event's unique identifier.
