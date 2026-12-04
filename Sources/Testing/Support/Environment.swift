@@ -74,7 +74,7 @@ package enum Environment {
   /// - Returns: The value of the given environment variable, or `nil` if it was
   ///   not found in `environ`.
   private static func _get(_ name: String, fromEnviron environ: UnsafeMutablePointer<UnsafeMutablePointer<CChar>?>?) -> String? {
-    guard let environ = Self.unsafeAddress else {
+    guard let environ else {
       return nil
     }
 
@@ -86,7 +86,10 @@ package enum Environment {
 
         if let equals = strchr(rowp, CInt(UInt8(ascii: "="))) {
           let keyLength = UnsafeRawPointer(equals) - UnsafeRawPointer(rowp)
-          if 0 == strncmp(rowp, name, keyLength) {
+          // Check that `name` ends where the key ends. `strncmp()` alone would
+          // also match a key that is only a prefix of `name`. The `&&` short
+          // circuits, so `name[keyLength]` is in bounds whenever it is read.
+          if 0 == strncmp(rowp, name, keyLength) && name[keyLength] == 0 {
             return String(validatingCString: equals + 1)
           }
         }
@@ -104,7 +107,7 @@ package enum Environment {
   static let simulatedEnvironment = Mutex<[String: String]>()
 #endif
 
-#if !hasFeature(Embedded) && SWT_TARGET_OS_APPLE && !SWT_NO_ENVIRONMENT_VARIABLES && !SWT_NO_DYNAMIC_LINKING
+#if !hasFeature(Embedded) && os(anyAppleOS) && !SWT_NO_ENVIRONMENT_VARIABLES && !SWT_NO_DYNAMIC_LINKING
   /// A non-POSIX/non-portable function that locks for access to `environ`.
   ///
   /// If the `environ_lock_np()` function is not available on the current
@@ -137,10 +140,8 @@ package enum Environment {
   static var unsafeAddress: UnsafeMutablePointer<UnsafeMutablePointer<CChar>?>? {
 #if !SWT_NO_ENVIRONMENT_VARIABLES
 #if !hasFeature(Embedded)
-#if SWT_TARGET_OS_APPLE
-    _NSGetEnviron()?.pointee
-#elseif os(Linux) || os(FreeBSD) || os(OpenBSD) || os(Android)
-    swt_environ()
+#if os(anyAppleOS) || os(Linux) || os(FreeBSD) || os(OpenBSD) || os(Android)
+    environ
 #elseif os(WASI)
     __wasilibc_get_environ()
 #elseif os(Windows)
@@ -163,8 +164,8 @@ package enum Environment {
   package static func get() -> [String: String] {
 #if !SWT_NO_ENVIRONMENT_VARIABLES
 #if !hasFeature(Embedded)
-#if SWT_TARGET_OS_APPLE || os(Linux) || os(FreeBSD) || os(OpenBSD) || os(Android) || os(WASI)
-#if SWT_TARGET_OS_APPLE && !SWT_NO_DYNAMIC_LINKING
+#if os(anyAppleOS) || os(Linux) || os(FreeBSD) || os(OpenBSD) || os(Android) || os(WASI)
+#if os(anyAppleOS) && !SWT_NO_DYNAMIC_LINKING
     _environ_lock_np?()
     defer {
       _environ_unlock_np?()
@@ -213,8 +214,8 @@ package enum Environment {
   package static func variable(named name: String) -> String? {
 #if !SWT_NO_ENVIRONMENT_VARIABLES
 #if !hasFeature(Embedded)
-#if SWT_TARGET_OS_APPLE || os(Linux) || os(FreeBSD) || os(OpenBSD) || os(Android) || os(WASI)
-#if SWT_TARGET_OS_APPLE && !SWT_NO_DYNAMIC_LINKING
+#if os(anyAppleOS) || os(Linux) || os(FreeBSD) || os(OpenBSD) || os(Android) || os(WASI)
+#if os(anyAppleOS) && !SWT_NO_DYNAMIC_LINKING
     // Acquire the `environ` lock if possible, then look for the right variable
     // in the block. This ensures we still hold the lock when we convert the
     // found C string to a Swift string, which we can't do with getenv(). If the
@@ -312,7 +313,7 @@ extension Environment {
   package static func setVariable(_ value: String?, named name: String) -> Bool {
 #if !SWT_NO_ENVIRONMENT_VARIABLES
 #if !hasFeature(Embedded)
-#if SWT_TARGET_OS_APPLE || os(Linux) || os(FreeBSD) || os(OpenBSD) || os(Android) || os(WASI)
+#if os(anyAppleOS) || os(Linux) || os(FreeBSD) || os(OpenBSD) || os(Android) || os(WASI)
     if let value {
       return 0 == setenv(name, value, 1)
     }
