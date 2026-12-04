@@ -111,8 +111,8 @@ for various platforms:
 | Linux            | Supported          | Automated              |
 | FreeBSD          | Supported          | Automated              |
 | Windows          | Supported          | Automated              |
+| Android          | Supported          | Automated              |
 | Wasm             | Experimental       | Automated (Build Only) |
-| Android          | Experimental       | Automated (Build Only) |
 | OpenBSD          | Experimental       | [Manual](https://github.com/swiftlang/swift-testing/actions/workflows/manual_build_openbsd.yml) |
 
 [^1]:
