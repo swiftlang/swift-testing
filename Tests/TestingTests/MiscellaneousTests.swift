@@ -681,4 +681,18 @@ struct MiscellaneousTests {
     #expect(result.standardErrorContent.contains("ABCD12345".utf8))
   }
 #endif
+
+  @Test(arguments: [Double.infinity, -Double.infinity, Double.nan])
+  func nonConformingFloatingPointEncoding(originalValue: Double) throws {
+    var context = JSON.EncodingContext()
+    context.encodesNonConformingFloatingPointValues = true
+    try JSON.withEncoding(of: originalValue, in: context) { json in
+      let decodedValue = try JSON.decode(
+        Double.self,
+        from: json,
+        userInfo: [.allowNonConformingFloatingPointValuesUserInfoKey: true]
+      )
+      #expect(originalValue == decodedValue || (originalValue.isNaN && decodedValue.isNaN))
+    }
+  }
 }
