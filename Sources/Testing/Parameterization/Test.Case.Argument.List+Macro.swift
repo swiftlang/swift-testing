@@ -21,7 +21,7 @@ extension Test.Case {
   ///   directly.
   public struct __ArgumentList<S, E>: Sendable, ~Copyable where S: Sendable & ~Copyable, E: Sendable & ~Copyable {
     /// The underlying sequence of arguments passed to the test.
-    var sequence: S
+    var wrappedValue: S
 
     /// A function that transforms an element of `sequence` to zero or more
     /// instances of ``Test/Case/Argument/Value``.
@@ -37,9 +37,9 @@ extension Test.Case {
 
 extension Test.Case.__ArgumentList: Copyable where S: Copyable, E: ~Copyable {}
 
-extension Test.Case.__ArgumentList where S: Sequence, E == S.Element {
-  init(_ sequence: consuming S, makingArgumentValuesWith makeArgumentValues: @escaping @Sendable (_ element: borrowing E) -> [Test.Case.Argument.Value]) {
-    self.sequence = sequence
+extension Test.Case.__ArgumentList where S: ~Copyable, E: ~Copyable {
+  init(_ wrappedValue: consuming S, makingArgumentValuesWith makeArgumentValues: @escaping @Sendable (_ element: borrowing E) -> [Test.Case.Argument.Value]) {
+    self.wrappedValue = wrappedValue
     self.makeArgumentValues = makeArgumentValues
   }
 }
@@ -78,6 +78,7 @@ public func __makeArgumentList<S>(_ arguments: S, parameterCount: Int = 1) -> Te
   }
 }
 
+#if !hasFeature(Embedded)
 /// Make an argument list from the given sequence of arguments.
 ///
 /// - Parameters:
@@ -87,25 +88,32 @@ public func __makeArgumentList<S>(_ arguments: S, parameterCount: Int = 1) -> Te
 ///
 /// - Returns: An argument list.
 ///
-/// This overload is specialized for collections of 2-tuples to efficiently
+/// This overload is specialized for collections of n-tuples to efficiently
 /// de-structure their elements when appropriate.
 ///
 /// - Warning: This function is used to implement the `@Test` macro. Do not use
 ///   it directly.
-public func __makeArgumentList<S, E1, E2>(_ arguments: S, parameterCount: Int = 1) -> Test.Case.__ArgumentList<S, S.Element> where S: Sequence, S.Element == (E1, E2) {
-  Test.Case.__ArgumentList(arguments) { element in
+public func __makeArgumentList<S, each E>(_ arguments: S, parameterCount: Int = 1) -> Test.Case.__ArgumentList<S, S.Element> where S: Sequence, S.Element == (repeat each E) {
+  let parameterPackCount = parameterPackCount(repeat (each E).self)
+  return Test.Case.__ArgumentList(arguments) { element in
     if parameterCount > 1 {
-      return [Test.Case.Argument.Value(element.0), Test.Case.Argument.Value(element.1)]
-    } else {
+      var result = [Test.Case.Argument.Value]()
+      repeat result.append(Test.Case.Argument.Value(each element))
+      return result
+    } else if parameterPackCount > 1 {
 #if !hasFeature(Embedded)
-      let testDescription = "(\(String(describingForTest: element.0)), \(String(describingForTest: element.1)))"
+      var testDescriptions = [String]()
+      repeat testDescriptions.append(String(describingForTest: each element))
 #else
-      let testDescription = "(\(UnavailableInEmbeddedSwift.testDescription), \(UnavailableInEmbeddedSwift.testDescription))"
+      let testDescriptions = repeatElement(UnavailableInEmbeddedSwift.testDescription, count: parameterPackCount)
 #endif
+      let testDescription = "(" + testDescriptions.joined(separator: ", ") + ")"
       return [Test.Case.Argument.Value(element, testDescription: testDescription)]
     }
+    return [Test.Case.Argument.Value(element)]
   }
 }
+#endif
 
 /// Make an argument list from the given sequence of arguments.
 ///
@@ -128,18 +136,19 @@ public func __makeArgumentList<S, K, V>(_ arguments: S, parameterCount: Int = 1)
   Test.Case.__ArgumentList(arguments) { element in
     if parameterCount > 1 {
       return [Test.Case.Argument.Value(element.key), Test.Case.Argument.Value(element.value)]
-    } else {
-#if !hasFeature(Embedded)
-      let testDescription = "(key: \(String(describingForTest: element.key)), value: \(String(describingForTest: element.value)))"
-#else
-      let testDescription = "(key: \(UnavailableInEmbeddedSwift.testDescription), value: \(UnavailableInEmbeddedSwift.testDescription))"
-#endif
-      return [Test.Case.Argument.Value(element, testDescription: testDescription)]
     }
+#if !hasFeature(Embedded)
+    let testDescription = "(key: \(String(describingForTest: element.key)), value: \(String(describingForTest: element.value)))"
+#else
+    let testDescription = "(key: \(UnavailableInEmbeddedSwift.testDescription), value: \(UnavailableInEmbeddedSwift.testDescription))"
+#endif
+    return [Test.Case.Argument.Value(element, testDescription: testDescription)]
   }
 }
 
 #if hasFeature(Embedded)
+// MARK: - Overloads for conformance to CustomTestStringConvertible (Embedded Swift only)
+
 public func __makeArgumentList<S>(_ arguments: S, parameterCount: Int = 1) -> Test.Case.__ArgumentList<S, S.Element> where S: Sequence, S.Element: CustomTestStringConvertible {
   Test.Case.__ArgumentList(arguments) { element in
     // We can't break down the tuple in Embedded Swift, but we can at
@@ -152,14 +161,23 @@ public func __makeArgumentList<S>(_ arguments: S, parameterCount: Int = 1) -> Te
   }
 }
 
+public func __makeArgumentList<S, E1, E2>(_ arguments: S, parameterCount: Int = 1) -> Test.Case.__ArgumentList<S, S.Element> where S: Sequence, S.Element == (E1, E2) {
+  Test.Case.__ArgumentList(arguments) { element in
+    if parameterCount > 1 {
+      return [Test.Case.Argument.Value(element.0), Test.Case.Argument.Value(element.1)]
+    }
+    let testDescription = "(\(UnavailableInEmbeddedSwift.testDescription), \(UnavailableInEmbeddedSwift.testDescription))"
+    return [Test.Case.Argument.Value(element, testDescription: testDescription)]
+  }
+}
+
 public func __makeArgumentList<S, E1, E2>(_ arguments: S, parameterCount: Int = 1) -> Test.Case.__ArgumentList<S, S.Element> where S: Sequence, S.Element == (E1, E2), E1: CustomTestStringConvertible, E2: CustomTestStringConvertible {
   Test.Case.__ArgumentList(arguments) { element in
     if parameterCount > 1 {
       return [Test.Case.Argument.Value(element.0), Test.Case.Argument.Value(element.1)]
-    } else {
-      let testDescription = "(\(String(describingForTest: element.0)), \(String(describingForTest: element.1)))"
-      return [Test.Case.Argument.Value(element, testDescription: testDescription)]
     }
+    let testDescription = "(\(String(describingForTest: element.0)), \(String(describingForTest: element.1)))"
+    return [Test.Case.Argument.Value(element, testDescription: testDescription)]
   }
 }
 
@@ -167,10 +185,9 @@ public func __makeArgumentList<S, K, V>(_ arguments: S, parameterCount: Int = 1)
   Test.Case.__ArgumentList(arguments) { element in
     if parameterCount > 1 {
       return [Test.Case.Argument.Value(element.key), Test.Case.Argument.Value(element.value)]
-    } else {
-      let testDescription = "(key: \(String(describingForTest: element.key)), value: \(String(describingForTest: element.value)))"
-      return [Test.Case.Argument.Value(element, testDescription: testDescription)]
     }
+    let testDescription = "(key: \(String(describingForTest: element.key)), value: \(String(describingForTest: element.value)))"
+    return [Test.Case.Argument.Value(element, testDescription: testDescription)]
   }
 }
 #endif
