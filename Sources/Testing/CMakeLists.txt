@@ -103,6 +103,7 @@ add_library(Testing
   Support/Additions/NumericAdditions.swift
   Support/Additions/ResultAdditions.swift
   Support/Additions/SequenceAdditions.swift
+  Support/Additions/StringAdditions.swift
   Support/Additions/TaskAdditions.swift
   Support/Additions/WinSDKAdditions.swift
   Support/Color/Color.swift
@@ -182,7 +183,7 @@ target_compile_options(Testing PRIVATE
 set(SWT_PUBLIC_HEADERS
 )
 if(SwiftTesting_BuildPALAnnexComponents)
-  list(APPEND SWT_PUBLIC_HEADERS "../_TestingInternals/include/EmbeddedPlatform+Testing.h")
+  list(APPEND SWT_PUBLIC_HEADERS "../Embedded/Platform/include/EmbeddedPlatform+Testing.h")
 endif()
 
 set_target_properties(Testing PROPERTIES
