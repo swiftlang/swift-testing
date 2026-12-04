@@ -308,6 +308,7 @@ sufficient information to display the event in a human-readable format.
 | [ST-0019](https://github.com/swiftlang/swift-evolution/blob/main/proposals/testing/0019-include-tags-bugs-and-timeline-in-event-stream.md#json-schema-changes) | Added `tags`, `bugs`, and `timeLimit`. | 6.4 | `"6.4"` |
 | [ST-0020](https://github.com/swiftlang/swift-evolution/blob/main/proposals/testing/0020-sourcelocation-filepath.md#detailed-design) | Added `filePath`. | 6.3 | `"6.3"` |
 | [ST-0024](https://github.com/swiftlang/swift-evolution/blob/main/proposals/testing/0024-per-test-case-repetitions.md)| Added `iteration`. | 6.4 | `"6.4"` |
+| [ST-0030](https://github.com/swiftlang/swift-evolution/blob/main/proposals/testing/0030-attachment-json-enhancements.md)| Added data payload for attachments. | 6.5 | `"6.5"` |
 
 ### External definitions and standards
 
