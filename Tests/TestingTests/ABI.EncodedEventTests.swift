@@ -313,10 +313,8 @@ extension `ABI.EncodedEvent Tests`.Instant {
     """
 
     do {
-      let testDiscoveredEventAndContext = try Array(testJSON.utf8).withUnsafeBytes { testJSON in
-        try #require(ABI.decodeEvent(fromRecordJSON: testJSON, in: &context))
-      }
-      let (event, eventContext) = testDiscoveredEventAndContext
+      let testJSON = ContiguousArray(testJSON.utf8)
+      let (event, eventContext) = try #require(ABI.decodeEvent(fromRecordJSON: testJSON.span, in: &context))
       if case .testDiscovered = event.kind {} else {
         Issue.record("Expected .testDiscovered event, got \(event.kind) instead")
       }
@@ -339,10 +337,8 @@ extension `ABI.EncodedEvent Tests`.Instant {
     """
 
     do {
-      let testStartedEventAndContext = try Array(eventJSON.utf8).withUnsafeBytes { eventJSON in
-        try #require(ABI.decodeEvent(fromRecordJSON: eventJSON, in: &context))
-      }
-      let (event, eventContext) = testStartedEventAndContext
+      let eventJSON = ContiguousArray(eventJSON.utf8)
+      let (event, eventContext) = try #require(ABI.decodeEvent(fromRecordJSON: eventJSON.span, in: &context))
       if case .testStarted = event.kind {} else {
         Issue.record("Expected .testStarted event, got \(event.kind) instead")
       }
@@ -373,10 +369,9 @@ extension `ABI.EncodedEvent Tests`.Instant {
       """,
     ]
   ) func `ABI.decodeJSON() rejects bad JSON`(badRecordJSON: String) throws {
-    Array(badRecordJSON.utf8).withUnsafeBytes { badRecordJSON in
-      var context = ABI.Context()
-      #expect(ABI.decodeEvent(fromRecordJSON: badRecordJSON, in: &context) == nil)
-    }
+    let badRecordJSON = ContiguousArray(badRecordJSON.utf8)
+    var context = ABI.Context()
+    #expect(ABI.decodeEvent(fromRecordJSON: badRecordJSON.span, in: &context) == nil)
   }
 }
 
