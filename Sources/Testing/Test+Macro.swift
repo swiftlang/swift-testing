@@ -57,7 +57,35 @@ public typealias __TraitArray<T> = [T]
 public typealias __TraitArray<T> = [any Trait]
 #endif
 
-#if !hasFeature(Embedded) // TODO: @Suite support in some form
+extension TypeInfo {
+  /// Construct an instance of this type to describe a test suite based on the
+  /// given `__TypeInfo` instance.
+  ///
+  /// - Parameters:
+  ///   - suiteType: A value describing the suite type.
+  ///   - sourceBounds: Some instance of `__SourceBounds` relevant to the Swift
+  ///     source file in which `suiteType` was used.
+  ///
+  /// Use this initializer to abstract over differences between how Embedded and
+  /// non-Embedded Swift represent suite types at macro expansion time. This
+  /// initializer assumes that, in Embedded Swift, `suiteType` does not include
+  /// the suite type's module name and gathers it from `sourceBounds` instead.
+  /// As such, this initializer may not be suitable for other uses of
+  /// `__TypeInfo` (e.g. in the expansion of the ``Tag`` macro).
+  ///
+  /// In non-Embedded Swift, the `sourceBounds` argument is ignored.
+  @inline(always)
+  fileprivate init<S>(_ suiteType: __TypeInfo<S>, sourceBounds: __SourceBounds) where S: ~Copyable & ~Escapable {
+#if !hasFeature(Embedded)
+    self.init(describing: suiteType)
+#else
+    let moduleName = sourceBounds.lowerBound.moduleName
+    let fullyQualifiedTypeName = "\(moduleName).\(suiteType.fullyQualifiedName)"
+    self.init(fullyQualifiedName: fullyQualifiedTypeName, mangledName: nil)
+#endif
+  }
+}
+
 // MARK: - @Suite
 
 /// Declare a test suite.
@@ -116,16 +144,15 @@ extension Test {
   /// - Warning: This function is used to implement the `@Suite` macro. Do not
   ///   call it directly.
   public static func __type<S>(
-    _ containingType: S.Type,
+    _ containingType: __TypeInfo<S>,
     displayName: String? = nil,
     traits: __TraitArray<any SuiteTrait>,
     sourceBounds: __SourceBounds
   ) -> Self where S: ~Copyable & ~Escapable {
-    let containingTypeInfo = TypeInfo(describing: containingType)
+    let containingTypeInfo = TypeInfo(containingType, sourceBounds: sourceBounds)
     return Self(displayName: displayName, traits: traits, sourceLocation: sourceBounds.lowerBound, containingTypeInfo: containingTypeInfo)
   }
 }
-#endif
 
 // MARK: - @Test
 
@@ -174,7 +201,7 @@ extension Test {
   ///   call it directly.
   public static func __function<S>(
     named testFunctionName: String,
-    in containingType: S.Type?,
+    in containingType: __TypeInfo<S>?,
     xcTestCompatibleSelector: __XCTestCompatibleSelector?,
     displayName: String? = nil,
     traits: __TraitArray<any TestTrait>,
@@ -182,13 +209,17 @@ extension Test {
     parameters: [__Parameter] = [],
     testFunction: nonisolated(nonsending) @escaping @Sendable () async throws -> Void
   ) -> Self where S: ~Copyable & ~Escapable {
-#if !hasFeature(Embedded)
-    let containingTypeInfo = containingType.map(TypeInfo.init(describing:))
-#else
-    let containingTypeInfo: TypeInfo? = nil
-#endif
-    let caseGenerator = { @Sendable in Case.Generator(testFunction: testFunction) }
-    return Self(name: testFunctionName, displayName: displayName, traits: traits, sourceBounds: sourceBounds, containingTypeInfo: containingTypeInfo, xcTestCompatibleSelector: xcTestCompatibleSelector, testCases: caseGenerator, parameters: [])
+    let containingTypeInfo = containingType.map { TypeInfo($0, sourceBounds: sourceBounds) }
+    return Self(
+      name: testFunctionName,
+      displayName: displayName,
+      traits: traits,
+      sourceBounds: sourceBounds,
+      containingTypeInfo: containingTypeInfo,
+      xcTestCompatibleSelector: xcTestCompatibleSelector,
+      testCases: { @Sendable in Case.Generator(testFunction: testFunction) },
+      parameters: []
+    )
   }
 }
 
@@ -261,23 +292,27 @@ extension Test {
   ///   call it directly.
   public static func __function<S, C>(
     named testFunctionName: String,
-    in containingType: S.Type?,
+    in containingType: __TypeInfo<S>?,
     xcTestCompatibleSelector: __XCTestCompatibleSelector?,
     displayName: String? = nil,
     traits: __TraitArray<any TestTrait>,
-    arguments collection: @escaping @Sendable () async throws -> C,
+    arguments collection: nonisolated(nonsending) @escaping @Sendable () async throws -> Test.Case.__ArgumentList<C, C.Element>,
     sourceBounds: __SourceBounds,
     parameters paramTuples: [__Parameter],
     testFunction: nonisolated(nonsending) @escaping @Sendable (C.Element) async throws -> Void
-  ) -> Self where S: ~Copyable & ~Escapable, C: Collection & Sendable, C.Element: Sendable {
-#if !hasFeature(Embedded)
-    let containingTypeInfo = containingType.map(TypeInfo.init(describing:))
-#else
-    let containingTypeInfo: TypeInfo? = nil
-#endif
+  ) -> Self where S: ~Copyable & ~Escapable, C: Sequence & Sendable, C.Element: Sendable {
+    let containingTypeInfo = containingType.map { TypeInfo($0, sourceBounds: sourceBounds) }
     let parameters = paramTuples.parameters
-    let caseGenerator = { @Sendable in Case.Generator(arguments: try await collection(), parameters: parameters, testFunction: testFunction) }
-    return Self(name: testFunctionName, displayName: displayName, traits: traits, sourceBounds: sourceBounds, containingTypeInfo: containingTypeInfo, xcTestCompatibleSelector: xcTestCompatibleSelector, testCases: caseGenerator, parameters: parameters)
+    return Self(
+      name: testFunctionName,
+      displayName: displayName,
+      traits: traits,
+      sourceBounds: sourceBounds,
+      containingTypeInfo: containingTypeInfo,
+      xcTestCompatibleSelector: xcTestCompatibleSelector,
+      testCases: { Case.Generator(argumentList: try await collection(), parameters: parameters, testFunction: testFunction) },
+      parameters: parameters
+    )
   }
 }
 
@@ -408,111 +443,27 @@ extension Test {
   ///   call it directly.
   public static func __function<S, C1, C2>(
     named testFunctionName: String,
-    in containingType: S.Type?,
+    in containingType: __TypeInfo<S>?,
     xcTestCompatibleSelector: __XCTestCompatibleSelector?,
     displayName: String? = nil,
     traits: __TraitArray<any TestTrait>,
-    arguments collection1: @escaping @Sendable () async throws -> C1, _ collection2: @escaping @Sendable () async throws -> C2,
+    arguments collection1: nonisolated(nonsending) @escaping @Sendable () async throws -> Test.Case.__ArgumentList<C1, C1.Element>, _ collection2: nonisolated(nonsending) @escaping @Sendable () async throws -> Test.Case.__ArgumentList<C2, C2.Element>,
     sourceBounds: __SourceBounds,
     parameters paramTuples: [__Parameter],
-    testFunction: nonisolated(nonsending) @escaping @Sendable (C1.Element, C2.Element) async throws -> Void
+    testFunction: nonisolated(nonsending) @escaping @Sendable ((C1.Element, C2.Element)) async throws -> Void
   ) -> Self where S: ~Copyable & ~Escapable, C1: Collection & Sendable, C1.Element: Sendable, C2: Collection & Sendable, C2.Element: Sendable {
-#if !hasFeature(Embedded)
-    let containingTypeInfo = containingType.map(TypeInfo.init(describing:))
-#else
-    let containingTypeInfo: TypeInfo? = nil
-#endif
+    let containingTypeInfo = containingType.map { TypeInfo($0, sourceBounds: sourceBounds) }
     let parameters = paramTuples.parameters
-    let caseGenerator = { @Sendable in try await Case.Generator(arguments: collection1(), collection2(), parameters: parameters, testFunction: testFunction) }
-    return Self(name: testFunctionName, displayName: displayName, traits: traits, sourceBounds: sourceBounds, containingTypeInfo: containingTypeInfo, xcTestCompatibleSelector: xcTestCompatibleSelector, testCases: caseGenerator, parameters: parameters)
-  }
-
-  /// Create an instance of ``Test`` for a parameterized function.
-  ///
-  /// This initializer overload is specialized for collections of 2-tuples to
-  /// efficiently de-structure their elements when appropriate.
-  ///
-  /// - Warning: This function is used to implement the `@Test` macro. Do not
-  ///   call it directly.
-  public static func __function<S, C, E1, E2>(
-    named testFunctionName: String,
-    in containingType: S.Type?,
-    xcTestCompatibleSelector: __XCTestCompatibleSelector?,
-    displayName: String? = nil,
-    traits: __TraitArray<any TestTrait>,
-    arguments collection: @escaping @Sendable () async throws -> C,
-    sourceBounds: __SourceBounds,
-    parameters paramTuples: [__Parameter],
-    testFunction: nonisolated(nonsending) @escaping @Sendable ((E1, E2)) async throws -> Void
-  ) -> Self where S: ~Copyable & ~Escapable, C: Collection & Sendable, C.Element == (E1, E2), E1: Sendable, E2: Sendable {
-#if !hasFeature(Embedded)
-    let containingTypeInfo = containingType.map(TypeInfo.init(describing:))
-#else
-    let containingTypeInfo: TypeInfo? = nil
-#endif
-    let parameters = paramTuples.parameters
-    let caseGenerator = { @Sendable in Case.Generator(arguments: try await collection(), parameters: parameters, testFunction: testFunction) }
-    return Self(name: testFunctionName, displayName: displayName, traits: traits, sourceBounds: sourceBounds, containingTypeInfo: containingTypeInfo, xcTestCompatibleSelector: xcTestCompatibleSelector, testCases: caseGenerator, parameters: parameters)
-  }
-
-  /// Create an instance of ``Test`` for a parameterized function.
-  ///
-  /// This initializer overload is specialized for dictionary-like collections
-  /// to efficiently de-structure their elements (which are known to be
-  /// 2-tuples) when appropriate. This overload is distinct from those for other
-  /// collections of 2-tuples because the `Element` tuple type for these kinds
-  /// of collections includes labels (`(key: Key, value: Value)`).
-  ///
-  /// - Warning: This function is used to implement the `@Test` macro. Do not
-  ///   call it directly.
-  public static func __function<S, C>(
-    named testFunctionName: String,
-    in containingType: S.Type?,
-    xcTestCompatibleSelector: __XCTestCompatibleSelector?,
-    displayName: String? = nil,
-    traits: __TraitArray<any TestTrait>,
-    arguments dictionary: @escaping @Sendable () async throws -> C,
-    sourceBounds: __SourceBounds,
-    parameters paramTuples: [__Parameter],
-    testFunction: nonisolated(nonsending) @escaping @Sendable (C.Element) async throws -> Void
-  ) -> Self where S: ~Copyable & ~Escapable, C: ExpressibleByDictionaryLiteral & Collection & Sendable, C.Element == (key: C.Key, value: C.Value), C.Key: Sendable, C.Value: Sendable {
-#if !hasFeature(Embedded)
-    let containingTypeInfo = containingType.map(TypeInfo.init(describing:))
-#else
-    let containingTypeInfo: TypeInfo? = nil
-#endif
-    let parameters = paramTuples.parameters
-    let caseGenerator = { @Sendable in Case.Generator(arguments: try await dictionary(), parameters: parameters, testFunction: testFunction) }
-    return Self(name: testFunctionName, displayName: displayName, traits: traits, sourceBounds: sourceBounds, containingTypeInfo: containingTypeInfo, xcTestCompatibleSelector: xcTestCompatibleSelector, testCases: caseGenerator, parameters: parameters)
-  }
-
-  /// Create an instance of ``Test`` for a parameterized function.
-  ///
-  /// - Warning: This function is used to implement the `@Test` macro. Do not
-  ///   call it directly.
-  public static func __function<S, C1, C2>(
-    named testFunctionName: String,
-    in containingType: S.Type?,
-    xcTestCompatibleSelector: __XCTestCompatibleSelector?,
-    displayName: String? = nil,
-    traits: __TraitArray<any TestTrait>,
-    arguments zippedCollections: @escaping @Sendable () async throws -> Zip2Sequence<C1, C2>,
-    sourceBounds: __SourceBounds,
-    parameters paramTuples: [__Parameter],
-    testFunction: nonisolated(nonsending) @escaping @Sendable (C1.Element, C2.Element) async throws -> Void
-  ) -> Self where S: ~Copyable & ~Escapable, C1: Collection & Sendable, C1.Element: Sendable, C2: Collection & Sendable, C2.Element: Sendable {
-#if !hasFeature(Embedded)
-    let containingTypeInfo = containingType.map(TypeInfo.init(describing:))
-#else
-    let containingTypeInfo: TypeInfo? = nil
-#endif
-    let parameters = paramTuples.parameters
-    let caseGenerator = { @Sendable in
-      Case.Generator(arguments: try await zippedCollections(), parameters: parameters) {
-        try await testFunction($0, $1)
-      }
-    }
-    return Self(name: testFunctionName, displayName: displayName, traits: traits, sourceBounds: sourceBounds, containingTypeInfo: containingTypeInfo, xcTestCompatibleSelector: xcTestCompatibleSelector, testCases: caseGenerator, parameters: parameters)
+    return Self(
+      name: testFunctionName,
+      displayName: displayName,
+      traits: traits,
+      sourceBounds: sourceBounds,
+      containingTypeInfo: containingTypeInfo,
+      xcTestCompatibleSelector: xcTestCompatibleSelector,
+      testCases: { try await Case.Generator(argumentLists: collection1(), collection2(), parameters: parameters, testFunction: testFunction) },
+      parameters: parameters
+    )
   }
 }
 
@@ -588,7 +539,7 @@ extension Test {
 ///
 /// - Warning: This function is used to implement the `@Test` macro. Do not call
 ///   it directly.
-@inlinable public func __invokeXCTestMethod<T>(
+@inlinable public nonisolated(nonsending) func __invokeXCTestMethod<T>(
   _ selector: __XCTestCompatibleSelector?,
   onInstanceOf type: T.Type,
   sourceLocation: SourceLocation
@@ -614,7 +565,7 @@ let xcTestClass: AnyClass? = {
 ///
 /// - Warning: This function is used to implement the `@Test` macro. Do not call
 ///   it directly.
-public func __invokeXCTestMethod<T>(
+public nonisolated(nonsending) func __invokeXCTestMethod<T>(
   _ selector: __XCTestCompatibleSelector?,
   onInstanceOf xcTestSubclass: T.Type,
   sourceLocation: SourceLocation

@@ -34,7 +34,7 @@ private import Synchronization
 /// External callers cannot call this function directly. The can use
 /// ``ABI/v0/entryPoint-swift.type.property`` to get a reference to an
 /// ABI-stable version of this function.
-func entryPoint(passing args: __CommandLineArguments_v0?, forSwiftPackageManager: Bool = false, eventHandler: Event.Handler?) async -> CInt {
+nonisolated(nonsending) func entryPoint(passing args: __CommandLineArguments_v0?, forSwiftPackageManager: Bool = false, eventHandler: Event.Handler?) async -> CInt {
   let exitCode = Atomic(EXIT_SUCCESS)
 
   do {
@@ -384,7 +384,7 @@ extension __CommandLineArguments_v0: Codable {
 ///
 /// This function generally assumes that Swift Package Manager has already
 /// validated the passed arguments.
-func parseCommandLineArguments(from args: [String]) throws -> __CommandLineArguments_v0 {
+func parseCommandLineArguments(from args: [String]) throws(any Error) -> __CommandLineArguments_v0 {
   var result = __CommandLineArguments_v0()
 
   // Do not consider the executable path AKA argv[0].
@@ -487,6 +487,9 @@ func parseCommandLineArguments(from args: [String]) throws -> __CommandLineArgum
   }
 
   // Parallelization (on by default)
+  if args.hasFlag(withLabel: "--parallel") == true {
+    result.parallel = true
+  }
   if args.hasFlag(withLabel: "--no-parallel") == true {
     result.parallel = false
   }
@@ -548,10 +551,11 @@ func parseCommandLineArguments(from args: [String]) throws -> __CommandLineArgum
 ///
 /// - Throws: If an argument is invalid, such as a malformed regular expression.
 @_spi(ForToolsIntegrationOnly)
-public func configurationForEntryPoint(from args: __CommandLineArguments_v0, emitWarnings: Bool = true) throws -> Configuration {
+public func configurationForEntryPoint(from args: __CommandLineArguments_v0, emitWarnings: Bool = true) throws(any Error) -> Configuration {
   var configuration = Configuration()
 
   // Parallelization (on by default)
+#if !hasFeature(Embedded)
   if let parallel = args.parallel {
     configuration.isParallelizationEnabled = parallel
   } else if let maximumParallelizationWidth = args.experimentalMaximumParallelizationWidth {
@@ -560,11 +564,18 @@ public func configurationForEntryPoint(from args: __CommandLineArguments_v0, emi
     }
     configuration.maximumParallelizationWidth = maximumParallelizationWidth
   }
+#else
+  if args.parallel != nil {
+    throw _EntryPointError.featureUnavailable("'--parallel' and '--no-parallel' are not supported on this platform.")
+  } else if args.experimentalMaximumParallelizationWidth != nil {
+    throw _EntryPointError.featureUnavailable("'--experimental-maximum-parallelization-width' is not supported on this platform.")
+  }
+#endif
 
 #if !SWT_NO_BACKTRACE_SYMBOLICATION
   // Whether or not to symbolicate backtraces in the event stream.
   if let symbolicateBacktraces = args.symbolicateBacktraces {
-    switch symbolicateBacktraces.lowercased() {
+    switch symbolicateBacktraces.lowercasedASCII() {
     case "mangled", "on", "true":
       configuration.backtraceSymbolicationMode = .mangled
     case "demangled":
@@ -606,35 +617,22 @@ public func configurationForEntryPoint(from args: __CommandLineArguments_v0, emi
   }
 #endif
 
-#if !SWT_NO_ABI_JSON_SCHEMA && !SWT_NO_CODABLE
+#if !SWT_NO_ABI_JSON_SCHEMA
   // Event stream output
   do {
-    var eventHandler: Event.Handler?
-#if !hasFeature(Embedded)
     if let eventStreamOutputPath = args.eventStreamOutputPath {
-#if !SWT_NO_FILE_IO
-      let file = try FileHandle(forWritingAtPath: eventStreamOutputPath)
-      eventHandler = try eventHandlerForStreamingEvents(withVersionNumber: args.eventStreamVersionNumber, encodeAsJSONLines: true) { json in
-        _ = try? file.withLock {
-          try file.write(json)
-          try file.write(.asciiNewlineCharacter)
-        }
+#if !SWT_NO_FILE_IO || hasFeature(Embedded)
+      let jsonWriter = try JSON.Writer(forWritingAtPath: eventStreamOutputPath)
+      let eventHandler = try eventHandlerForStreamingEvents(withVersionNumber: args.eventStreamVersionNumber, encodeAsJSONLines: true) { json in
+        try? jsonWriter.write(json, terminatedBy: .asciiNewlineCharacter)
       }
-#else
-      throw _EntryPointError.featureUnavailable("--event-stream-output-path requires support for file I/O, but Swift Testing has been built without it.")
-#endif
-    }
-#else
-    eventHandler = try eventHandlerForStreamingEvents(withVersionNumber: args.eventStreamVersionNumber, encodeAsJSONLines: true) { json in
-      var newline = UInt8.asciiNewlineCharacter
-      _swift_testing_writeJSON(json.baseAddress!, json.count, &newline)
-    }
-#endif
-    if let eventHandler {
       configuration.eventHandler = { [oldEventHandler = configuration.eventHandler] event, context in
         eventHandler(event, context)
         oldEventHandler(event, context)
       }
+#else
+      throw _EntryPointError.featureUnavailable("--event-stream-output-path requires support for file I/O, but Swift Testing has been built without it.")
+#endif
     }
   }
 #endif
@@ -649,7 +647,7 @@ public func configurationForEntryPoint(from args: __CommandLineArguments_v0, emi
     case tag = "tag:"
   }
   var filters = [Configuration.TestFilter]()
-  func testFilter(forOptionArguments optionArguments: [String]?, label: String, membership: Configuration.TestFilter.Membership) throws -> Configuration.TestFilter {
+  func testFilter(forOptionArguments optionArguments: [String]?, label: String, membership: Configuration.TestFilter.Membership) throws(any Error) -> Configuration.TestFilter {
     var tagPatterns = [String]()
     var idPatterns = [String]()
 
@@ -738,7 +736,7 @@ public func configurationForEntryPoint(from args: __CommandLineArguments_v0, emi
     hadExplicitRepetitionCount = true
   }
   if let repeatUntil = args.repeatUntil {
-    switch repeatUntil.lowercased() {
+    switch repeatUntil.lowercasedASCII() {
     case "pass":
       repetitionPolicy.continuationCondition = .whileIssueRecorded
     case "fail":
@@ -798,7 +796,7 @@ func eventHandlerForStreamingEvents(
   withVersionNumber versionNumber: VersionNumber?,
   encodeAsJSONLines: Bool,
   forwardingTo targetEventHandler: @escaping @Sendable (UnsafeRawBufferPointer) -> Void
-) throws -> Event.Handler {
+) throws(any Error) -> Event.Handler {
   let versionNumber = versionNumber ?? ABI.CurrentVersion.versionNumber
   guard let abi = ABI.version(forVersionNumber: versionNumber) else {
     throw _EntryPointError.invalidArgument("--event-stream-version", value: "\(versionNumber)")
@@ -908,7 +906,7 @@ extension Event.ConsoleOutputRecorder.Options {
   /// Whether or not the system terminal claims to support 16-color ANSI escape
   /// codes.
   private static var _terminalSupports16ColorANSIEscapeCodes: Bool {
-#if SWT_TARGET_OS_APPLE || os(Linux) || os(FreeBSD) || os(OpenBSD) || os(Android)
+#if os(anyAppleOS) || os(Linux) || os(FreeBSD) || os(OpenBSD) || os(Android)
     if let termVariable = Environment.variable(named: "TERM") {
       return termVariable != "dumb"
     }
@@ -930,7 +928,7 @@ extension Event.ConsoleOutputRecorder.Options {
   /// Whether or not the system terminal claims to support 256-color ANSI escape
   /// codes.
   private static var _terminalSupports256ColorANSIEscapeCodes: Bool {
-#if SWT_TARGET_OS_APPLE || os(Linux) || os(FreeBSD) || os(OpenBSD) || os(Android)
+#if os(anyAppleOS) || os(Linux) || os(FreeBSD) || os(OpenBSD) || os(Android)
     if let termVariable = Environment.variable(named: "TERM") {
       return strstr(termVariable, "256") != nil
     }
@@ -952,7 +950,7 @@ extension Event.ConsoleOutputRecorder.Options {
   /// Whether or not the system terminal claims to support true-color ANSI
   /// escape codes.
   private static var _terminalSupportsTrueColorANSIEscapeCodes: Bool {
-#if SWT_TARGET_OS_APPLE || os(Linux) || os(FreeBSD) || os(OpenBSD) || os(Android)
+#if os(anyAppleOS) || os(Linux) || os(FreeBSD) || os(OpenBSD) || os(Android)
     if let colortermVariable = Environment.variable(named: "COLORTERM") {
       return strstr(colortermVariable, "truecolor") != nil
     }

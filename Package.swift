@@ -107,7 +107,6 @@ let package = Package(
     ]
 #endif
 
-#if DEBUG
     // In debug mode, offer products for the showcase targets so they can be
     // built and run from the command line.
     result += [
@@ -115,12 +114,38 @@ let package = Package(
         name: "EmbeddedShowcase",
         targets: ["EmbeddedShowcase"]
       ),
+      .library(
+        name: "EmbeddedShowcaseTests",
+        type: .static,
+        targets: ["EmbeddedShowcaseTests"]
+      ),
       .executable(
         name: "SymbolShowcase",
         targets: ["SymbolShowcase"]
       ),
     ]
-#endif
+
+    // Declare products for the Platform Abstraction Layer annex implementations
+    // we provide so that they can be used as package dependencies.
+    if buildingForEmbedded {
+      result += [
+        .library(
+          name: "EmbeddedPlatformPOSIX+Testing",
+          type: .static,
+          targets: ["EmbeddedPlatformPOSIX+Testing"]
+        ),
+        .library(
+          name: "EmbeddedPlatformWASI+Testing",
+          type: .static,
+          targets: ["EmbeddedPlatformWASI+Testing"]
+        ),
+        .library(
+          name: "EmbeddedPlatformPicoSDK+Testing",
+          type: .static,
+          targets: ["EmbeddedPlatformPicoSDK+Testing"]
+        ),
+      ]
+    }
 
     return result
   }(),
@@ -181,6 +206,13 @@ let package = Package(
         .linkedLibrary("util", .when(platforms: [.openbsd]))
       ]
     ),
+    .testTarget(
+      name: "NonisolatedNonsendingByDefaultTests",
+      dependencies: [
+        "Testing",
+      ],
+      swiftSettings: [.enableUpcomingFeature("NonisolatedNonsendingByDefault")]
+    ),
 
     // Use a plain `.target` instead of a `.testTarget` to avoid the unnecessary
     // overhead of having a separate test target for this module. Conceptually,
@@ -222,6 +254,9 @@ let package = Package(
     // test authors.
     .target(
       name: "_TestingInternals",
+      dependencies: [
+        "EmbeddedPlatform+Testing",
+      ],
       exclude: ["CMakeLists.txt"]
     ),
     .target(
@@ -240,15 +275,31 @@ let package = Package(
 
     // Embedded Swift platform abstraction layer implementations.
     .target(
+      name: "EmbeddedPlatform+Testing",
+      path: "Sources/Embedded/Platform",
+      exclude: [
+        "CMakeLists.txt",
+        "POSIX",
+        "WASI",
+        "PicoSDK",
+        "EmbeddedPlatformPOSIX+WASI.swift",
+      ]
+    ),
+    .target(
       name: "EmbeddedPlatformPOSIX+Testing",
-      dependencies: ["_TestingInternals",],
-      path: "Sources/EmbeddedPlatform/POSIX",
+      dependencies: ["EmbeddedPlatform+Testing", "_TestingInternals",],
+      path: "Sources/Embedded/Platform/POSIX",
       exclude: ["CMakeLists.txt"]
     ),
     .target(
       name: "EmbeddedPlatformWASI+Testing",
-      dependencies: ["_TestingInternals",],
-      path: "Sources/EmbeddedPlatform/WASI",
+      dependencies: ["EmbeddedPlatform+Testing", "_TestingInternals",],
+      path: "Sources/Embedded/Platform/WASI",
+      exclude: ["CMakeLists.txt"]
+    ),
+    .target(
+      name: "EmbeddedPlatformPicoSDK+Testing",
+      path: "Sources/Embedded/Platform/PicoSDK",
       exclude: ["CMakeLists.txt"]
     ),
 
@@ -342,16 +393,14 @@ let package = Package(
         .target(name: "EmbeddedPlatformPOSIX+Testing", condition: .when(platforms: [.linux, .custom("freebsd"), .openbsd, .android])),
         .target(name: "EmbeddedPlatformWASI+Testing", condition: .when(platforms: [.wasi])),
       ],
-      path: "Sources/EmbeddedShowcase/Main"
+      path: "Sources/Embedded/Showcase/Main"
     ),
     .target(
       name: "EmbeddedShowcaseTests",
       dependencies: [
         "Testing",
-        .target(name: "EmbeddedPlatformPOSIX+Testing", condition: .when(platforms: [.linux, .custom("freebsd"), .openbsd, .android])),
-        .target(name: "EmbeddedPlatformWASI+Testing", condition: .when(platforms: [.wasi])),
       ],
-      path: "Sources/EmbeddedShowcase/Tests"
+      path: "Sources/Embedded/Showcase/Tests"
     )
   ],
 
@@ -470,8 +519,6 @@ extension Array where Element == PackageDescription.SwiftSetting {
       // When building as a package, the macro plugin always builds as an
       // executable rather than a library.
       .define("SWT_NO_LIBRARY_MACRO_PLUGINS"),
-
-      .define("SWT_TARGET_OS_APPLE", .whenApple()),
     ]
 
     result.appendFeatureFlags()
@@ -504,9 +551,10 @@ extension Array where Element == PackageDescription.SwiftSetting {
       .enableExperimentalFeature("AvailabilityMacro=_typedThrowsAPI:macOS 15.0, iOS 18.0, watchOS 11.0, tvOS 18.0, visionOS 2.0"),
       .enableExperimentalFeature("AvailabilityMacro=_transferableAPI:macOS 15.2, iOS 18.2, watchOS 11.2, tvOS 18.2, visionOS 2.2"),
       .enableExperimentalFeature("AvailabilityMacro=_castingWithNonCopyableGenerics:macOS 15.0, iOS 18.0, watchOS 11.0, tvOS 18.0, visionOS 2.0"),
-      .enableExperimentalFeature("AvailabilityMacro=_objcCopyImageHeadersAPI:macOS 27.0, iOS 27.0, watchOS 27.0, tvOS 27.0, visionOS 27.0"),
+      .enableExperimentalFeature("AvailabilityMacro=_objcCopyImageHeadersAPI:anyAppleOS 27.0"),
+      .enableExperimentalFeature("AvailabilityMacro=_cancellationErrorReasonAPI:anyAppleOS 9999.0"),
 
-      .enableExperimentalFeature("AvailabilityMacro=_distantFuture:macOS 99.0, iOS 99.0, watchOS 99.0, tvOS 99.0, visionOS 99.0"),
+      .enableExperimentalFeature("AvailabilityMacro=_distantFuture:anyAppleOS 99.0"),
     ]
   }
 
@@ -562,6 +610,11 @@ extension Array where Element: _CLanguageBuildSetting {
 
     if buildingForEmbedded && target.type != .macro {
       result += [.define("SWT_EMBEDDED"),]
+      if let systemHeadersPath = Context.environment["SWT_SYSTEM_HEADERS_PATH"] {
+        result += [
+          .unsafeFlags(["-isystem", systemHeadersPath], nil)
+        ]
+      }
     }
 
     // Define a compiler condition so we can discover at macro expansion time if
@@ -600,21 +653,20 @@ extension Array where Element: _LanguageBuildSetting {
     // - embedded: Whether this define should be set unconditionally when
     //   building for Embedded. (This is not currently expressible as a build
     //   setting conditional.)
-    let defines: [String: (platforms: [Platform]?, embedded: Bool)] = [
+    let defines: KeyValuePairs<String, (platforms: [Platform]?, embedded: Bool)> = [
       "SWT_NO_EXIT_TESTS": (platforms: [.iOS, .watchOS, .tvOS, .visionOS, .wasi, .android], embedded: true),
       "SWT_NO_PROCESS_SPAWNING": (platforms: [.iOS, .watchOS, .tvOS, .visionOS, .wasi, .android], embedded: true),
       "SWT_NO_SNAPSHOT_TYPES": (platforms: .nonApplePlatforms, embedded: true),
       "SWT_NO_DYNAMIC_LINKING": (platforms: [.wasi], embedded: true),
       "SWT_NO_PIPES": (platforms: [.wasi], embedded: true),
       "SWT_NO_FOUNDATION_FILE_COORDINATION": (platforms: .nonApplePlatforms, embedded: true),
-      "SWT_NO_IMAGE_ATTACHMENTS": (platforms: [.linux, .custom("freebsd"), .openbsd, .wasi, .android], embedded: true),
+      "SWT_NO_IMAGE_ATTACHMENTS": (platforms: [.linux, .custom("freebsd"), .openbsd, .wasi, .android], embedded: false),
       "SWT_NO_FILE_IO": (platforms: .none, embedded: true),
       "SWT_NO_FILE_CLONING": (platforms: [.openbsd, .wasi, .android], embedded: true),
       "SWT_NO_ABI_ENTRY_POINT": (platforms: .none, embedded: true),
       "SWT_NO_CODABLE": (platforms: .none, embedded: true),
       "SWT_NO_INTEROP": (platforms: .none, embedded: true),
       "SWT_NO_HARNESS": (platforms: [.iOS, .watchOS, .tvOS, .visionOS, .wasi, .android], embedded: true),
-      "SWT_NO_UNSTRUCTURED_TASKS": (platforms: .none, embedded: true),
       "SWT_NO_GLOBAL_ACTORS": (platforms: .none, embedded: true),
       "SWT_NO_SUSPENDING_CLOCK": (platforms: .none, embedded: true),
       "SWT_NO_BACKTRACE_SYMBOLICATION": (platforms: .none, embedded: true),
@@ -634,7 +686,10 @@ extension Array where Element: _LanguageBuildSetting {
 #endif
       }
 
-    for (name, environmentVariable) in environmentVariables {
+    // Sort environment variables by their key to make sure the order is
+    // deterministic.
+    let sortedEnvironmentVariables = environmentVariables.sorted { $0.key < $1.key }
+    for (name, environmentVariable) in sortedEnvironmentVariables {
       // The environment variable is set. If the value is `true`, that means
       // the "NO" flag should be set unconditionally. If the value is `false`,
       // that means the flag should _not_ be set.
@@ -678,6 +733,16 @@ private protocol _LanguageBuildSetting {
   ///
   /// - Returns: An instance of this setting.
   static func define(_ name: String, _ condition: BuildSettingCondition?) -> Self
+
+  /// Passes some number of language-specific compiler flags.
+  ///
+  /// - Parameters:
+  ///   - flags: The flags to pass to the compiler.
+  ///   - condition: A condition that restricts the application of the build
+  ///     setting.
+  ///
+  /// - Returns: An instance of this setting.
+  static func unsafeFlags(_ flags: [String], _ condition: BuildSettingCondition?) -> Self
 }
 
 extension _LanguageBuildSetting {

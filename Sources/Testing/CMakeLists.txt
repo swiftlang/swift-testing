@@ -20,6 +20,7 @@ add_library(Testing
   ABI/ABI.swift
   ABI/Encoded/ABI.EncodedAttachment.swift
   ABI/Encoded/ABI.EncodedBacktrace.swift
+  ABI/Encoded/ABI.EncodedConfirmationMiscount.swift
   ABI/Encoded/ABI.EncodedError.swift
   ABI/Encoded/ABI.EncodedEvent.swift
   ABI/Encoded/ABI.EncodedExpression.swift
@@ -29,6 +30,7 @@ add_library(Testing
   ABI/Encoded/ABI.EncodedMetadata.swift
   ABI/Encoded/ABI.EncodedSourceLocation.swift
   ABI/Encoded/ABI.EncodedTest.swift
+  ABI/Encoded/ABI.EncodedTypeInfo.swift
   Attachments/Images/AttachableAsImage.swift
   Attachments/Images/_AttachableImageWrapper.swift
   Attachments/Images/AttachableImageFormat.swift
@@ -64,10 +66,14 @@ add_library(Testing
   Issues/Issue+Recording.swift
   Issues/KnownIssue.swift
   Parameterization/CustomTestArgumentEncodable.swift
+  Parameterization/Test.Case.Argument.swift
+  Parameterization/Test.Case.Argument.List.swift
+  Parameterization/Test.Case.Argument.List+Macro.swift
   Parameterization/Test.Case.Generator.swift
   Parameterization/Test.Case.ID.swift
   Parameterization/Test.Case.swift
   Parameterization/TypeInfo.swift
+  Parameterization/TypeInfo+Macro.swift
   Running/Configuration.swift
   Running/Configuration.TestFilter.swift
   Running/Configuration+EventHandling.swift
@@ -92,10 +98,12 @@ add_library(Testing
   Support/Additions/CollectionDifferenceAdditions.swift
   Support/Additions/CommandLineAdditions.swift
   Support/Additions/CopyableAdditions.swift
+  Support/Additions/ErrorAdditions.swift
   Support/Additions/MutexAdditions.swift
   Support/Additions/NumericAdditions.swift
   Support/Additions/ResultAdditions.swift
   Support/Additions/SequenceAdditions.swift
+  Support/Additions/StringAdditions.swift
   Support/Additions/TaskAdditions.swift
   Support/Additions/WinSDKAdditions.swift
   Support/Color/Color.swift
@@ -172,6 +180,14 @@ target_compile_options(Testing PRIVATE
   -enable-library-evolution
   -emit-module-interface -emit-module-interface-path $<TARGET_PROPERTY:Testing,Swift_MODULE_DIRECTORY>/Testing.swiftinterface)
 
+set(SWT_PUBLIC_HEADERS
+)
+if(SwiftTesting_BuildPALAnnexComponents)
+  list(APPEND SWT_PUBLIC_HEADERS "../Embedded/Platform/include/EmbeddedPlatform+Testing.h")
+endif()
+
+set_target_properties(Testing PROPERTIES
+  PUBLIC_HEADER "${SWT_PUBLIC_HEADERS}")
 _swift_testing_install_target(Testing)
 
 # Install the Swift cross-import overlay directory.

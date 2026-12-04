@@ -43,6 +43,7 @@ final class IssueTests: XCTestCase {
         return
       }
       XCTAssertFalse(expectation.isRequired)
+      assert(expectation.evaluatedExpression, contains: " → false")
     }
 
     await Test {
@@ -87,6 +88,7 @@ final class IssueTests: XCTestCase {
         return
       }
       XCTAssertTrue(expectation.isRequired)
+      assert(expectation.evaluatedExpression, contains: " → false")
     }
 
     await Test {
@@ -291,7 +293,8 @@ final class IssueTests: XCTestCase {
         expectationFailed.fulfill()
         // The presence of `try` means we don't do complex expansion (yet.)
         XCTAssertNotNil(expectation.evaluatedExpression)
-        XCTAssertNil(expectation.evaluatedExpression.runtimeValue)
+        assert(expectation.evaluatedExpression, contains: "TypeWithMemberFunctions")
+        assert(expectation.evaluatedExpression, contains: " → false")
       }
     }
 
@@ -1367,6 +1370,7 @@ final class IssueTests: XCTestCase {
       }
       XCTAssertNotNil(expectation.evaluatedExpression.runtimeValue)
       XCTAssertTrue(expectation.evaluatedExpression.runtimeValue!.typeInfo.describes(Bool.self))
+      XCTAssertEqual(expectation.evaluatedExpression.runtimeValue!.description, "false")
       guard expectation.evaluatedExpression.isNegated,
             let subexpression = expectation.evaluatedExpression.subexpressions.first else {
         XCTFail("Expected expression was negated and had one subexpression")
@@ -1374,6 +1378,7 @@ final class IssueTests: XCTestCase {
       }
       XCTAssertNotNil(subexpression.runtimeValue)
       XCTAssertTrue(subexpression.runtimeValue!.typeInfo.describes(Bool.self))
+      XCTAssertEqual(subexpression.runtimeValue!.description, "true")
     }
 
     @Sendable func g() -> Int { 1 }

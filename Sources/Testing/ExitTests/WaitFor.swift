@@ -11,7 +11,7 @@
 #if !SWT_NO_PROCESS_SPAWNING
 internal import _TestingInternals
 
-#if SWT_TARGET_OS_APPLE || os(Linux) || os(FreeBSD) || os(OpenBSD)
+#if os(anyAppleOS) || os(Linux) || os(FreeBSD) || os(OpenBSD)
 /// Block the calling thread, wait for the target process to exit, and return
 /// a value describing the conditions under which it exited.
 ///
@@ -20,7 +20,7 @@ internal import _TestingInternals
 ///
 /// - Throws: If the exit status of the process with ID `pid` cannot be
 ///   determined (i.e. it does not represent an exit condition.)
-private func _blockAndWait(for pid: consuming pid_t) throws -> ExitStatus {
+private func _blockAndWait(for pid: consuming pid_t) throws(any Error) -> ExitStatus {
   let pid = consume pid
 
   // Get the exit status of the process or throw an error (other than EINTR.)
@@ -42,7 +42,7 @@ private func _blockAndWait(for pid: consuming pid_t) throws -> ExitStatus {
 }
 #endif
 
-#if SWT_TARGET_OS_APPLE && !SWT_NO_LIBDISPATCH
+#if os(anyAppleOS) && !SWT_NO_LIBDISPATCH
 /// Asynchronously wait for a process to terminate using a dispatch source.
 ///
 /// - Parameters:
@@ -61,7 +61,7 @@ private func _blockAndWait(for pid: consuming pid_t) throws -> ExitStatus {
 /// - Note: The open-source implementation of libdispatch available on Linux
 ///   and other platforms does not support `DispatchSourceProcess`. Those
 ///   platforms use an alternate implementation below.
-func wait(for pid: consuming pid_t) async throws -> ExitStatus {
+nonisolated(nonsending) func wait(for pid: consuming pid_t) async throws(any Error) -> ExitStatus {
   let pid = consume pid
 
   let source = DispatchSource.makeProcessSource(identifier: pid, eventMask: .exit)
@@ -78,7 +78,7 @@ func wait(for pid: consuming pid_t) async throws -> ExitStatus {
 
   return try _blockAndWait(for: pid)
 }
-#elseif SWT_TARGET_OS_APPLE || os(Linux) || os(FreeBSD) || os(OpenBSD)
+#elseif os(anyAppleOS) || os(Linux) || os(FreeBSD) || os(OpenBSD)
 /// A mapping of awaited child PIDs to their corresponding Swift continuations.
 private nonisolated(unsafe) let _childProcessContinuations = {
   let result = ManagedBuffer<[pid_t: CheckedContinuation<ExitStatus, any Error>], pthread_mutex_t>.create(
@@ -101,13 +101,13 @@ private nonisolated(unsafe) let _childProcessContinuations = {
 /// - Returns: Whatever is returned by `body`.
 ///
 /// - Throws: Whatever is thrown by `body`.
-private func _withLockedChildProcessContinuations<R>(
+private func _withLockedChildProcessContinuations<R, E>(
   _ body: (
     _ childProcessContinuations: inout [pid_t: CheckedContinuation<ExitStatus, any Error>],
     _ lock: UnsafeMutablePointer<pthread_mutex_t>
-  ) throws -> R
-) rethrows -> R {
-  try _childProcessContinuations.withUnsafeMutablePointers { childProcessContinuations, lock in
+  ) throws(E) -> R
+) throws(E) -> R {
+  try _childProcessContinuations.withUnsafeMutablePointers { childProcessContinuations, lock throws(E) in
     _ = pthread_mutex_lock(lock)
     defer {
       _ = pthread_mutex_unlock(lock)
@@ -178,7 +178,7 @@ private let _createWaitThread: Void = {
 
   // Create the thread. It will run immediately; because it runs in an infinite
   // loop, we aren't worried about detaching or joining it.
-#if SWT_TARGET_OS_APPLE || os(FreeBSD) || os(OpenBSD)
+#if os(anyAppleOS) || os(FreeBSD) || os(OpenBSD)
   var thread: pthread_t?
 #else
   var thread = pthread_t()
@@ -191,7 +191,7 @@ private let _createWaitThread: Void = {
       // platforms support different thread name lengths. See MAXTHREADNAMESIZE
       // on Darwin, TASK_COMM_LEN on Linux, MAXCOMLEN on FreeBSD, and _MAXCOMLEN
       // on OpenBSD. We try to maximize legibility in the available space.
-#if SWT_TARGET_OS_APPLE
+#if os(anyAppleOS)
       _ = pthread_setname_np("Swift Testing subprocess monitor")
 #elseif os(Linux)
 #if !SWT_NO_DYNAMIC_LINKING
@@ -233,7 +233,7 @@ private let _createWaitThread: Void = {
 ///
 /// On Apple platforms, the libdispatch-based implementation above is more
 /// efficient because it does not need to permanently reserve a thread.
-func wait(for pid: consuming pid_t) async throws -> ExitStatus {
+nonisolated(nonsending) func wait(for pid: consuming pid_t) async throws(any Error) -> ExitStatus {
   let pid = consume pid
 
   // Ensure the waiter thread is running.
@@ -270,7 +270,7 @@ func wait(for pid: consuming pid_t) async throws -> ExitStatus {
 /// This implementation of `wait(for:)` calls `RegisterWaitForSingleObject()` to
 /// wait for `processHandle`, suspends the calling task until the waiter's
 /// callback is called, then calls `GetExitCodeProcess()`.
-func wait(for processHandle: consuming HANDLE) async throws -> ExitStatus {
+nonisolated(nonsending) func wait(for processHandle: consuming HANDLE) async throws(any Error) -> ExitStatus {
   let processHandle = consume processHandle
   defer {
     _ = CloseHandle(processHandle)
@@ -314,6 +314,6 @@ func wait(for processHandle: consuming HANDLE) async throws -> ExitStatus {
 }
 #else
 #warning("Platform-specific implementation missing: cannot wait for child processes to exit")
-func wait(for processID: consuming Never) async throws -> ExitStatus {}
+nonisolated(nonsending) func wait(for processID: consuming Never) async throws(any Error) -> ExitStatus {}
 #endif
 #endif

@@ -1,7 +1,7 @@
 //
 // This source file is part of the Swift.org open source project
 //
-// Copyright (c) 2023 Apple Inc. and the Swift project authors
+// Copyright (c) 2023–2026 Apple Inc. and the Swift project authors
 // Licensed under Apache License v2.0 with Runtime Library Exception
 //
 // See https://swift.org/LICENSE.txt for license information
@@ -23,7 +23,6 @@ extension Test {
       /// non-parameterized test function.
       case nonParameterized
 
-#if !hasFeature(Embedded)
       /// A test case associated with a parameterized test function.
       ///
       /// - Parameters:
@@ -35,55 +34,10 @@ extension Test {
       ///   - isStable: Whether or not this test case is considered stable
       ///     across successive runs.
       case parameterized(arguments: [Argument], discriminator: Int, isStable: Bool)
-#else
-      /// A test case associated with a parameterized test function.
-      case parameterized
-#endif
     }
 
     /// The kind of this test case.
     private var _kind: _Kind
-
-#if !hasFeature(Embedded)
-    /// A type representing an argument passed to a parameter of a parameterized
-    /// test function.
-    @_spi(Experimental) @_spi(ForToolsIntegrationOnly)
-    public struct Argument: Sendable {
-      /// A type representing the stable, unique identifier of a parameterized
-      /// test argument.
-      @_spi(ForToolsIntegrationOnly)
-      public struct ID: Sendable {
-        /// The raw bytes of this instance's identifier.
-        public var bytes: [UInt8]
-
-        init(bytes: some Sequence<UInt8>) {
-          self.bytes = Array(bytes)
-        }
-      }
-
-      /// The value of this parameterized test argument.
-      public var value: any Sendable
-
-      /// The ID of this parameterized test argument.
-      ///
-      /// The uniqueness of this value is narrow: it is considered unique only
-      /// within the scope of the parameter of the test function this argument
-      /// was passed to.
-      ///
-      /// ## See Also
-      ///
-      /// - ``CustomTestArgumentEncodable``
-      public var id: ID
-
-      /// The parameter of the test function to which this argument was passed.
-      public var parameter: Parameter
-
-      init(id: ID, value: any Sendable, parameter: Parameter) {
-        self.id = id
-        self.value = value
-        self.parameter = parameter
-      }
-    }
 
     /// The arguments passed to this test case, if any.
     ///
@@ -160,27 +114,10 @@ extension Test {
         isStable
       }
     }
-#else
-    /// Storage for ``id`` under Embedded Swift.
-    ///
-    /// This property cannot be `private` because it is used in another file.
-    /// Code outside `Test.Case` should use ``id`` instead.
-    var _id = ID()
-#endif
 
     private init(kind: _Kind, body: nonisolated(nonsending) @escaping @Sendable () async throws -> Void) {
       _kind = kind
       _body = body
-    }
-
-    /// Initialize a test case for a non-parameterized test function.
-    ///
-    /// - Parameters:
-    ///   - body: The body closure of this test case.
-    ///
-    /// The resulting test case will have zero arguments.
-    init(body: nonisolated(nonsending) @escaping @Sendable () async throws -> Void) {
-      self.init(kind: .nonParameterized, body: body)
     }
 
     /// Initialize a test case by pairing values with their corresponding
@@ -190,49 +127,20 @@ extension Test {
     ///   - values: The values passed to the parameters for this test case.
     ///   - parameters: The parameters of the test function for this test case.
     ///   - body: The body closure of this test case.
+    ///
+    /// If `values` and `parameters` are both empty arrays, the test function
+    /// `body` is non-parameterized.
     init(
-      values: [any Sendable],
+      values: [Argument.Value],
       parameters: [Parameter],
       body: nonisolated(nonsending) @escaping @Sendable () async throws -> Void
     ) {
-#if !hasFeature(Embedded)
-      var isStable = true
-
-      let arguments = zip(values, parameters).map { value, parameter in
-        var stableArgumentID: Argument.ID?
-
-        // Attempt to get a stable, encoded representation of this value if no
-        // such attempts for previous values have failed.
-        if isStable {
-          do {
-            stableArgumentID = try .init(identifying: value, parameter: parameter)
-          } catch {
-            // FIXME: Capture the error and propagate to the user, not as a test
-            // failure but as an advisory warning. A missing stable argument ID
-            // will prevent re-running the test case, but isn't a blocking issue.
-          }
-        }
-
-        let argumentID: Argument.ID
-        if let stableArgumentID {
-          argumentID = stableArgumentID
-        } else {
-          // If we couldn't get a stable representation of at least one value,
-          // give up and consider the overall test case non-stable. This allows
-          // skipping unnecessary work later: if any individual argument doesn't
-          // have a stable ID, there's no point encoding the values which _are_
-          // encodable.
-          isStable = false
-          argumentID = .init(bytes: String(describingForTest: value).utf8)
-        }
-
-        return Argument(id: argumentID, value: value, parameter: parameter)
+      if values.isEmpty && parameters.isEmpty {
+        self.init(kind: .nonParameterized, body: body)
+      } else {
+        let (arguments, isStable) = Argument.makeArguments(withValues: values, for: parameters)
+        self.init(kind: .parameterized(arguments: arguments, discriminator: 0, isStable: isStable), body: body)
       }
-
-      self.init(kind: .parameterized(arguments: arguments, discriminator: 0, isStable: isStable), body: body)
-#else
-      self.init(kind: .parameterized, body: body)
-#endif
     }
 
     /// Whether or not this test case is from a parameterized test.
@@ -318,15 +226,11 @@ extension Test {
 // MARK: - Codable
 
 extension Test.Parameter: Codable {}
-extension Test.Case.Argument.ID: Codable {}
 #endif
 
 // MARK: - Equatable, Hashable
 
-#if !hasFeature(Embedded)
-extension Test.Parameter: Hashable {}
-extension Test.Case.Argument.ID: Hashable {}
-#endif
+extension Test.Parameter: Equatable, Hashable {}
 
 #if !SWT_NO_SNAPSHOT_TYPES
 // MARK: - Snapshotting

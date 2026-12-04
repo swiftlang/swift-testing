@@ -164,6 +164,9 @@ struct AttachmentTests {
     String(repeating: "a", count: maximumNameCount),
     String(repeating: "a", count: maximumNameCount + 1),
     String(repeating: "a", count: maximumNameCount + 2),
+    ".",
+    "..",
+    "...",
   ]) func writeAttachmentWithBadName(name: String) throws {
     let attachableValue = MySendableAttachable(string: "<!doctype html>")
     let attachment = Attachment(attachableValue, named: name)
@@ -174,6 +177,29 @@ struct AttachmentTests {
       remove(filePath)
     }
     try compare(attachableValue, toContentsOfFileAtPath: filePath)
+  }
+
+  @Test func writeAttachmentWithEmptyPreferredName() throws {
+    struct MyAttachableWithEmptyName: Attachable, Sendable {
+      var string: String
+
+      func withUnsafeBytes<R>(for attachment: borrowing Attachment<Self>, _ body: (UnsafeRawBufferPointer) throws -> R) throws -> R {
+        try Array(string.utf8).withUnsafeBytes(body)
+      }
+
+      func preferredName(for attachment: borrowing Attachment<Self>, basedOn suggestedName: String) -> String {
+        ""
+      }
+    }
+    let string = "<!doctype html>"
+    let attachment = Attachment(MyAttachableWithEmptyName(string: string))
+
+    let filePath = try attachment.write(toFileInDirectoryAtPath: temporaryDirectory())
+    defer {
+      remove(filePath)
+    }
+    let file = try Testing.FileHandle(forReadingAtPath: filePath)
+    #expect(try file.readToEnd() == Array(string.utf8))
   }
 
   @Test func fileSystemPathIsSetAfterWritingViaEventHandler() async throws {
@@ -1151,12 +1177,12 @@ extension AttachmentTests {
       {
         "kind": "valueAttached",
         "instant": { "since1970": 0, "absolute": 0 },
-        "_sourceLocation": { "filePath": "/a/b/c", "line": 12345, "column": 67890 },
+        "sourceLocation": { "filePath": "/a/b/c", "line": 12345, "column": 67890 },
         "attachment": { "bytes": "YWJjMTIz" }
       }
       """#
     let event = try json.withUTF8 { json in
-      try JSON.decode(ABI.EncodedEvent<ABI.ExperimentalVersion>.self, from: UnsafeRawBufferPointer(json))
+      try JSON.decode(ABI.EncodedEvent<ABI.v6_5>.self, from: UnsafeRawBufferPointer(json))
     }
     let attachment = try #require(Attachment(decoding: event))
     #expect(attachment.sourceLocation.line == 12345)
@@ -1164,10 +1190,10 @@ extension AttachmentTests {
 
   @Test("Encoding an attachment without the bytes field", .serialized(for: \Environment.self))
   func encodingAnAttachmentWithoutBytes() throws {
-    let oldEnvvar = Environment.variable(named: "SWT_EXPERIMENTAL_EVENT_STREAM_MESSAGES_FIELD_ENABLED")
-    Environment.setVariable(nil, named: "SWT_EXPERIMENTAL_EVENT_STREAM_MESSAGES_FIELD_ENABLED")
+    let oldEnvvar = Environment.variable(named: "SWIFT_TESTING_EVENT_STREAM_ATTACHMENT_BYTES_FIELD_ENABLED")
+    Environment.setVariable("false", named: "SWIFT_TESTING_EVENT_STREAM_ATTACHMENT_BYTES_FIELD_ENABLED")
     defer {
-      Environment.setVariable(oldEnvvar, named: "SWT_EXPERIMENTAL_EVENT_STREAM_MESSAGES_FIELD_ENABLED")
+      Environment.setVariable(oldEnvvar, named: "SWIFT_TESTING_EVENT_STREAM_ATTACHMENT_BYTES_FIELD_ENABLED")
     }
 
     let attachment = Attachment([1, 2, 3])

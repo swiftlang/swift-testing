@@ -57,11 +57,11 @@ extension ABI.EncodedAttachment: Codable {
     case error
   }
 
-  public func encode(to encoder: any Encoder) throws {
+  public func encode(to encoder: any Encoder) throws(any Error) {
     try encoder.encodeJSONEncodableValue(self)
   }
 
-  public init(from decoder: any Decoder) throws {
+  public init(from decoder: any Decoder) throws(any Error) {
     let container = try decoder.container(keyedBy: CodingKeys.self)
 
     kind = try {
@@ -178,7 +178,7 @@ extension ABI.EncodedAttachment: Attachable {
   /// a request for the underlying attachment's bytes.
   struct BytesUnavailableError: Error {}
 
-  public borrowing func withUnsafeBytes<R>(for attachment: borrowing Attachment<Self>, _ body: (UnsafeRawBufferPointer) throws -> R) throws -> R {
+  public borrowing func withUnsafeBytes<R>(for attachment: borrowing Attachment<Self>, _ body: (UnsafeRawBufferPointer) throws(any Error) -> R) throws(any Error) -> R {
     switch kind {
     case let .serialized(path, bytes):
       if let bytes {
@@ -223,7 +223,7 @@ extension ABI.EncodedAttachment: FileClonable {
     }
     return attachment.attachableValue.clone(toFileAtPath: filePath)
   }
-  
+
 }
 #endif
 
@@ -269,7 +269,7 @@ extension Attachment where AttachableValue == AnyAttachable {
       return nil
     }
     self.init(decoding: attachment)
-    if let sourceLocation = event._sourceLocation.flatMap(SourceLocation.init(decoding:)) {
+    if let sourceLocation = event.sourceLocation.flatMap(SourceLocation.init(decoding:)) {
       self.sourceLocation = sourceLocation
     }
   }

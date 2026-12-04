@@ -97,14 +97,14 @@ extension ABI.Record: Codable {
     case payload
   }
 
-  public func encode(to encoder: any Encoder) throws {
+  public func encode(to encoder: any Encoder) throws(any Error) {
     try encoder.encodeJSONEncodableValue(self)
   }
 
-  public init(from decoder: any Decoder) throws {
+  public init(from decoder: any Decoder) throws(any Error) {
     let container = try decoder.container(keyedBy: CodingKeys.self)
 
-    func validateVersionNumber(_ versionNumber: VersionNumber) throws {
+    func validateVersionNumber(_ versionNumber: VersionNumber) throws(DecodingError) {
       if versionNumber == V.versionNumber {
         return
       }
@@ -156,7 +156,7 @@ extension ABI.Record: JSON.Encodable {
       result["payload"] = test.jsonValue(in: context)
     case let .event(event):
       result["kind"] = .string("event")
-      result["payload"] = event.jsonValue(in: context)
+      result["payload"] = try event.jsonValue(in: context)
     case let .metadata(metadata) where V.includesExperimentalFields:
       result["kind"] = .string("_metadata")
       result["payload"] = metadata.jsonValue(in: context)

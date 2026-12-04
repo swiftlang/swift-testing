@@ -130,22 +130,15 @@ extension ABI {
     var displayName: String
 
     init(encoding testCase: borrowing Test.Case) {
-#if !hasFeature(Embedded)
       guard let arguments = testCase.arguments else {
         preconditionFailure("Attempted to initialize an EncodedTestCase encoding a test case which is not parameterized: \(testCase). \(fileABugMessage)")
       }
-#endif
 
       // TODO: define an encodable form of Test.Case.ID
       id = String(describing: testCase.id)
-#if !hasFeature(Embedded)
       displayName = arguments.lazy
-        .map { $0.value }
         .map(String.init(describingForTest:))
         .joined(separator: ", ")
-#else
-      displayName = ""
-#endif
     }
   }
 }
@@ -154,35 +147,35 @@ extension ABI {
 
 #if !SWT_NO_CODABLE
 extension ABI.EncodedTest: Codable {
-  public func encode(to encoder: any Encoder) throws {
+  public func encode(to encoder: any Encoder) throws(any Error) {
     try encoder.encodeJSONEncodableValue(self)
   }
 }
 
 extension ABI.EncodedTest.Kind: Codable {
-  public func encode(to encoder: any Encoder) throws {
+  public func encode(to encoder: any Encoder) throws(any Error) {
     try encoder.encodeJSONEncodableValue(self)
   }
 }
 
 extension ABI.EncodedTest.Parameter: Codable {
-  public func encode(to encoder: any Encoder) throws {
+  public func encode(to encoder: any Encoder) throws(any Error) {
     try encoder.encodeJSONEncodableValue(self)
   }
 }
 
 extension ABI.EncodedTestCase: Codable {
-  public func encode(to encoder: any Encoder) throws {
+  public func encode(to encoder: any Encoder) throws(any Error) {
     try encoder.encodeJSONEncodableValue(self)
   }
 }
 
 extension ABI.EncodedTest.ID: Codable {
-  func encode(to encoder: any Encoder) throws {
+  func encode(to encoder: any Encoder) throws(any Error) {
     try stringValue.encode(to: encoder)
   }
 
-  init(from decoder: any Decoder) throws {
+  init(from decoder: any Decoder) throws(any Error) {
     stringValue = try String(from: decoder)
   }
 }
@@ -270,16 +263,21 @@ extension ABI.EncodedTest {
     }
 
     if V.versionNumber >= ABI.v6_4.versionNumber {
-      self.tags = test.tags.sorted().map { tag in
-        switch tag.kind {
-        case .staticMember(let value): value
+      let tags = test.tags
+      if !tags.isEmpty {
+        self.tags = test.tags.sorted().map { tag in
+          switch tag.kind {
+          case .staticMember(let value): value
+          }
         }
       }
       let bugs = test.associatedBugs
       if !bugs.isEmpty {
         self.bugs = bugs
       }
+#if !hasFeature(Embedded)
       self.timeLimit = test.timeLimit.map { $0 / .seconds(1) }
+#endif
     }
   }
 }
@@ -326,9 +324,11 @@ extension Test {
     if let bugs = test.bugs {
       traits += bugs
     }
+#if !hasFeature(Embedded)
     if let timeLimit = test.timeLimit {
       traits.append(TimeLimitTrait(timeLimit: .seconds(timeLimit)))
     }
+#endif
 
     switch test.kind {
     case .suite:
