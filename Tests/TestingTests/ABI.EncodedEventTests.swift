@@ -449,7 +449,7 @@ extension `ABI.EncodedEvent Tests`.Messages {
   @Test(.serialized(for: \Environment.self))
   func `Includes messages when SWIFT_TESTING_EVENT_STREAM_MESSAGES_FIELD_ENABLED is set`() throws {
     let oldEnvvar = Environment.variable(named: "SWIFT_TESTING_EVENT_STREAM_MESSAGES_FIELD_ENABLED")
-    Environment.setVariable("false", named: "SWIFT_TESTING_EVENT_STREAM_MESSAGES_FIELD_ENABLED")
+    Environment.setVariable(nil, named: "SWIFT_TESTING_EVENT_STREAM_MESSAGES_FIELD_ENABLED")
     defer {
       Environment.setVariable(oldEnvvar, named: "SWIFT_TESTING_EVENT_STREAM_MESSAGES_FIELD_ENABLED")
     }
