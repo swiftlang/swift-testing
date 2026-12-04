@@ -254,7 +254,7 @@ extension Issue {
   /// - Returns: The issue representing the caught error, if any error was
   ///   caught, otherwise `nil`.
   @discardableResult
-  static nonisolated(nonsending) func withErrorRecording(
+  nonisolated(nonsending) static func withErrorRecording(
     at sourceLocation: SourceLocation?,
     configuration: Configuration? = nil,
     _ body: nonisolated(nonsending) () async throws(any Error) -> Void
