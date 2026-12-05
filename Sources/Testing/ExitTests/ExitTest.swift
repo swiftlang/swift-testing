@@ -615,7 +615,7 @@ extension ExitTest {
   /// The value of this property was randomly generated. It could conceivably
   /// show up in actual output from an exit test, but the statistical likelihood
   /// of that happening is negligible.
-  static var barrierValue: [UInt8] {
+  static var barrierValue: ContiguousArray<UInt8> {
     [
       0x39, 0x74, 0x87, 0x6d, 0x96, 0xdd, 0xf6, 0x17,
       0x7f, 0x05, 0x61, 0x5d, 0x46, 0xeb, 0x37, 0x0c,
@@ -671,10 +671,8 @@ extension ExitTest {
   /// and standard error streams of the current process.
   private static func _writeBarrierValues() {
     let barrierValue = Self.barrierValue
-    barrierValue.withUnsafeBufferPointer { barrierValue in
-      try? FileHandle.stdout.write(barrierValue.span)
-      try? FileHandle.stderr.write(barrierValue.span)
-    }
+    try? FileHandle.stdout.write(barrierValue.span)
+    try? FileHandle.stderr.write(barrierValue.span)
   }
 
   /// A handler that is invoked when an exit test starts.
@@ -769,9 +767,13 @@ extension ExitTest {
       return nil
     }
 
+#if os(anyAppleOS)
     return try? idString.withUTF8 { idBuffer in
       try JSON.decode(ExitTest.ID.self, from: idBuffer.span)
     }
+#else
+    return try? JSON.decode(ExitTest.ID.self, from: idString.utf8Span.span)
+#endif
   }
 
   /// Find the exit test function specified in the environment of the current
@@ -991,17 +993,32 @@ extension ExitTest {
         }
 
         // Spawn the child process.
-        let processID = try withUnsafePointer(to: backChannelWriteEnd) { backChannelWriteEnd in
-          try withUnsafePointer(to: capturedValuesReadEnd) { capturedValuesReadEnd in
-            try spawnExecutable(
-              atPath: childProcessExecutablePath,
-              arguments: childArguments,
-              environment: childEnvironment,
-              standardOutput: stdoutWriteEnd,
-              standardError: stderrWriteEnd,
-              additionalFileHandles: [backChannelWriteEnd, capturedValuesReadEnd]
-            )
+        let processID: ProcessID
+        do {
+#if os(anyAppleOS) && compiler(>=6.5.1)
+          let additionalFileHandles = UniqueArray<FileHandle>(capacity: 2) { span in
+            span.append(backChannelWriteEnd.take()!)
+            span.append(capturedValuesReadEnd.take()!)
           }
+#elseif os(anyAppleOS)
+          let additionalFileHandles = UnsafeMutableBufferPointer<FileHandle>.allocate(capacity: 2)
+          defer {
+            additionalFileHandles.deinitialize()
+            additionalFileHandles.deallocate()
+          }
+          additionalFileHandles.initializeElement(at: 0, to: backChannelWriteEnd.take()!)
+          additionalFileHandles.initializeElement(at: 1, to: capturedValuesReadEnd.take()!)
+#else
+          let additionalFileHandles: InlineArray = [backChannelWriteEnd.take()!, capturedValuesReadEnd.take()!]
+#endif
+          processID = try spawnExecutable(
+            atPath: childProcessExecutablePath,
+            arguments: childArguments,
+            environment: childEnvironment,
+            standardOutput: stdoutWriteEnd,
+            standardError: stderrWriteEnd,
+            additionalFileHandles: additionalFileHandles.span
+          )
         }
 
         // Write the captured values blob over the back channel to the child
@@ -1011,11 +1028,10 @@ extension ExitTest {
         // to worry about backwards-compatibility.)
         try capturedValuesWriteEnd.withLock {
           try exitTest._withEncodedCapturedValuesForEntryPoint { capturedValuesJSON in
-            try capturedValuesWriteEnd.write(capturedValuesJSON.bytes)
+            try capturedValuesWriteEnd.write(capturedValuesJSON)
             try capturedValuesWriteEnd.write(.asciiNewlineCharacter)
           }
         }
-        capturedValuesReadEnd.close()
         capturedValuesWriteEnd.close()
 
         // Await termination of the child process.
@@ -1042,7 +1058,6 @@ extension ExitTest {
 
         // Read back all data written to the back channel by the child process
         // and process it as a (minimal) event stream.
-        backChannelWriteEnd.close()
         taskGroup.addTask(name: decorateTaskName("exit test", withAction: "processing events")) {
           await Self._processRecords(fromBackChannel: backChannelReadEnd)
           return nil
@@ -1071,7 +1086,7 @@ extension ExitTest {
   private nonisolated(nonsending) static func _processRecords(fromBackChannel backChannel: borrowing FileHandle) async {
     var terminator: UInt8?
     repeat {
-      let recordJSON: [UInt8]
+      let recordJSON: ContiguousArray<UInt8>
       do {
         (recordJSON, terminator) = try backChannel.read(until: \.isASCIINewline)
       } catch {
@@ -1089,9 +1104,7 @@ extension ExitTest {
         if recordJSON.isEmpty {
           continue
         }
-        try recordJSON.withUnsafeBufferPointer { recordJSON in
-          try Self._processRecord(.init(recordJSON), fromBackChannel: backChannel)
-        }
+        try Self._processRecord(recordJSON, fromBackChannel: backChannel)
       } catch {
         // NOTE: an error caught here indicates a decoding problem.
         // TODO: should we record these issues as systemic instead?
@@ -1108,8 +1121,8 @@ extension ExitTest {
   ///   - backChannel: The file handle that `recordJSON` was read from.
   ///
   /// - Throws: Any error encountered attempting to decode or process the JSON.
-  private static func _processRecord(_ recordJSON: UnsafeRawBufferPointer, fromBackChannel backChannel: borrowing FileHandle) throws(any Error) {
-    let record = try JSON.decode(ABI.Record<ABI.BackChannelVersion>.self, from: Span(viewing: recordJSON.bytes))
+  private static func _processRecord(_ recordJSON: ContiguousArray<UInt8>, fromBackChannel backChannel: borrowing FileHandle) throws(any Error) {
+    let record = try JSON.decode(ABI.Record<ABI.BackChannelVersion>.self, from: recordJSON.span)
     guard case let .event(encodedEvent) = record.kind,
           let event = Event(decoding: encodedEvent) else {
       return
@@ -1189,13 +1202,13 @@ extension ExitTest {
   /// This function should only be used when the process was started via the
   /// `__swiftPMEntryPoint()` function. The effect of using it under other
   /// configurations is undefined.
-  private borrowing func _withEncodedCapturedValuesForEntryPoint<E>(_ body: (UnsafeRawBufferPointer) throws(E) -> Void) throws(any Error) -> Void {
+  private borrowing func _withEncodedCapturedValuesForEntryPoint<E>(_ body: (borrowing Span<UInt8>) throws(E) -> Void) throws(any Error) -> Void {
     for capturedValue in capturedValues {
       try JSON.withEncoding(
         of: capturedValue.wrappedValue!,
         userInfo: [.allowNonConformingFloatingPointValuesUserInfoKey: true]
       ) { capturedValueJSON in
-        try JSON.asJSONLine(capturedValueJSON) { try $0.withUnsafeBytes(body) }
+        try JSON.asJSONLine(capturedValueJSON, body)
       }
     }
   }
