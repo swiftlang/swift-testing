@@ -27,28 +27,74 @@ extension Test.Case {
 
     /// A type representing an argument's value.
     struct Value: Sendable {
-      /// The underlying argument value.
-      var wrappedValue: any Sendable
+      /// An enumeration describing the different kinds of value that this type
+      /// can represent.
+      private enum _Kind: Sendable {
+        /// A copyable value with no custom test description.
+        ///
+        /// - Parameters:
+        ///   - value: The wrapped value.
+        case `default`(_ value: any Sendable)
 
-      /// Storage for ``testDescription``.
+        /// A copyable value with a custom test description.
+        ///
+        /// - Parameters:
+        ///   - value: The wrapped value.
+        ///   - testDescription: A description of `value`.
+        indirect case withCustomTestDescription(_ value: any Sendable, testDescription: String)
+
+        /// A value decoded from the JSON event stream.
+        ///
+        /// - Parameters:
+        ///   - testDescription: A description of the original value.
+        ///   - typeInfo: The type of the wrapped value, if available.
+        indirect case decoded(testDescription: String, typeInfo: TypeInfo?)
+      }
+
+      /// The kind of value.
+      private var _kind: _Kind
+
+      /// The underlying argument value.
+      var wrappedValue: any Sendable {
+        switch _kind {
+        case let .default(value), let .withCustomTestDescription(value, _):
+          value
+        case .decoded:
+          nil as Never?
+        }
+      }
+
+      /// The type of ``wrappedValue``, or `nil` if that information is not
+      /// available.
       ///
-      /// - Parameters:
-      ///   - value: This instance of ``Value``.
-      private var _testDescription: @Sendable (_ value: borrowing Value) -> String
+      /// This property is necessary to support move-only values as they are
+      /// borrowed and cannot be stored directly in an instance of ``Value``.
+      var typeInfo: TypeInfo? {
+        switch _kind {
+#if !hasFeature(Embedded)
+        case let .default(value), let .withCustomTestDescription(value, _):
+          TypeInfo(describingTypeOf: value)
+#else
+        case .default, .withCustomTestDescription:
+          nil
+#endif
+        case let .decoded(_, typeInfo):
+          typeInfo
+        }
+      }
 
       init<W>(_ wrappedValue: W, testDescription: String? = nil) where W: Sendable {
-        self.wrappedValue = wrappedValue
-#if !hasFeature(Embedded)
-        self._testDescription = { testDescription ?? String(describingForTest: $0.wrappedValue) }
-#else
-        self._testDescription = { _ in testDescription ?? UnavailableInEmbeddedSwift.testDescription }
-#endif
+        if let testDescription {
+          _kind = .withCustomTestDescription(wrappedValue, testDescription: testDescription)
+        } else {
+          _kind = .default(wrappedValue)
+        }
       }
 
 #if hasFeature(Embedded)
       init<W>(_ wrappedValue: W, testDescription: String? = nil) where W: Sendable & CustomTestStringConvertible {
-        self.wrappedValue = wrappedValue
-        self._testDescription = { testDescription ?? String(describingForTest: $0.wrappedValue as! W) }
+        let testDescription = testDescription ?? String(describingForTest: wrappedValue)
+        _kind = .withCustomTestDescription(wrappedValue, testDescription: testDescription)
       }
 #endif
 
@@ -70,6 +116,11 @@ extension Test.Case {
         let testDescription = "(\(value1.testDescription), \(value2.testDescription))"
         self.init(wrappedValue, testDescription: testDescription)
       }
+
+      init<V>(decoding argument: ABI.EncodedTestCase<V>.Argument) {
+        let typeInfo = argument.type.flatMap(TypeInfo.init(decoding:))
+        _kind = .decoded(testDescription: argument.value, typeInfo: typeInfo)
+      }
     }
 
     /// Storage for ``value``.
@@ -82,11 +133,7 @@ extension Test.Case {
 
     /// The type of this parameterized test argument's value.
     var typeInfo: TypeInfo {
-#if !hasFeature(Embedded)
-      TypeInfo(describingTypeOf: _value.wrappedValue)
-#else
-      parameter.typeInfo
-#endif
+      _value.typeInfo ?? parameter.typeInfo
     }
 
     /// The ID of this parameterized test argument.
@@ -213,7 +260,16 @@ extension Test.Case.Argument: CustomTestStringConvertible {
 
 extension Test.Case.Argument.Value: CustomTestStringConvertible {
   var testDescription: String {
-    _testDescription(self)
+    switch _kind {
+    case let .default(value):
+#if !hasFeature(Embedded)
+      String(describingForTest: value)
+#else
+      UnavailableInEmbeddedSwift.testDescription
+#endif
+    case let .withCustomTestDescription(_, testDescription), let .decoded(testDescription, _):
+      testDescription
+    }
   }
 }
 
