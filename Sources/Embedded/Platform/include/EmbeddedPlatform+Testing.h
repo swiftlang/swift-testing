@@ -169,7 +169,7 @@ SWIFT_TESTING_EXTERN void swift_testing_embeddedMainWithCompletionHandler(int ar
 /// Swift. Call this function in your `main()` function.
 ///
 /// This function does not return. When the test run is finished, this function
-/// terminates the current process by calling `_swift_exit()`.
+/// terminates the current process by calling `_swift_testing_exit()`.
 ///
 /// - Warning: This function's signature is subject to change. This function may
 ///   be removed in a future update.
@@ -770,6 +770,8 @@ typedef struct swift_testing_duration_t {
 /// single-threaded.
 SWIFT_TESTING_EXTERN SWIFT_TESTING_NODISCARD bool _swift_testing_getDurationSinceSystemEpoch(swift_testing_duration_t *SWIFT_TESTING_NONNULL outDuration);
 
+// MARK: - Process lifetime
+
 /// Perform any actions that need to be performed regularly, but which may be
 /// blocked by a test run.
 ///
@@ -821,4 +823,28 @@ SWIFT_TESTING_EXTERN SWIFT_TESTING_NODISCARD bool _swift_testing_getDurationSinc
 ///
 /// - ``swift_testing_embeddedCancel()``
 SWIFT_TESTING_EXTERN void _swift_testing_heartbeat(void);
+
+/// Exit the current process.
+///
+/// - Parameters:
+///   - exitCode: An exit code to pass back to the system.
+///
+/// The testing library calls this function when `swift_testing_embeddedMain()`
+/// finishes running tests.
+///
+/// - Important: The testing library does _not_ call this function when
+///   `swift_testing_embeddedMainWithCompletionHandler()` finishes; if you run
+///   tests using that function, you are responsible for handling process
+///   termination in the completion handler.
+///
+/// ### Default implementation
+///
+/// The default implementation of this function calls the core Platform
+/// Abstraction Layer function `_swift_exit()`.
+///
+/// ### Concurrency support
+///
+/// The testing library calls this function at most once during the lifetime of
+/// a test process.
+SWIFT_TESTING_EXTERN SWIFT_TESTING_NORETURN void _swift_testing_exit(int exitCode);
 #endif
