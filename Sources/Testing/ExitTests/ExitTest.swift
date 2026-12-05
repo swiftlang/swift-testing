@@ -995,11 +995,19 @@ extension ExitTest {
         // Spawn the child process.
         let processID: ProcessID
         do {
-#if os(anyAppleOS)
+#if os(anyAppleOS) && compiler(>=6.5.1)
           let additionalFileHandles = UniqueArray<FileHandle>(capacity: 2) { span in
             span.append(backChannelWriteEnd.take()!)
             span.append(capturedValuesReadEnd.take()!)
           }
+#elseif os(anyAppleOS)
+          let additionalFileHandles = UnsafeMutableBufferPointer<FileHandle>.allocate(capacity: 2)
+          defer {
+            additionalFileHandles.deinitialize()
+            additionalFileHandles.deallocate()
+          }
+          additionalFileHandles.initializeElement(at: 0, to: backChannelWriteEnd.take()!)
+          additionalFileHandles.initializeElement(at: 1, to: capturedValuesReadEnd.take()!)
 #else
           let additionalFileHandles: InlineArray = [backChannelWriteEnd.take()!, capturedValuesReadEnd.take()!]
 #endif
