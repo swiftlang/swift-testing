@@ -130,7 +130,7 @@ extension ABI.VersionNumber: CustomStringConvertible {
   /// components are inferred to be `0` (for example, `"1.2"` is equivalent to
   /// `"1.2.0"`.) If `string` contains more than 3 numeric components, the
   /// additional components are ignored.
-  public init?(validatingCString string: UnsafePointer<CChar>) {
+  @unsafe public init?(validatingCString string: UnsafePointer<CChar>) {
     guard let result = String(validatingCString: string).flatMap(Self._parse) else {
       return nil
     }
@@ -200,7 +200,7 @@ extension ABI.VersionNumber: Codable {
   ///   - recordJSON: The record JSON to partially decode.
   ///
   /// - Throws: Any error that prevented decoding an instance of this type.
-  public init(fromRecordJSON recordJSON: UnsafeRawBufferPointer) throws(any Error) {
+  public init(fromRecordJSON recordJSON: borrowing Span<UInt8>) throws(any Error) {
 #if !os(Windows) // no memmem()
     // This is sneaky: if we find the substring ""version": "" in the JSON, and
     // we only find it once, we can assume that what follows up to a comma,
@@ -212,32 +212,20 @@ extension ABI.VersionNumber: Codable {
     // caller will proceed to decode the entire record with an incorrect
     // ABI.VersionNumber and/or ABI.Version specialization, and decoding will
     // throw an error (as it would have if we just used `JSON.decode()` below).
-    if #available(_stringInitValidatingAPI, *) {
-      let versionKey = (
+    if #available(_inlineArrayAPI, *) {
+      let versionKey: InlineArray = [
         UInt8(ascii: #"""#), UInt8(ascii: "v"), UInt8(ascii: "e"), UInt8(ascii: "r"),
         UInt8(ascii: "s"), UInt8(ascii: "i"), UInt8(ascii: "o"), UInt8(ascii: "n"),
         UInt8(ascii: #"""#), UInt8(ascii: ":"), UInt8(ascii: " "), UInt8(ascii: #"""#)
-      )
-      let result: Self? = withUnsafeBytes(of: versionKey) { versionKey in
-        // NOTE: firstRange(of:) is very slow in DEBUG configuration because it
-        // is completely unspecialized, so drop to memmem() to find the range.
-        func find(_ needle: UnsafeRawBufferPointer, in haystack: UnsafeRawBufferPointer) -> Range<UnsafeRawBufferPointer.Index>? {
-          guard let address = memmem(haystack.baseAddress!, haystack.count, needle.baseAddress!, needle.count) else {
-            return nil
-          }
-          let offset = UnsafeRawPointer(address) - haystack.baseAddress!
-          let startIndex = haystack.index(haystack.startIndex, offsetBy: offset)
-          let endIndex = haystack.index(startIndex, offsetBy: needle.count)
-          return startIndex ..< endIndex
-        }
-
+      ]
+      let result: Self? = {
         // Find the "version" key.
-        guard let range = find(versionKey, in: recordJSON),
-              range.upperBound < recordJSON.endIndex else {
+        guard let range = recordJSON.firstRange(of: versionKey.span),
+              range.upperBound < recordJSON.count else {
           return nil
         }
-        let slicedJSON = UnsafeRawBufferPointer(rebasing: recordJSON[range.endIndex...])
-        guard find(versionKey, in: slicedJSON) == nil else {
+        let slicedJSON = recordJSON.extracting(range.endIndex...)
+        guard slicedJSON.firstRange(of: versionKey.span) == nil else {
           // The key was present twice, so this JSON is likely invalid.
           return nil
         }
@@ -245,20 +233,17 @@ extension ABI.VersionNumber: Codable {
         // Appears to be a string (`versionKey` ends with the opening quote).
         // Find the next quote character; as long as there are no escape
         // sequences, we can extract the string directly.
-        return withUnsafeBytes(of: UInt8(ascii: #"""#)) { quote in
-          guard let endQuoteRange = find(quote, in: slicedJSON) else {
-            return nil
-          }
-          let stringJSON = UnsafeRawBufferPointer(rebasing: slicedJSON[..<endQuoteRange.startIndex])
-          return withUnsafeBytes(of: UInt8(ascii: #"\"#)) { backslash in
-            guard find(backslash, in: stringJSON) == nil,
-                  let stringValue = String(validating: stringJSON, as: UTF8.self) else {
-              return nil
-            }
-            return Self(stringValue)
-          }
+        guard let endQuoteIndex = slicedJSON.firstIndex(of: UInt8(ascii: #"""#)) else {
+          return nil
         }
-      }
+
+        let stringJSON = slicedJSON.extracting(..<endQuoteIndex)
+        guard stringJSON.firstIndex(of: UInt8(ascii: #"\"#)) == nil,
+              let stringValue = String(validating: stringJSON, as: UTF8.self) else {
+          return nil
+        }
+        return Self(stringValue)
+      }()
       if let result {
         self = result
         return
@@ -269,7 +254,7 @@ extension ABI.VersionNumber: Codable {
     struct MinimalRecord: Decodable {
       var version: ABI.VersionNumber
     }
-    self = try JSON.decode(MinimalRecord.self, from: Span(viewing: recordJSON.bytes)).version
+    self = try JSON.decode(MinimalRecord.self, from: recordJSON).version
   }
 #endif
 }
@@ -287,3 +272,16 @@ extension ABI.VersionNumber: JSON.Encodable {
 
   }
 }
+
+// MARK: - Deprecated
+
+#if !SWT_NO_CODABLE
+extension ABI.VersionNumber {
+#if !SWT_NO_ABI_JSON_SCHEMA
+  @available(*, deprecated, message: "Pass an instance of 'Span<UInt8>' instead of 'UnsafeRawBufferPointer'.")
+  @unsafe public init(fromRecordJSON recordJSON: UnsafeRawBufferPointer) throws(any Error) {
+    try self.init(fromRecordJSON: Span(viewing: recordJSON.bytes))
+  }
+#endif
+}
+#endif
