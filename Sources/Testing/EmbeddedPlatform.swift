@@ -96,21 +96,23 @@ extension JSON {
     ///     unnecessary copies of `json` in memory.
     ///
     /// - Throws: Any error that occurs while writing `json` or `terminator`.
-    func write(_ json: UnsafeRawBufferPointer, terminatedBy terminator: UInt8?) throws(CError) {
+    func write(_ json: borrowing Span<UInt8>, terminatedBy terminator: UInt8?) throws(CError) {
 #if !hasFeature(Embedded)
       _ = try _file.withLock { () throws(CError) in
-        try _file.write(json.bytes)
+        try _file.write(json)
         if let terminator {
           try _file.write(terminator)
         }
       }
 #else
-      if let jsonBaseAddress = json.baseAddress {
-        _path.withCString { path in
-          if var terminator {
-            _swift_testing_writeJSON(path, jsonBaseAddress, json.count, &terminator)
-          } else {
-            _swift_testing_writeJSON(path, jsonBaseAddress, json.count, nil)
+      json.withUnsafeBufferPointer { json in
+        if let jsonBaseAddress = json.baseAddress {
+          _path.withCString { path in
+            if var terminator {
+              _swift_testing_writeJSON(path, jsonBaseAddress, json.count, &terminator)
+            } else {
+              _swift_testing_writeJSON(path, jsonBaseAddress, json.count, nil)
+            }
           }
         }
       }

@@ -793,13 +793,13 @@ public func configurationForEntryPoint(from args: __CommandLineArguments_v0, emi
 func eventHandlerForStreamingEvents(
   withVersionNumber versionNumber: VersionNumber?,
   encodeAsJSONLines: Bool,
-  forwardingTo targetEventHandler: @escaping @Sendable (UnsafeRawBufferPointer) -> Void
+  forwardingTo targetEventHandler: @escaping @Sendable (borrowing Span<UInt8>) -> Void
 ) throws(any Error) -> Event.Handler {
   let versionNumber = versionNumber ?? ABI.CurrentVersion.versionNumber
   guard let abi = ABI.version(forVersionNumber: versionNumber) else {
     throw _EntryPointError.invalidArgument("--event-stream-version", value: "\(versionNumber)")
   }
-  return abi.eventHandler(encodeAsJSONLines: encodeAsJSONLines, forwardingTo: targetEventHandler)
+  return abi.encodingEventHandler(encodeAsJSONLines: encodeAsJSONLines, forwardingTo: targetEventHandler)
 }
 #endif
 

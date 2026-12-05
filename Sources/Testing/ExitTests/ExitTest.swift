@@ -814,7 +814,7 @@ extension ExitTest {
     // Encode events as JSON and write them to the back channel file handle.
     // Only forward issue-recorded events. (If we start handling other kinds of
     // events in the future, we can forward them too.)
-    let eventHandler = ABI.BackChannelVersion.eventHandler(encodeAsJSONLines: true) { json in
+    let eventHandler = ABI.BackChannelVersion.encodingEventHandler(encodeAsJSONLines: true) { json in
       _ = try? backChannel.withLock {
         try backChannel.write(json.bytes)
         try backChannel.write(.asciiNewlineCharacter)

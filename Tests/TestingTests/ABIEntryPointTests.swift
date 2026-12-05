@@ -25,7 +25,7 @@ struct ABIEntryPointTests {
     arguments.verbosity = .min
 
     let result = try await _invokeEntryPointV0(passing: arguments) { recordJSON in
-      let record = try! JSON.decode(ABI.Record<ABI.v0>.self, from: Span(viewing: recordJSON.bytes))
+      let record = try! JSON.decode(ABI.Record<ABI.v0>.self, from: recordJSON)
       _ = record.kind
     }
 
@@ -53,7 +53,7 @@ struct ABIEntryPointTests {
 
     try await confirmation("Test matched", expectedCount: 1...) { testMatched in
       _ = try await _invokeEntryPointV0(passing: arguments) { recordJSON in
-        let record = try! JSON.decode(ABI.Record<ABI.v0>.self, from: Span(viewing: recordJSON.bytes))
+        let record = try! JSON.decode(ABI.Record<ABI.v0>.self, from: recordJSON)
         if case .test = record.kind {
           testMatched()
         } else {
@@ -75,7 +75,7 @@ struct ABIEntryPointTests {
 
     _ = try await _invokeEntryPointV0(passing: arguments) { recordJSON in
       #expect(throws: Never.self) {
-        let record = try JSON.decode(ABI.Record<ABI.v0>.self, from: Span(viewing: recordJSON.bytes))
+        let record = try JSON.decode(ABI.Record<ABI.v0>.self, from: recordJSON)
         guard case let .test(encodedTest) = record.kind else {
           Issue.record("Unexpected record \(record)")
           return
@@ -109,7 +109,7 @@ struct ABIEntryPointTests {
 
   private func _invokeEntryPointV0(
     passing arguments: __CommandLineArguments_v0,
-    recordHandler: @escaping @Sendable (_ recordJSON: UnsafeRawBufferPointer) -> Void = { _ in }
+    recordHandler: @escaping @Sendable (_ recordJSON: borrowing Span<UInt8>) -> Void = { _ in }
   ) async throws -> Bool {
 #if !(os(Linux) || os(FreeBSD) || os(OpenBSD) || os(Android)) && !SWT_NO_DYNAMIC_LINKING
     // Get the ABI entry point by dynamically looking it up at runtime.
@@ -137,7 +137,9 @@ struct ABIEntryPointTests {
     }
 
     // Call the entry point function.
-    return try await abiEntryPoint(.init(argumentsJSON), recordHandler)
+    return try await abiEntryPoint(.init(argumentsJSON)) { recordJSON in
+      recordHandler(Span(viewing: recordJSON.bytes))
+    }
   }
 
   @Test func decodeEmptyConfiguration() throws {

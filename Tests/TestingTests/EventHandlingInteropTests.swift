@@ -282,10 +282,8 @@ struct EventHandlingInteropTests {
       try Self.handlerContents.withLock {
         let contents = try #require(
           $0, "Fallback should have been called with non nil contents")
-        let recordData = try #require(contents.record.map(\.utf8).map(Array.init))
-        let record = try recordData.withUnsafeBytes { recordData in
-          try JSON.decode(ABI.Record<ABI.v6_3>.self, from: Span(viewing: recordData.bytes))
-        }
+        let recordData = try #require(contents.record.map(\.utf8).map(ContiguousArray.init))
+        let record = try JSON.decode(ABI.Record<ABI.v6_3>.self, from: recordData.span)
         guard case .event(let event) = record.kind else {
           Issue.record("Wrong type of record: \(record)")
           return
