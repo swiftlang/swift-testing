@@ -18,6 +18,7 @@
   struct Comments {}
   struct Messages {}
   struct `Source Location` {}
+  struct ID {}
 }
 
 /// Creates an EncodedEvent from a JSON string.
@@ -509,6 +510,24 @@ extension `ABI.EncodedEvent Tests`.`Source Location` {
       let encoded = try #require(ABI.EncodedEvent<ABI.v6_5>(encoding: event, in: context))
       #expect(encoded.sourceLocation != nil)
     }
+  }
+}
+
+extension `ABI.EncodedEvent Tests`.ID {
+  @available(_uint128API, *)
+  @Test func `Event IDs increase over time`() throws {
+    let events = (0 ..< 10).map { _ in Event(.runStarted, testID: nil, testCaseID: nil) }
+    let context = Event.Context(test: nil, testCase: nil, iteration: nil, configuration: nil)
+
+    let ids = try events.map { event in
+      let encoded = try #require(ABI.EncodedEvent<ABI.ExperimentalVersion>(encoding: event, in: context))
+      let decoded = try #require(Event(decoding: encoded))
+      #expect(event.id == decoded.id)
+      return decoded.id
+    }
+
+    #expect(ids.count == Set(ids).count)
+    #expect(ids == ids.sorted())
   }
 }
 #endif
