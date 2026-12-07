@@ -212,8 +212,8 @@ struct AttributeInfo {
             )
             argumentExpr = "\(argumentExpr) as Swift.Array<\(tupleType)>"
           } else if parameters.count == argumentCount {
-            // This parameter is an array literal in 1:1 correspondence with its
-            // argument, so we should be able to provide full type information.
+            // This argument is an array literal in 1:1 correspondence with its
+            // parameter, so we should be able to provide full type information.
             let parameterIndex = parameters.index(parameters.startIndex, offsetBy: i)
             let elementType = parameters[parameterIndex].type.trimmed
             argumentExpr = "\(argumentExpr) as Swift.Array<\(elementType)>"
