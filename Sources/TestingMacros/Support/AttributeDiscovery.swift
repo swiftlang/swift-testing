@@ -172,21 +172,17 @@ struct AttributeInfo {
       let argumentCount = testFunctionArguments.count
       let parameters = declaration.as(FunctionDeclSyntax.self)?.signature.parameterClause.parameters
       let parametersAreAttributed = parameters?.contains { $0.type.is(AttributedTypeSyntax.self) } ?? false
-      arguments += testFunctionArguments.map { argument in
+      arguments += testFunctionArguments.enumerated().map { i, argument in
         var isDesugared = false
         if argumentCount == 1, let parameters, parameters.count != argumentCount {
           isDesugared = true
         }
 
-        // If the parameter list is a desugared tuple and the argument
-        // expression is an array literal (peering through effectful keyword
-        // wrapper expressions), explicitly specify the expression type to help
-        // the type checker.
-        //
-        // NOTE: since tuples cannot contain non-copyable elements, we don't
-        // need to be concerned with InlineArray when we add support in #2003.
+        // If the argument expression is an array literal (peering through
+        // effectful keyword wrapper expressions), explicitly specify the
+        // expression type to help the type checker.
         var argumentExpr = argument.expression.trimmed
-        if isDesugared, let parameters,
+        if let parameters,
            argumentExpr.ignoringEffectKeywords.is(ArrayExprSyntax.self) {
           if parametersAreAttributed {
             // We currently do not try to handle these types because we can't
@@ -195,7 +191,12 @@ struct AttributeInfo {
             // stripped. Hence, if we encounter an attributed type, just specify
             // `as Swift.Array` without the generic parameter.
             argumentExpr = "\(argumentExpr) as Swift.Array"
-          } else {
+          } else if isDesugared {
+            // If the parameter list is desugared, the array elements will be
+            // tuples containing one element from each argument list.
+            //
+            // NOTE: since tuples cannot contain non-copyable elements, we don't
+            // need to be concerned with InlineArray when we add support in #2003.
             let tupleType = TupleTypeSyntax(
               elements: TupleTypeElementListSyntax {
                 for parameter in parameters {
@@ -210,6 +211,12 @@ struct AttributeInfo {
               }
             )
             argumentExpr = "\(argumentExpr) as Swift.Array<\(tupleType)>"
+          } else if parameters.count == argumentCount {
+            // This parameter is an array literal in 1:1 correspondence with its
+            // argument, so we should be able to provide full type information.
+            let parameterIndex = parameters.index(parameters.startIndex, offsetBy: i)
+            let elementType = parameters[parameterIndex].type.trimmed
+            argumentExpr = "\(argumentExpr) as Swift.Array<\(elementType)>"
           }
         }
 
