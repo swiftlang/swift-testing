@@ -13,6 +13,7 @@ private import _TestingInternals
 /// A type that defines a time limit to apply to a test.
 ///
 /// To add this trait to a test, use ``Trait/timeLimit(_:)-4kzjp``.
+@_unavailableInEmbedded
 @available(_clockAPI, *) // For DocC
 public struct TimeLimitTrait: TestTrait, SuiteTrait {
   /// A type representing the duration of a time limit applied to a test.
@@ -52,6 +53,7 @@ public struct TimeLimitTrait: TestTrait, SuiteTrait {
 
 // MARK: -
 
+@_unavailableInEmbedded
 @available(_clockAPI, *) // For DocC
 extension Trait where Self == TimeLimitTrait {
   /// Construct a time limit trait that causes a test to time out if it runs for
@@ -135,6 +137,7 @@ extension Trait where Self == TimeLimitTrait {
   }
 }
 
+@_unavailableInEmbedded
 @available(_clockAPI, *) // For DocC
 extension TimeLimitTrait.Duration {
   /// Construct a time limit duration given a number of seconds.
@@ -196,6 +199,7 @@ extension TimeLimitTrait.Duration {
 
 // MARK: -
 
+@_unavailableInEmbedded
 @available(_clockAPI, *) // For DocC
 extension Test {
   /// The maximum amount of time this test's cases may run for.
@@ -208,7 +212,7 @@ extension Test {
   public var timeLimit: Duration? {
     traits.lazy
       .compactMap { $0 as? TimeLimitTrait }
-      .map(\.timeLimit)
+      .map { $0.timeLimit }
       .min()
   }
 
@@ -222,6 +226,7 @@ extension Test {
   ///   or `nil` if the test may run indefinitely.
   @_spi(ForToolsIntegrationOnly)
   public func adjustedTimeLimit(configuration: Configuration) -> Duration? {
+#if !hasFeature(Embedded)
     // If this instance doesn't have a time limit configured, use the default
     // specified by the configuration.
     var timeLimit = timeLimit ?? configuration.defaultTestTimeLimit
@@ -240,11 +245,13 @@ extension Test {
         min(timeLimit, maximumTestTimeLimit)
       } ?? maximumTestTimeLimit
     }
+#endif
 
     return timeLimit
   }
 }
 
+#if !hasFeature(Embedded)
 // MARK: -
 
 #if !SWT_NO_UNSTRUCTURED_TASKS
@@ -263,26 +270,35 @@ extension Test {
 /// and `body` is cancelled.
 ///
 /// This function is not part of the public interface of the testing library.
-func withTimeLimit(
+nonisolated(nonsending) func withTimeLimit<E>(
   _ timeLimit: Duration,
   taskName: String? = nil,
-  _ body: @escaping @Sendable () async throws -> Void,
+  _ body: nonisolated(nonsending) @escaping @Sendable () async throws(E) -> Void,
   timeoutHandler: @escaping @Sendable () -> Void
-) async throws {
-  try await withThrowingTaskGroup { group in
-    group.addTask(name: decorateTaskName(taskName, withAction: "waiting for timeout")) {
-      // If sleep() returns instead of throwing a CancellationError, that means
-      // the timeout was reached before this task could be cancelled, so call
-      // the timeout handler.
-      try await Test.Clock().sleep(for: timeLimit)
-      timeoutHandler()
-    }
-    group.addTask(name: decorateTaskName(taskName, withAction: "running"), operation: body)
+) async throws(E) {
+  try await withUnsafeTypedThrowsEmulation(
+    throwing: E.self,
+    becauseOf: .bug("https://github.com/swiftlang/swift/issues/87810")
+  ) {
+    try await withThrowingTaskGroup { group in
+      group.addTask(name: decorateTaskName(taskName, withAction: "waiting for timeout")) {
+        do {
+          // If sleep() returns instead of throwing a CancellationError, that
+          // means the timeout was reached before this task could be cancelled,
+          // so call the timeout handler.
+          try await Test.Clock().sleep(for: timeLimit, tolerance: nil)
+          timeoutHandler()
+        } catch {}
+      }
+      group.addTask(name: decorateTaskName(taskName, withAction: "running")) {
+        try await body()
+      }
 
-    defer {
-      group.cancelAll()
+      defer {
+        group.cancelAll()
+      }
+      try await group.next()!
     }
-    try await group.next()!
   }
 }
 #endif
@@ -304,14 +320,20 @@ func withTimeLimit(
 /// with no time limit.
 ///
 /// This function is not part of the public interface of the testing library.
-func withTimeLimit(
+nonisolated(nonsending) func withTimeLimit<E>(
   for test: Test,
   configuration: Configuration,
-  _ body: @escaping @Sendable () async throws -> Void,
+  _ body: nonisolated(nonsending) @escaping @Sendable () async throws(E) -> Void,
   timeoutHandler: @escaping @Sendable (_ timeLimit: Duration) -> Void
-) async throws {
+) async throws(E) {
   if let timeLimit = test.adjustedTimeLimit(configuration: configuration) {
-#if SWT_NO_UNSTRUCTURED_TASKS
+#if !SWT_NO_UNSTRUCTURED_TASKS
+    return try await withTimeLimit(timeLimit) { () throws(E) in
+      try await body()
+    } timeoutHandler: {
+      timeoutHandler(timeLimit)
+    }
+#else
     // This environment may not support full concurrency, so check if the body
     // closure timed out after it returns. This won't help us catch hangs, but
     // it will at least report tests that run longer than expected.
@@ -321,15 +343,10 @@ func withTimeLimit(
         timeoutHandler(timeLimit)
       }
     }
-    try await body()
-#else
-    return try await withTimeLimit(timeLimit) {
-      try await body()
-    } timeoutHandler: {
-      timeoutHandler(timeLimit)
-    }
+    return try await body()
 #endif
   }
 
   try await body()
 }
+#endif

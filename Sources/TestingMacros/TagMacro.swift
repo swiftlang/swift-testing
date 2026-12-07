@@ -66,6 +66,18 @@ public struct TagMacro: PeerMacro, AccessorMacro, Sendable {
       return _fallbackAccessorDecls
     }
 
+    // Because we cannot validate type names at macro expansion time, Embedded
+    // Swift does not support tags nested in extensions to types within `Tag`
+    // (e.g. `extension Tag.Foo { @Tag ... }`). Types within `Tag` can contain
+    // tags in their primary declarations (e.g. `extension Tag { enum Foo { @Tag ... } }`).
+    if context.isTargetEmbedded,
+       let extensionDecl = context.lexicalContext.last?.as(ExtensionDeclSyntax.self) {
+      guard extensionDecl.type.isNamed("Tag", inModuleNamed: "Testing") else {
+        context.diagnose(.containingNodeUnsupported(extensionDecl, whenUsing: node, inEmbedded: true, on: variableDecl))
+        return _fallbackAccessorDecls
+      }
+    }
+
     // Check that the type of the variable is either Tag, Testing.Tag, or (if
     // the lexical context is Tag and not a contained type) Self. (The compiler
     // might have been able to infer it in some context, so don't fail if the
@@ -93,12 +105,12 @@ public struct TagMacro: PeerMacro, AccessorMacro, Sendable {
       return _fallbackAccessorDecls
     }
 
+    let typeInfoExpr = type.typeInfoExpr(in: context)
+    let fromStaticMemberExpr: ExprSyntax = "Testing.Tag.__fromStaticMember(of: \(typeInfoExpr), \(literal: variableName.textWithoutBackticks))"
     return [
-      #"""
-      get {
-        Testing.Tag.__fromStaticMember(of: \#(raw: type).self, \#(literal: variableName.textWithoutBackticks))
-      }
-      """#
+      """
+      get { \(fromStaticMemberExpr) }
+      """
     ]
   }
 

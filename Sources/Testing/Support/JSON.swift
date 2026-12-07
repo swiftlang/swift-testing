@@ -9,7 +9,10 @@
 //
 
 #if !SWT_NO_CODABLE
-#if canImport(Foundation)
+#if !SWT_NO_FOUNDATION
+#if !canImport(Foundation)
+#error("Platform-specific misconfiguration: support for Foundation requires the 'Foundation' module")
+#endif
 private import Foundation
 #else
 #error("Platform-specific misconfiguration: support for JSON encoding and decoding requires the 'Foundation' module")
@@ -17,6 +20,17 @@ private import Foundation
 #endif
 
 enum JSON {
+  /// String representations of non-finite floating-point values.
+  static var positiveInfinityString: String {
+    "Infinity"
+  }
+  static var negativeInfinityString: String {
+    "-Infinity"
+  }
+  static var nanString: String {
+    "NaN"
+  }
+
 #if !SWT_NO_CODABLE
   /// Whether or not pretty-printed JSON is enabled for this process.
   ///
@@ -24,10 +38,21 @@ enum JSON {
   /// testing library to improve the readability of JSON output.
   private static let _prettyPrintingEnabled = Environment.flag(named: "SWT_PRETTY_PRINT_JSON") == true
 
-  /// String representations of non-finite floating-point values.
-  private static let _positiveInfinityString = "Infinity"
-  private static let _negativeInfinityString = "-Infinity"
-  private static let _nanString = "NaN"
+  /// A JSON encoder to use with the default encoding configuration.
+  ///
+  /// We reuse this object to avoid allocating encoders repeatedly.
+  private static let _defaultEncoder: JSONEncoder = {
+    let encoder = JSONEncoder()
+
+    // Keys must be sorted to ensure deterministic matching of encoded data.
+    encoder.outputFormatting.insert(.sortedKeys)
+    if _prettyPrintingEnabled {
+      encoder.outputFormatting.insert(.prettyPrinted)
+      encoder.outputFormatting.insert(.withoutEscapingSlashes)
+    }
+
+    return encoder
+  }()
 
   /// Encode a value as JSON.
   ///
@@ -39,30 +64,44 @@ enum JSON {
   /// - Returns: Whatever is returned by `body`.
   ///
   /// - Throws: Whatever is thrown by `body` or by the encoding process.
-  static func withEncoding<R>(
-    of value: some Encodable,
+  static func withEncoding<R, E>(
+    of value: some Swift.Encodable,
     userInfo: [CodingUserInfoKey: any Sendable] = [:],
-    _ body: (UnsafeRawBufferPointer) throws -> R
-  ) throws -> R {
-    let encoder = JSONEncoder()
+    _ body: (UnsafeRawBufferPointer) throws(E) -> R
+  ) throws(any Error) -> R {
+    let encoder: JSONEncoder = {
+      if userInfo.isEmpty {
+        return _defaultEncoder
+      }
+      let encoder = JSONEncoder()
 
-    // Set user info keys that clients want to use during encoding.
-    encoder.userInfo.merge(userInfo, uniquingKeysWith: { _, rhs in rhs })
+      // Set user info keys that clients want to use during encoding.
+      encoder.userInfo.merge(userInfo, uniquingKeysWith: { _, rhs in rhs })
 
-    if encoder.userInfo[.allowNonFiniteFloatingPointValuesUserInfoKey] as? Bool == true {
-      encoder.nonConformingFloatEncodingStrategy = .convertToString(
-        positiveInfinity: _positiveInfinityString,
-        negativeInfinity: _negativeInfinityString,
-        nan: _nanString
-      )
+      if encoder.userInfo[.allowNonConformingFloatingPointValuesUserInfoKey] as? Bool == true {
+        encoder.nonConformingFloatEncodingStrategy = .convertToString(
+          positiveInfinity: positiveInfinityString,
+          negativeInfinity: negativeInfinityString,
+          nan: nanString
+        )
+      }
+
+      // Keys must be sorted to ensure deterministic matching of encoded data.
+      encoder.outputFormatting.insert(.sortedKeys)
+      if _prettyPrintingEnabled {
+        encoder.outputFormatting.insert(.prettyPrinted)
+        encoder.outputFormatting.insert(.withoutEscapingSlashes)
+      }
+
+      return encoder
+    }()
+
+#if DEBUG
+    // Advise us to use our own encoder where possible.
+    if userInfo.isEmpty, value is any JSON.Encodable {
+      writeToConsole("Using 'Codable' conformance to encode a value that also conforms to 'JSON.Encodable': \(value)\n")
     }
-
-    // Keys must be sorted to ensure deterministic matching of encoded data.
-    encoder.outputFormatting.insert(.sortedKeys)
-    if _prettyPrintingEnabled {
-      encoder.outputFormatting.insert(.prettyPrinted)
-      encoder.outputFormatting.insert(.withoutEscapingSlashes)
-    }
+#endif
 
     let data = try encoder.encode(value)
     return try data.withUnsafeBytes(body)
@@ -79,14 +118,16 @@ enum JSON {
   /// - Returns: Whatever is returned by `body`.
   ///
   /// - Throws: Whatever is thrown by `body`.
-  static func asJSONLine<R>(_ json: UnsafeRawBufferPointer, _ body: (UnsafeRawBufferPointer) throws -> R) rethrows -> R {
+  static func asJSONLine<R, E>(_ json: UnsafeRawBufferPointer, _ body: (UnsafeRawBufferPointer) throws(E) -> R) throws(E) -> R {
     if _slowPath(json.contains(where: \.isASCIINewline)) {
       // Remove the newline characters to conform to JSON lines specification.
       // This is not actually expected to happen in practice with Foundation's
       // JSON encoder.
       var json = Array(json)
       json.removeAll(where: \.isASCIINewline)
-      return try json.withUnsafeBytes(body)
+      return try json.withUnsafeBufferPointer { bytes throws(E) in
+        try body(UnsafeRawBufferPointer(bytes))
+      }
     } else {
       // No newlines found, no need to copy the buffer.
       return try body(json)
@@ -94,6 +135,11 @@ enum JSON {
   }
 
 #if !SWT_NO_CODABLE
+  /// A JSON decoder to use with the default decoding configuration.
+  ///
+  /// We reuse this object to avoid allocating decoders repeatedly.
+  private static let _defaultDecoder = JSONDecoder()
+
   /// Decode a value from JSON data.
   ///
   /// - Parameters:
@@ -108,7 +154,7 @@ enum JSON {
     _ type: T.Type,
     from jsonRepresentation: UnsafeRawBufferPointer,
     userInfo: [CodingUserInfoKey: any Sendable] = [:]
-  ) throws -> T where T: Decodable {
+  ) throws(any Error) -> T where T: Decodable {
     try withExtendedLifetime(jsonRepresentation) {
       let byteCount = jsonRepresentation.count
       let data = if byteCount > 0 {
@@ -120,18 +166,25 @@ enum JSON {
       } else {
         Data()
       }
-      let decoder = JSONDecoder()
+      let decoder: JSONDecoder = {
+        if userInfo.isEmpty {
+          return _defaultDecoder
+        }
+        let decoder = JSONDecoder()
 
-      // Set user info keys that clients want to use during decoding.
-      decoder.userInfo.merge(userInfo, uniquingKeysWith: { _, rhs in rhs })
+        // Set user info keys that clients want to use during decoding.
+        decoder.userInfo.merge(userInfo, uniquingKeysWith: { _, rhs in rhs })
 
-      if decoder.userInfo[.allowNonFiniteFloatingPointValuesUserInfoKey] as? Bool == true {
-        decoder.nonConformingFloatDecodingStrategy = .convertFromString(
-          positiveInfinity: _positiveInfinityString,
-          negativeInfinity: _negativeInfinityString,
-          nan: _nanString
-        )
-      }
+        if decoder.userInfo[.allowNonConformingFloatingPointValuesUserInfoKey] as? Bool == true {
+          decoder.nonConformingFloatDecodingStrategy = .convertFromString(
+            positiveInfinity: positiveInfinityString,
+            negativeInfinity: negativeInfinityString,
+            nan: nanString
+          )
+        }
+
+        return decoder
+      }()
       return try decoder.decode(type, from: data)
     }
   }
@@ -142,8 +195,8 @@ enum JSON {
 extension CodingUserInfoKey {
   /// A coding user info key whose value is a `Bool` indicating whether or not
   /// non-finite floating-point values are allowed.
-  static var allowNonFiniteFloatingPointValuesUserInfoKey: Self {
-    Self(rawValue: "org.swift.testing.coding-user-info-key.allow-non-finite-floating-point-values")!
+  static var allowNonConformingFloatingPointValuesUserInfoKey: Self {
+    Self(rawValue: "org.swift.testing.coding-user-info-key.allow-non-conforming-floating-point-values")!
   }
 }
 #endif

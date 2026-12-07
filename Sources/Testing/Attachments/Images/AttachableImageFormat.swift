@@ -31,7 +31,6 @@
 ///   @Available(Xcode, introduced: 26.4)
 /// }
 #if SWT_NO_IMAGE_ATTACHMENTS
-@_unavailableInEmbedded
 @available(*, unavailable, message: "Image attachments are not available on this platform.")
 #endif
 @available(_uttypesAPI, *) // For DocC
@@ -45,6 +44,13 @@ public struct AttachableImageFormat: Sendable {
     /// The (widely-supported) JPEG image format.
     case jpeg
 
+    /// A platform-specific type describing a platform-specific image format.
+#if !hasFeature(Embedded)
+    package typealias SystemValue = any Sendable & Equatable & Hashable
+#else
+    package typealias SystemValue = Never
+#endif
+
     /// A platform-specific image format.
     ///
     /// - Parameters:
@@ -54,7 +60,11 @@ public struct AttachableImageFormat: Sendable {
     ///
     /// On Apple platforms, `value` should be an instance of `UTType`. On
     /// Windows, it should be an instance of `CLSID`.
-    case systemValue(_ value: any Sendable & Equatable & Hashable)
+    ///
+    /// Support for platform-specific attachable image formats is not available
+    /// in Embedded Swift.
+    @_unavailableInEmbedded
+    case systemValue(_ value: SystemValue)
   }
 
   /// The kind of image format represented by this instance.
@@ -86,14 +96,12 @@ public struct AttachableImageFormat: Sendable {
 ///   @Available(Xcode, introduced: 26.4)
 /// }
 #if SWT_NO_IMAGE_ATTACHMENTS
-@_unavailableInEmbedded
 @available(*, unavailable, message: "Image attachments are not available on this platform.")
 #endif
 @available(_uttypesAPI, *) // For DocC
 extension AttachableImageFormat: Equatable, Hashable {}
 
 #if SWT_NO_IMAGE_ATTACHMENTS
-@_unavailableInEmbedded
 @available(*, unavailable, message: "Image attachments are not available on this platform.")
 #endif
 extension AttachableImageFormat.Kind: Equatable, Hashable {
@@ -130,7 +138,6 @@ extension AttachableImageFormat.Kind: Equatable, Hashable {
 ///   @Available(Xcode, introduced: 26.4)
 /// }
 #if SWT_NO_IMAGE_ATTACHMENTS
-@_unavailableInEmbedded
 @available(*, unavailable, message: "Image attachments are not available on this platform.")
 #endif
 @available(_uttypesAPI, *) // For DocC
@@ -152,10 +159,33 @@ extension AttachableImageFormat: CustomStringConvertible, CustomDebugStringConve
   ///   @Available(Xcode, introduced: 26.4)
   /// }
   public var debugDescription: String {
+#if !hasFeature(Embedded)
     let kindDescription = String(reflecting: kind)
+#else
+    let kindDescription = kind.debugDescription // BUG: swift-#93531
+#endif
     return "\(kindDescription) at quality \(encodingQuality)"
   }
 }
+
+#if hasFeature(Embedded) && !SWT_NO_IMAGE_ATTACHMENTS
+// NOTE: In non-Embedded Swift, conformance to CustomStringConvertible is
+// provided by platform-specific cross-import overlays.
+extension AttachableImageFormat.Kind: CustomStringConvertible, CustomDebugStringConvertible {
+  package var description: String {
+    switch self {
+    case .png:
+      "PNG image"
+    case .jpeg:
+      "JPEG image"
+    }
+  }
+
+  package var debugDescription: String {
+    description
+  }
+}
+#endif
 
 // MARK: -
 
@@ -164,7 +194,6 @@ extension AttachableImageFormat: CustomStringConvertible, CustomDebugStringConve
 ///   @Available(Xcode, introduced: 26.4)
 /// }
 #if SWT_NO_IMAGE_ATTACHMENTS
-@_unavailableInEmbedded
 @available(*, unavailable, message: "Image attachments are not available on this platform.")
 #endif
 @available(_uttypesAPI, *) // For DocC

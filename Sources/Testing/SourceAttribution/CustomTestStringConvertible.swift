@@ -37,6 +37,25 @@ extension String {
   @_unavailableInEmbedded
   public init(describingForTest value: some Any) {
 #if !hasFeature(Embedded)
+    self.init(describingForTest: value, reflectedBy: nil)
+#else
+    swt_unreachable()
+#endif
+  }
+
+#if !hasFeature(Embedded)
+  /// Initialize this instance so that it can be presented in a test's output.
+  ///
+  /// - Parameters:
+  ///   - value: The value to describe.
+  ///   - mirror: If not `nil`, an instance of ``Mirror`` previously created to
+  ///     reflect `value`. If `nil`, and a mirror is needed, this initializer
+  ///     will create a temporary one.
+  ///
+  /// ## See Also
+  ///
+  /// - ``CustomTestStringConvertible``
+  init(describingForTest value: some Any, reflectedBy mirror: Mirror?) {
     // The mangled type name SPI doesn't handle generic types very well, so we
     // ask for the dynamic type of `value` (type(of:)) instead of just T.self.
     lazy var valueTypeInfo = TypeInfo(describingTypeOf: value)
@@ -61,26 +80,49 @@ extension String {
       // Add a leading period to enumeration cases to more closely match their
       // source representation. SEE: _adHocPrint_unlocked() in the stdlib.
       self = ".\(value)"
+    } else if valueTypeInfo.isSwiftTuple,
+              case let mirror = Mirror(reflectingForTest: value),
+              mirror.displayStyle == .tuple {
+      self = "(" + mirror.children.lazy
+        .map { child in
+          if let label = child.label, label.utf8.first != UInt8(ascii: ".") {
+            "\(label): \(String(describingForTest: child.value))"
+          } else {
+            String(describingForTest: child.value)
+          }
+        }.joined(separator: ", ") + ")"
     } else {
       // Use the generic description of the value.
       self.init(describing: value)
     }
-#else
-    swt_unreachable()
-#endif
   }
+#endif
 
-#if hasFeature(Embedded)
-  public init(describingForTest value: borrowing some CustomTestStringConvertible) {
+  /// Initialize this instance so that it can be presented in a test's output.
+  ///
+  /// - Parameters:
+  ///   - value: The value to describe.
+  ///
+  /// @Comment {
+  ///   This overload is used to trivially describe values that are statically
+  ///   known to conform to ``CustomTestStringConvertible``.
+  /// }
+  ///
+  /// ## See Also
+  ///
+  /// - ``CustomTestStringConvertible``
+  @_documentation(visibility: private)
+  @inlinable public init(describingForTest value: borrowing some CustomTestStringConvertible) {
     self = value.testDescription
   }
 
+#if hasFeature(Embedded)
   public init(describingForTest value: borrowing some CustomStringConvertible & CustomTestStringConvertible) {
     self = value.testDescription
   }
 
   public init(describingForTest value: borrowing some CustomStringConvertible) {
-    self.init(describing: value)
+    self = String(describing: copy value)
   }
 
   public init(describingForTest value: borrowing some CustomDebugStringConvertible & CustomTestStringConvertible) {
@@ -88,7 +130,7 @@ extension String {
   }
 
   public init(describingForTest value: borrowing some CustomDebugStringConvertible) {
-    self = value.debugDescription // FIXME: use init(reflecting:) in Embedded Swift
+    self = value.debugDescription // BUG: swift-#93531
   }
 
   public init(describingForTest value: borrowing some CustomStringConvertible & CustomDebugStringConvertible & CustomTestStringConvertible) {
@@ -96,25 +138,28 @@ extension String {
   }
 
   public init(describingForTest value: borrowing some CustomStringConvertible & CustomDebugStringConvertible) {
-    self.init(describing: value)
+    self = String(describing: copy value)
   }
 
   @_disfavoredOverload
   @available(*, deprecated, message: "String representations of arbitrary values are not supported in Embedded Swift")
-  @usableFromInline
   init(describingForTest value: borrowing some ~Copyable & ~Escapable) {
     // FIXME: need some sort of description functionality for arbitrary values
-    self = "<unknown value>"
+    self = UnavailableInEmbeddedSwift.testDescription
   }
 
   init(describingForTest value: (some ~Copyable & ~Escapable).Type) {
     // FIXME: need some sort of description functionality for types
-    self = "<unknown type>"
+    self = UnavailableInEmbeddedSwift.testDescription
   }
 
-  init(describingForTest value: any Error) {
-    // FIXME: need some sort of description functionality for errors
-    self = "<unknown error>"
+  init(describingForTest error: any Error) {
+    let domain = error._domain
+    if domain == "(unknown domain in Embedded Swift)" { // TODO: avoid hard-coding
+      self = "error \(error._code) in unknown domain"
+    } else {
+      self = "error \(error._code) in domain '\(domain)'"
+    }
   }
 #endif
 }
@@ -133,29 +178,152 @@ extension String {
 private func _testDescription(of type: any Any.Type) -> String {
   TypeInfo(describing: type).unqualifiedName
 }
-#endif
 
 extension Optional: CustomTestStringConvertible {
   public var testDescription: String {
     switch self {
     case let .some(unwrappedValue):
-#if !hasFeature(Embedded)
       String(describingForTest: unwrappedValue)
-#else
-      // FIXME: need some sort of description functionality for arbitrary values
-      "<unknown value>"
-#endif
     case nil:
-      "nil"
+      _OptionalNilComparisonType.testDescription
     }
   }
 }
-
-extension _OptionalNilComparisonType: CustomTestStringConvertible {
+#else
+extension Optional: CustomTestStringConvertible where Wrapped: CustomTestStringConvertible {
   public var testDescription: String {
-    "nil"
+    switch self {
+    case let .some(unwrappedValue):
+      String(describingForTest: unwrappedValue)
+    case nil:
+      _OptionalNilComparisonType.testDescription
+    }
   }
 }
+#endif
+
+extension _OptionalNilComparisonType: CustomTestStringConvertible {
+  @inlinable static var testDescription: String {
+    "nil"
+  }
+
+  public var testDescription: String {
+    Self.testDescription
+  }
+}
+
+#if hasFeature(Embedded)
+// MARK: - Arithmetic types (Embedded Swift only)
+
+extension Numeric where Self: CustomStringConvertible & CustomTestStringConvertible {
+  public var testDescription: String {
+    String(describing: self)
+  }
+}
+
+extension Int: CustomTestStringConvertible {}
+extension Int8: CustomTestStringConvertible {}
+extension Int16: CustomTestStringConvertible {}
+extension Int32: CustomTestStringConvertible {}
+extension Int64: CustomTestStringConvertible {}
+extension Int128: CustomTestStringConvertible {}
+
+extension UInt: CustomTestStringConvertible {}
+extension UInt8: CustomTestStringConvertible {}
+extension UInt16: CustomTestStringConvertible {}
+extension UInt32: CustomTestStringConvertible {}
+extension UInt64: CustomTestStringConvertible {}
+extension UInt128: CustomTestStringConvertible {}
+
+extension Float16: CustomTestStringConvertible {}
+extension Float32: CustomTestStringConvertible {}
+extension Float64: CustomTestStringConvertible {}
+#if !(os(Windows) || os(Android) || ($Embedded && !os(Linux) && !os(anyAppleOS))) && (arch(i386) || arch(x86_64))
+extension Float80: CustomTestStringConvertible {}
+#endif
+
+extension Bool: CustomTestStringConvertible {
+  public var testDescription: String {
+    self ? "true" : "false"
+  }
+}
+
+// MARK: - Pointer types (Embedded Swift only)
+
+extension _Pointer where Self: CustomTestStringConvertible {
+  public var testDescription: String {
+    let bitPattern = UInt(bitPattern: self)
+    return "0x\(String(bitPattern, radix: 16))"
+  }
+}
+
+extension UnsafeRawPointer: CustomTestStringConvertible {}
+extension UnsafeMutableRawPointer: CustomTestStringConvertible {}
+extension UnsafePointer: CustomTestStringConvertible {}
+extension UnsafeMutablePointer: CustomTestStringConvertible {}
+
+extension OpaquePointer: CustomTestStringConvertible {
+  public var testDescription: String {
+    let bitPattern = UInt(bitPattern: self)
+    return "0x\(String(bitPattern, radix: 16))"
+  }
+}
+
+extension UnsafeRawBufferPointer: CustomTestStringConvertible {
+  public var testDescription: String {
+    let bitPattern = UInt(bitPattern: baseAddress)
+    return "UnsafeRawBufferPointer(start: 0x\(String(bitPattern, radix: 16)), count: \(count))"
+  }
+}
+
+extension UnsafeMutableRawBufferPointer: CustomTestStringConvertible {
+  public var testDescription: String {
+    let bitPattern = UInt(bitPattern: baseAddress)
+    return "UnsafeMutableRawBufferPointer(start: 0x\(String(bitPattern, radix: 16)), count: \(count))"
+  }
+}
+
+extension UnsafeBufferPointer: CustomTestStringConvertible {
+  public var testDescription: String {
+    let bitPattern = UInt(bitPattern: baseAddress)
+    return "UnsafeBufferPointer(start: 0x\(String(bitPattern, radix: 16)), count: \(count))"
+  }
+}
+
+extension UnsafeMutableBufferPointer: CustomTestStringConvertible {
+  public var testDescription: String {
+    let bitPattern = UInt(bitPattern: baseAddress)
+    return "UnsafeMutableBufferPointer(start: 0x\(String(bitPattern, radix: 16)), count: \(count))"
+  }
+}
+
+// MARK: - Collection types (Embedded Swift only)
+
+extension Sequence where Self: CustomStringConvertible & CustomTestStringConvertible, Self.Element: CustomTestStringConvertible {
+  public var testDescription: String {
+    String(describing: self)
+  }
+}
+
+extension Array: CustomTestStringConvertible where Element: CustomTestStringConvertible {
+  public var testDescription: String {
+    let result = self.lazy
+      .map { String(describingForTest: $0) }
+      .joined(separator: ", ")
+    return "[\(result)]"
+  }
+}
+
+extension Dictionary: CustomTestStringConvertible where Key: CustomTestStringConvertible, Value: CustomTestStringConvertible {
+  public var testDescription: String {
+    let result = self.lazy
+      .map { (String(describingForTest: $0), String(describingForTest: $1)) }
+      .map { "\($0): \($1)" }
+      .joined(separator: ",")
+    return "[\(result)]"
+  }
+}
+#endif
 
 // MARK: - Strings
 
@@ -167,6 +335,14 @@ extension CustomTestStringConvertible where Self: StringProtocol {
 
 extension String: CustomTestStringConvertible {}
 extension Substring: CustomTestStringConvertible {}
+
+#if hasFeature(Embedded)
+extension StaticString: CustomTestStringConvertible {
+  public var testDescription: String {
+    String(describing: self)
+  }
+}
+#endif
 
 #if !hasFeature(Embedded)
 // MARK: - Ranges

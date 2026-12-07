@@ -14,9 +14,9 @@ private import _TestingInternals
 import AppKit
 import _Testing_AppKit
 #endif
-#if canImport(Foundation) && canImport(_Testing_Foundation)
+#if !SWT_NO_FOUNDATION && canImport(_Testing_Foundation)
 import Foundation
-import _Testing_Foundation
+@_spi(Experimental) import _Testing_Foundation
 #endif
 #if canImport(CoreGraphics) && canImport(_Testing_CoreGraphics)
 import CoreGraphics
@@ -164,6 +164,9 @@ struct AttachmentTests {
     String(repeating: "a", count: maximumNameCount),
     String(repeating: "a", count: maximumNameCount + 1),
     String(repeating: "a", count: maximumNameCount + 2),
+    ".",
+    "..",
+    "...",
   ]) func writeAttachmentWithBadName(name: String) throws {
     let attachableValue = MySendableAttachable(string: "<!doctype html>")
     let attachment = Attachment(attachableValue, named: name)
@@ -174,6 +177,29 @@ struct AttachmentTests {
       remove(filePath)
     }
     try compare(attachableValue, toContentsOfFileAtPath: filePath)
+  }
+
+  @Test func writeAttachmentWithEmptyPreferredName() throws {
+    struct MyAttachableWithEmptyName: Attachable, Sendable {
+      var string: String
+
+      func withUnsafeBytes<R>(for attachment: borrowing Attachment<Self>, _ body: (UnsafeRawBufferPointer) throws -> R) throws -> R {
+        try Array(string.utf8).withUnsafeBytes(body)
+      }
+
+      func preferredName(for attachment: borrowing Attachment<Self>, basedOn suggestedName: String) -> String {
+        ""
+      }
+    }
+    let string = "<!doctype html>"
+    let attachment = Attachment(MyAttachableWithEmptyName(string: string))
+
+    let filePath = try attachment.write(toFileInDirectoryAtPath: temporaryDirectory())
+    defer {
+      remove(filePath)
+    }
+    let file = try Testing.FileHandle(forReadingAtPath: filePath)
+    #expect(try file.readToEnd() == Array(string.utf8))
   }
 
   @Test func fileSystemPathIsSetAfterWritingViaEventHandler() async throws {
@@ -299,7 +325,7 @@ struct AttachmentTests {
     }
   }
 
-#if canImport(Foundation) && canImport(_Testing_Foundation)
+#if !SWT_NO_FOUNDATION && canImport(_Testing_Foundation)
 #if !SWT_NO_FILE_IO
   @Test func attachContentsOfFileURL() async throws {
     let data = try #require("<!doctype html>".data(using: .utf8))
@@ -460,6 +486,11 @@ struct AttachmentTests {
         let decodedStringValue = try args.decode(Data(bytes))
         #expect(decodedStringValue == "stringly speaking")
       }
+
+      if let ext = args.pathExtension {
+        let preferredExt = (attachment.preferredName as NSString).pathExtension
+        #expect(preferredExt.caseInsensitiveCompare(ext) == .orderedSame)
+      }
     }
 
     if args.forSecureCoding {
@@ -490,6 +521,73 @@ struct AttachmentTests {
       try attachment.attachableValue.withUnsafeBytes(for: attachment) { _ in }
     }
   }
+
+  @Test("Attach Codable-conformant value using Attachment.init(encoding:as:) and .json")
+  func attachCodableWithInitEncodingAsJSON() async throws {
+    let attachableValue = MyCodableAttachable(string: "stringly speaking")
+    let attachment = try Attachment(encoding: attachableValue, as: .json)
+    try attachment.withUnsafeBytes { bytes in
+      #expect(!bytes.isEmpty)
+      #expect(bytes[0] == UInt8(ascii: "{"))
+    }
+  }
+
+  @Test("Attach Codable-conformant value using Attachment.init(encoding:as:) and .propertyListFormat(.xml)")
+  func attachCodableWithInitEncodingAsXMLByFormat() async throws {
+    let attachableValue = MyCodableAttachable(string: "stringly speaking")
+    let attachment = try Attachment(encoding: attachableValue, as: .propertyListFormat(.xml))
+    try attachment.withUnsafeBytes { bytes in
+      #expect(!bytes.isEmpty)
+      #expect(bytes[0] == UInt8(ascii: "<"))
+    }
+    let ext = (attachment.preferredName as NSString).pathExtension
+    #expect(ext.caseInsensitiveCompare("plist") == .orderedSame)
+  }
+
+  @Test("Attach Codable-conformant value using Attachment.init(encoding:as:) and '.xml' path extension")
+  func attachCodableWithInitEncodingAsXMLByPathExtension() async throws {
+    let attachableValue = MyCodableAttachable(string: "stringly speaking")
+    let attachment = try Attachment(encoding: attachableValue, named: "example.xml")
+    try attachment.withUnsafeBytes { bytes in
+      #expect(!bytes.isEmpty)
+      #expect(bytes[0] == UInt8(ascii: "<"))
+    }
+    let ext = (attachment.preferredName as NSString).pathExtension
+    #expect(ext.caseInsensitiveCompare("xml") == .orderedSame)
+  }
+
+  @Test("Attach Codable-conformant value using Attachment.init(encoding:using:) and PropertyListEncoder")
+  func attachCodableWithInitEncodingUsingPropertyListEncoder() async throws {
+    let attachableValue = MyCodableAttachable(string: "stringly speaking")
+    let attachment = try Attachment(encoding: attachableValue, using: PropertyListEncoder())
+    try attachment.withUnsafeBytes { bytes in
+      #expect(!bytes.isEmpty)
+      #expect(bytes[0] == UInt8(ascii: "b"))
+    }
+  }
+
+  @Test("Attach Codable-conformant value using Attachment.init(encoding:using:) and JSONEncoder")
+  func attachCodableWithInitEncodingUsingJSONEncoder() async throws {
+    let attachableValue = MyCodableAttachable(string: "stringly speaking")
+    let attachment = try Attachment(encoding: attachableValue, using: JSONEncoder())
+    try attachment.withUnsafeBytes { bytes in
+      #expect(!bytes.isEmpty)
+      #expect(bytes[0] == UInt8(ascii: "{"))
+    }
+  }
+
+#if !SWT_NO_GLOBAL_ACTORS
+  @Test("Attach value with isolated Codable conformance")
+  @MainActor
+  func attachValueWithIsolatedCodableConformance() throws {
+    let attachableValue = MyIsolatedCodable(string: "stringly speaking")
+    let attachment = try Attachment(encoding: attachableValue, using: JSONEncoder())
+    try attachment.withUnsafeBytes { bytes in
+      #expect(!bytes.isEmpty)
+      #expect(bytes[0] == UInt8(ascii: "{"))
+    }
+  }
+#endif
 #endif
 #endif
 
@@ -570,7 +668,7 @@ extension AttachmentTests {
       try test(value)
     }
 
-#if canImport(Foundation) && canImport(_Testing_Foundation)
+#if !SWT_NO_FOUNDATION && canImport(_Testing_Foundation)
     @Test func data() throws {
       let value = try #require("abc123".data(using: .utf8))
       try test(value)
@@ -993,7 +1091,7 @@ extension AttachmentTests {
 #endif
   }
 
-#if !SWT_NO_ABI_JSON_SCHEMA
+#if !SWT_NO_ABI_JSON_SCHEMA && !SWT_NO_CODABLE
 #if !SWT_NO_FILE_IO
   @Test("Decoding an encoded attachment with path")
   func decodingAnEncodedAttachmentWithPath() throws {
@@ -1018,6 +1116,18 @@ extension AttachmentTests {
     }
   }
 #endif
+
+  @Test("The estimated size of a byte array is accurate")
+  func estimatedJSONByteCountForByteArray() {
+    let context = JSON.EncodingContext()
+
+    let byte = UInt8(100)
+    #expect(byte.jsonValue(in: context).estimatedByteCount == 3)
+    
+    let array = [UInt8](0 ... .max)
+    let jsonValue = array.jsonValue(in: context)
+    #expect(jsonValue.estimatedByteCount < MemoryLayout<JSON.Number.UnsignedInteger>.stride * array.count)
+  }
 
   @Test("Decoding an encoded attachment with bytes (experimental)")
   func decodingAnEncodedAttachmentWithBytes() throws {
@@ -1070,7 +1180,7 @@ extension AttachmentTests {
       {
         "kind": "valueAttached",
         "instant": { "since1970": 0, "absolute": 0 },
-        "_sourceLocation": { "filePath": "/a/b/c", "line": 12345, "column": 67890 },
+        "sourceLocation": { "filePath": "/a/b/c", "line": 12345, "column": 67890 },
         "attachment": { "_bytes": "YWJjMTIz" }
       }
       """#
@@ -1147,11 +1257,17 @@ struct MyBadTransferable: Transferable, Equatable {
 }
 #endif
 
-#if canImport(Foundation) && canImport(_Testing_Foundation)
+#if !SWT_NO_FOUNDATION && canImport(_Testing_Foundation)
 #if !SWT_NO_CODABLE
 struct MyCodableAttachable: Codable, Attachable, Sendable {
   var string: String
 }
+
+#if !SWT_NO_GLOBAL_ACTORS
+struct MyIsolatedCodable: @MainActor Codable {
+  var string: String
+}
+#endif
 #endif
 
 final class MySecureCodingAttachable: NSObject, NSSecureCoding, Attachable, Sendable {

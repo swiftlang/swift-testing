@@ -50,6 +50,8 @@ struct SourceLocationTests {
       ("`Foo`/Bar.swift", "`Foo`", "Bar.swift"),
       ("`Foo.Bar`/Quux.swift", "`Foo.Bar`", "Quux.swift"),
       ("`Foo./.Bar`/Quux.swift", "`Foo./.Bar`", "Quux.swift"),
+      ("`\u{301}Foo`/Bar.swift", "`\u{301}Foo`", "Bar.swift"),
+      ("Foo/\u{301}Bar.swift", "Foo", "\u{301}Bar.swift"),
     ]
   )
   func sourceLocationModuleNameWithRawIdentifier(fileID: String, expectedModuleName: String, expectedFileName: String) throws {
@@ -65,7 +67,7 @@ struct SourceLocationTests {
     #expect(sourceLocation.fileName == "D.swift")
   }
 
-#if !SWT_NO_ABI_JSON_SCHEMA
+#if !SWT_NO_ABI_JSON_SCHEMA && !SWT_NO_CODABLE
   @Test("SourceLocation.fileID property is synthesized if not decoded")
   func sourceLocationFileIDSynthesizedWhenNeeded() throws {
 #if os(Windows)
@@ -163,6 +165,7 @@ struct SourceLocationTests {
     #expect(sourceLocation.filePath == "A")
   }
 
+#if !hasFeature(Embedded)
   @available(swift, deprecated: 6.3)
   @Test("SourceLocation._filePath property")
   func sourceLocation_filePath() {
@@ -172,6 +175,7 @@ struct SourceLocationTests {
     sourceLocation._filePath = "A"
     #expect(sourceLocation._filePath == "A")
   }
+#endif
 
   @Test("SourceLocation comparisons")
   func comparisons() {

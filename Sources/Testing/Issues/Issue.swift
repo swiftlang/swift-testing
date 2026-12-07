@@ -115,7 +115,7 @@ public struct Issue: Sendable {
   ///   @Available(Xcode, introduced: 26.4)
   /// }
   public var severity: Severity
-  
+
   /// Whether or not this issue should cause the test it's associated with to be
   /// considered a failure.
   ///
@@ -244,7 +244,7 @@ extension Issue: CustomStringConvertible, CustomDebugStringConvertible {
       ""
     } else {
       ": " + comments.lazy
-        .map(\.rawValue)
+        .map { $0.rawValue }
         .joined(separator: "\n")
     }
     return "\(kind) (\(severity))\(joinedComments)"
@@ -255,7 +255,7 @@ extension Issue: CustomStringConvertible, CustomDebugStringConvertible {
       ""
     } else {
       ": " + comments.lazy
-        .map(\.rawValue)
+        .map { $0.rawValue }
         .joined(separator: "\n")
     }
     return "\(kind)\(sourceLocation.map { " at \($0)" } ?? "") (\(severity))\(joinedComments)"
@@ -334,7 +334,7 @@ extension Issue {
     public var kind: Kind.Snapshot
 
     /// The severity of this issue.
-    /// 
+    ///
     /// @Metadata {
     ///   @Available(Swift, introduced: 6.3)
     ///   @Available(Xcode, introduced: 26.4)
@@ -370,7 +370,7 @@ extension Issue {
       self.isKnown = issue.isKnown
     }
 
-    public init(from decoder: any Decoder) throws {
+    public init(from decoder: any Decoder) throws(any Error) {
       let container = try decoder.container(keyedBy: CodingKeys.self)
       self.kind = try container.decode(Issue.Kind.Snapshot.self, forKey: .kind)
       self.comments = try container.decode([Comment].self, forKey: .comments)
@@ -520,7 +520,7 @@ extension Issue.Kind {
       }
     }
 
-    public init(from decoder: any Decoder) throws {
+    public init(from decoder: any Decoder) throws(any Error) {
       let container = try decoder.container(keyedBy: _CodingKeys.self)
       if try container.decodeIfPresent(Bool.self, forKey: .unconditional) != nil {
         self = .unconditional
@@ -555,7 +555,7 @@ extension Issue.Kind {
       }
     }
 
-    public func encode(to encoder: any Encoder) throws {
+    public func encode(to encoder: any Encoder) throws(any Error) {
       var container = encoder.container(keyedBy: _CodingKeys.self)
       switch self {
       case .unconditional:
@@ -593,7 +593,7 @@ extension Issue.Snapshot: CustomStringConvertible, CustomDebugStringConvertible 
       ""
     } else {
       ": " + comments.lazy
-        .map(\.rawValue)
+        .map { $0.rawValue }
         .joined(separator: "\n")
     }
     return "\(kind) (\(severity))\(joinedComments)"
@@ -604,7 +604,7 @@ extension Issue.Snapshot: CustomStringConvertible, CustomDebugStringConvertible 
       ""
     } else {
       ": " + comments.lazy
-        .map(\.rawValue)
+        .map { $0.rawValue }
         .joined(separator: "\n")
     }
     return "\(kind)\(sourceLocation.map { " at \($0)" } ?? "") (\(severity))\(joinedComments)"

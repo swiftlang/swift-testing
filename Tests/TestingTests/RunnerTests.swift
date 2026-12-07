@@ -10,7 +10,7 @@
 
 @testable @_spi(Experimental) @_spi(ForToolsIntegrationOnly) import Testing
 
-#if !SWT_TARGET_OS_APPLE && canImport(Synchronization)
+#if !os(anyAppleOS) && canImport(Synchronization)
 import Synchronization
 #endif
 #if canImport(XCTest)
@@ -636,7 +636,7 @@ final class RunnerTests: XCTestCase {
       func f() {}
     }
 
-#if SWT_TARGET_OS_APPLE
+#if os(anyAppleOS)
     @Test(.hidden)
     @available(macOS 999.0, iOS 999.0, watchOS 999.0, tvOS 999.0, visionOS 999.0, *)
     func futureAvailable() {}
@@ -684,7 +684,7 @@ final class RunnerTests: XCTestCase {
   func testUnavailableTestsAreSkipped() async throws {
     let testStarted = expectation(description: "Test started")
     let testSkipped = expectation(description: "Test skipped")
-#if SWT_TARGET_OS_APPLE
+#if os(anyAppleOS)
     testStarted.expectedFulfillmentCount = 5
     testSkipped.expectedFulfillmentCount = 8
 #else
@@ -703,7 +703,7 @@ final class RunnerTests: XCTestCase {
     await fulfillment(of: [testStarted, testSkipped], timeout: 0.0)
   }
 
-#if SWT_TARGET_OS_APPLE
+#if os(anyAppleOS)
   @Suite(.hidden) struct ObsoletedTests {
     @Test(.hidden)
     @available(macOS, introduced: 1.0, obsoleted: 999.0)
@@ -721,7 +721,7 @@ final class RunnerTests: XCTestCase {
     let plan = await Runner.Plan(selecting: ObsoletedTests.self)
     for step in plan.steps where !step.test.isSuite {
       let conditionComments = step.test.traits
-        .compactMap { $0.__as(ConditionTrait.self) }
+        .compactMap { $0 as? ConditionTrait }
         .flatMap(\.comments)
         .map(\.rawValue)
       XCTAssertNotNil(conditionComments.first { $0.contains("999.0") })
@@ -734,7 +734,7 @@ final class RunnerTests: XCTestCase {
     @available(*, unavailable, message: "Expected Message")
     func unavailable() {}
 
-#if SWT_TARGET_OS_APPLE
+#if os(anyAppleOS)
     @Test(.hidden)
     @available(macOS, unavailable, message: "Expected Message")
     @available(iOS, unavailable, message: "Expected Message")
@@ -874,28 +874,16 @@ final class RunnerTests: XCTestCase {
     }
   }
 
-  @available(*, deprecated)
-  func testSynchronousTestFunctionRunsOnMainActorWhenEnforced() async {
-    var configuration = Configuration()
-    configuration.isMainActorIsolationEnforced = true
-    await Self.$isMainActorIsolationEnforced.withValue(true) {
-      await runTest(for: MainActorIsolationTests.self, configuration: configuration)
-    }
-
-    configuration.isMainActorIsolationEnforced = false
-    await Self.$isMainActorIsolationEnforced.withValue(false) {
-      await runTest(for: MainActorIsolationTests.self, configuration: configuration)
-    }
-  }
-
   func testSynchronousTestFunctionRunsInDefaultIsolationContext() async {
     var configuration = Configuration()
+#if !hasFeature(Embedded)
     configuration.defaultSynchronousIsolationContext = MainActor.shared
     await Self.$isMainActorIsolationEnforced.withValue(true) {
       await runTest(for: MainActorIsolationTests.self, configuration: configuration)
     }
 
     configuration.defaultSynchronousIsolationContext = nil
+#endif
     await Self.$isMainActorIsolationEnforced.withValue(false) {
       await runTest(for: MainActorIsolationTests.self, configuration: configuration)
     }
@@ -921,7 +909,7 @@ final class RunnerTests: XCTestCase {
       deprecatedWithMessageCallee()
     }
 
-#if SWT_TARGET_OS_APPLE
+#if os(anyAppleOS)
     @available(macOS, deprecated: 1.0)
     @available(iOS, deprecated: 1.0)
     @available(watchOS, deprecated: 1.0)
@@ -944,7 +932,7 @@ final class RunnerTests: XCTestCase {
   func testDeprecated() async throws {
     let testStarted = expectation(description: "Test started")
     let testSkipped = expectation(description: "Test skipped")
-#if SWT_TARGET_OS_APPLE
+#if os(anyAppleOS)
     testStarted.expectedFulfillmentCount = 5
 #else
     testStarted.expectedFulfillmentCount = 4

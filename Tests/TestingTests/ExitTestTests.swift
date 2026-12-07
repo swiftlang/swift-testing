@@ -12,6 +12,11 @@
 private import _TestingInternals
 
 #if !SWT_NO_EXIT_TESTS
+// Resolve ambiguity between C's exit() and our wrapper in the PAL annex. Code
+// in Swift Testing doesn't need to do this because it prefers symbols in the
+// same module, while code outside our package can't see our declaration.
+private let exit = Testing.exit
+
 @Suite("Exit test tests") struct ExitTestTests {
   @Test("Exit code names are reported (where supported)") func exitCodeName() {
     #expect(String(describing: ExitStatus.exitCode(EXIT_SUCCESS)) == ".exitCode(EXIT_SUCCESS)")
@@ -27,7 +32,7 @@ private import _TestingInternals
 
   @Test("Signal names are reported (where supported)") func signalName() {
     var hasSignalNames = false
-#if SWT_TARGET_OS_APPLE || os(FreeBSD) || os(OpenBSD) || os(Android)
+#if os(anyAppleOS) || os(FreeBSD) || os(OpenBSD) || os(Android)
 #if !SWT_NO_SYS_SIGNAME
     hasSignalNames = true
 #endif
@@ -490,7 +495,7 @@ private import _TestingInternals
 
   @Test("Arguments to the macro are not captured during expansion (do not need to be literals/const)")
   func argumentsAreNotCapturedDuringMacroExpansion() async throws {
-    let unrelatedSourceLocation = #_sourceLocation
+    let unrelatedSourceLocation = #Testing::sourceLocation
     func nonConstExitCondition() async throws -> ExitTest.Condition {
       .failure
     }
@@ -570,10 +575,10 @@ private import _TestingInternals
   }
 
   @Test(
-    "Capture list (non-finite floating-point values)",
+    "Capture list (non-conforming floating-point values)",
     arguments: [Double.infinity, -Double.infinity, Double.nan]
   )
-  func captureListWithNonFiniteFloatingPointValues(_ value: Double) async {
+  func captureListWithNonConformingFloatingPointValues(_ value: Double) async {
     let expectedIsNaN = value.isNaN
     let expectedIsNegative = value.sign == .minus
     await #expect(processExitsWith: .success) {
@@ -593,7 +598,7 @@ private import _TestingInternals
   @Test("Capture list (very long encoded form)")
   func longCaptureList() async {
     let count = 1 * 1024 * 1024
-    let buffer = Array(repeatElement(0 as UInt8, count: count))
+    let buffer = Array(repeating: 0 as UInt8, count: count)
     await #expect(processExitsWith: .success) { [count = count as Int, buffer = buffer as [UInt8]] in
       #expect(buffer.count == count)
     }
@@ -615,8 +620,8 @@ private import _TestingInternals
   class CapturableBaseClass: @unchecked Sendable, Codable {
     init() {}
 
-    required init(from decoder: any Decoder) throws {}
-    func encode(to encoder: any Encoder) throws {}
+    required init(from decoder: any Decoder) throws(any Error) {}
+    func encode(to encoder: any Encoder) throws(any Error) {}
   }
 
   final class CapturableDerivedClass: CapturableBaseClass, @unchecked Sendable {
@@ -627,13 +632,13 @@ private import _TestingInternals
       super.init()
     }
 
-    required init(from decoder: any Decoder) throws {
+    required init(from decoder: any Decoder) throws(any Error) {
       let container = try decoder.singleValueContainer()
       self.x = try container.decode(Int.self)
       super.init()
     }
 
-    override func encode(to encoder: any Encoder) throws {
+    override func encode(to encoder: any Encoder) throws(any Error) {
       var container = encoder.singleValueContainer()
       try container.encode(x)
     }
@@ -698,9 +703,9 @@ private import _TestingInternals
     }
   }
 
-  @Test("Capturing #_sourceLocation")
+  @Test("Capturing #Testing::sourceLocation")
   func captureListPreservesSourceLocationMacro() async {
-    func sl(_ sl: SourceLocation = #_sourceLocation) -> SourceLocation {
+    func sl(_ sl: SourceLocation = #Testing::sourceLocation) -> SourceLocation {
       sl
     }
     await #expect(processExitsWith: .success) { [sl = sl() as SourceLocation] in
@@ -774,6 +779,53 @@ private import _TestingInternals
     await #expect(processExitsWith: .success) { @MainActor in
       some_noasync_function()
     }
+  }
+
+  @Test("Invalid exit test ID caught in parent process")
+  func badTestIDGeneratesSystemIssueInParentProcess() async throws {
+    await confirmation("Exit test ID not found") { exitTestIDNotFound in
+      var configuration = Configuration()
+      configuration.eventHandler = { event, _ in
+        guard case let .issueRecorded(issue) = event.kind else {
+          return
+        }
+        if case .system = issue.kind,
+           let comment = issue.comments.first, comment.rawValue.contains("test with ID") {
+          exitTestIDNotFound()
+        }
+      }
+
+      // Intentionall call an exit test with an invalid ID.
+      configuration.exitTestHandler = ExitTest.handlerForEntryPoint()
+      await Test {
+        await callExitTest(
+          identifiedBy: (0, 0, 0, 0),
+          encodingCapturedValues: (),
+          processExitsWith: .success,
+          observing: [],
+          expression: .__fromSyntaxNode(""),
+          comments: [],
+          isRequired: false,
+          sourceLocation: .__here()
+        ).__expected()
+      }.run(configuration: configuration)
+    }
+  }
+
+  @Test("Invalid exit test ID caught in child process")
+  func badTestIDGeneratesSystemIssueInChildProcess() async throws {
+    let result: ExitTest.Result = try await callExitTest(
+      identifiedBy: (0, 0, 0, 0),
+      validatingID: false,
+      encodingCapturedValues: (),
+      processExitsWith: .failure,
+      observing: [\.standardErrorContent],
+      expression: .__fromSyntaxNode(""),
+      comments: [],
+      isRequired: true,
+      sourceLocation: .__here()
+    ).__required()
+    #expect(result.standardErrorContent.contains("test with ID".utf8))
   }
 }
 

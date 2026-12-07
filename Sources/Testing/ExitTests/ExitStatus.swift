@@ -121,7 +121,7 @@ extension ExitStatus: CustomStringConvertible {
     case let .exitCode(exitCode):
       result = swt_getExitCodeName(exitCode).flatMap(String.init(validatingCString:))
     case let .signal(signal):
-#if SWT_TARGET_OS_APPLE || os(FreeBSD) || os(OpenBSD) || os(Android)
+#if os(anyAppleOS) || os(FreeBSD) || os(OpenBSD) || os(Android)
 #if !SWT_NO_SYS_SIGNAME
       // These platforms define sys_signame with a size, which is imported
       // into Swift as a tuple.
@@ -129,7 +129,7 @@ extension ExitStatus: CustomStringConvertible {
         sys_signame.withMemoryRebound(to: UnsafePointer<CChar>.self) { sys_signame in
           if signal > 0 && signal < sys_signame.count {
             return String(validatingCString: sys_signame[Int(signal)])
-              .map { "SIG\($0.uppercased())" }
+              .map { "SIG\($0.uppercasedASCII())" }
           }
           return nil
         }
@@ -147,7 +147,9 @@ extension ExitStatus: CustomStringConvertible {
       // These platforms do not have API to get the programmatic name of a
       // signal constant.
 #else
+#if !hasFeature(Embedded)
 #warning("Platform-specific implementation missing: signal names unavailable")
+#endif
 #endif
     }
 

@@ -107,7 +107,7 @@ extension Attachment where AttachableValue: ~Copyable {
   ///   @Available(Swift, introduced: 6.2)
   ///   @Available(Xcode, introduced: 26.0)
   /// }
-  public init(_ attachableValue: consuming AttachableValue, named preferredName: String? = nil, sourceLocation: SourceLocation = #_sourceLocation) {
+  public init(_ attachableValue: consuming AttachableValue, named preferredName: String? = nil, sourceLocation: SourceLocation = #Testing::sourceLocation) {
     self._storage = Allocated(attachableValue)
     self._preferredName = preferredName
     self.sourceLocation = sourceLocation
@@ -152,9 +152,9 @@ public struct AnyAttachable: AttachableWrapper, Sendable, Copyable {
 
   /// The implementation of ``withUnsafeBytes(for:_:)`` borrowed from the
   /// original attachment.
-  private var _withUnsafeBytes: @Sendable ((UnsafeRawBufferPointer) throws -> Void) throws -> Void
+  private var _withUnsafeBytes: @Sendable ((UnsafeRawBufferPointer) throws(any Error) -> Void) throws(any Error) -> Void
 
-  public func withUnsafeBytes<R>(for attachment: borrowing Attachment<Self>, _ body: (UnsafeRawBufferPointer) throws -> R) throws -> R {
+  public func withUnsafeBytes<R>(for attachment: borrowing Attachment<Self>, _ body: (UnsafeRawBufferPointer) throws(any Error) -> R) throws(any Error) -> R {
     var result: R!
     try _withUnsafeBytes { bytes in
       result = try body(bytes)
@@ -198,7 +198,7 @@ extension AnyAttachable: FileClonable {}
 
 // MARK: - Describing an attachment
 
-#if SWT_TARGET_OS_APPLE
+#if os(anyAppleOS)
 @_preInverseGenerics
 #endif
 extension Attachment: CustomStringConvertible where AttachableValue: ~Copyable {
@@ -207,11 +207,15 @@ extension Attachment: CustomStringConvertible where AttachableValue: ~Copyable {
   ///   @Available(Xcode, introduced: 26.0)
   /// }
   public var description: String {
+#if !hasFeature(Embedded)
     if #available(_castingWithNonCopyableGenerics, *), let attachableValue = makeExistential(attachableValue) {
       return #""\#(preferredName)": \#(String(describingForTest: attachableValue))"#
     }
     let typeInfo = TypeInfo(describing: AttachableValue.self)
     return #""\#(preferredName)": instance of '\#(typeInfo.unqualifiedName)'"#
+#else
+    return #""\#(preferredName)""#
+#endif
   }
 }
 
@@ -276,7 +280,7 @@ extension Attachment where AttachableValue: Sendable & ~Copyable {
   ///   @Available(Xcode, introduced: 26.0)
   /// }
   @_documentation(visibility: private)
-  public static func record(_ attachment: consuming Self, sourceLocation: SourceLocation = #_sourceLocation) {
+  public static func record(_ attachment: consuming Self, sourceLocation: SourceLocation = #Testing::sourceLocation) {
     let attachmentCopy = Attachment<AnyAttachable>(attachment)
     Event.post(.valueAttached(attachmentCopy))
   }
@@ -306,7 +310,7 @@ extension Attachment where AttachableValue: Sendable & ~Copyable {
   ///   @Available(Xcode, introduced: 26.0)
   /// }
   @_documentation(visibility: private)
-  public static func record(_ attachableValue: consuming AttachableValue, named preferredName: String? = nil, sourceLocation: SourceLocation = #_sourceLocation) {
+  public static func record(_ attachableValue: consuming AttachableValue, named preferredName: String? = nil, sourceLocation: SourceLocation = #Testing::sourceLocation) {
     record(Self(attachableValue, named: preferredName, sourceLocation: sourceLocation), sourceLocation: sourceLocation)
   }
 }
@@ -330,7 +334,7 @@ extension Attachment where AttachableValue: ~Copyable {
   ///   @Available(Swift, introduced: 6.2)
   ///   @Available(Xcode, introduced: 26.0)
   /// }
-  public static func record(_ attachment: consuming Self, sourceLocation: SourceLocation = #_sourceLocation) {
+  public static func record(_ attachment: consuming Self, sourceLocation: SourceLocation = #Testing::sourceLocation) {
     do {
       let bufferCopy = try attachment.withUnsafeBytes { Array($0) }
       Attachment<Array>.record(bufferCopy, sourceLocation: sourceLocation)
@@ -364,7 +368,7 @@ extension Attachment where AttachableValue: ~Copyable {
   ///   @Available(Swift, introduced: 6.2)
   ///   @Available(Xcode, introduced: 26.0)
   /// }
-  public static func record(_ attachableValue: consuming AttachableValue, named preferredName: String? = nil, sourceLocation: SourceLocation = #_sourceLocation) {
+  public static func record(_ attachableValue: consuming AttachableValue, named preferredName: String? = nil, sourceLocation: SourceLocation = #Testing::sourceLocation) {
     record(Self(attachableValue, named: preferredName, sourceLocation: sourceLocation), sourceLocation: sourceLocation)
   }
 }
@@ -392,7 +396,7 @@ extension Attachment where AttachableValue: ~Copyable {
   ///   @Available(Swift, introduced: 6.2)
   ///   @Available(Xcode, introduced: 26.0)
   /// }
-  @inlinable public borrowing func withUnsafeBytes<R>(_ body: (UnsafeRawBufferPointer) throws -> R) throws -> R {
+  @inlinable public borrowing func withUnsafeBytes<R>(_ body: (UnsafeRawBufferPointer) throws(any Error) -> R) throws(any Error) -> R {
     try attachableValue.withUnsafeBytes(for: self, body)
   }
 }
@@ -432,7 +436,7 @@ extension Attachable where Self: ~Copyable {
   /// The testing library uses this function when saving an attachment. If there
   /// is already a file at `filePath`, the implementation throws an instance of
   /// ``CError`` with code `EEXIST`.
-  borrowing func write(toFileAtPath filePath: String, for attachment: borrowing Attachment<Self>) throws {
+  borrowing func write(toFileAtPath filePath: String, for attachment: borrowing Attachment<Self>) throws(any Error) {
 #if !SWT_NO_FILE_CLONING
     if clone(toFileAtPath: filePath, for: attachment) {
       return
@@ -443,7 +447,7 @@ extension Attachable where Self: ~Copyable {
       // The underlying `fopen()` call should fail with `EEXIST` if a file
       // exists at `filePath`.
       let file = try FileHandle(atPath: filePath, options: [.writeAccess, .creationRequired])
-      try file.write(buffer)
+      try file.write(buffer.bytes)
     }
   }
 }
@@ -474,7 +478,7 @@ extension Attachment where AttachableValue: ~Copyable {
   /// attachments the same way that Swift Package Manager does. You are not
   /// required to use this function.
   @_spi(ForToolsIntegrationOnly)
-  public borrowing func write(toFileInDirectoryAtPath directoryPath: String) throws -> String {
+  public borrowing func write(toFileInDirectoryAtPath directoryPath: String) throws(any Error) -> String {
     try write(
       toFileInDirectoryAtPath: directoryPath,
       appending: String(UInt64.random(in: 0 ..< .max), radix: 36)
@@ -502,7 +506,7 @@ extension Attachment where AttachableValue: ~Copyable {
   /// attachments the same way that Swift Package Manager does. You are not
   /// required to use this function.
   @_spi(ForToolsIntegrationOnly)
-  public borrowing func write(toFileAtPath filePath: String) throws {
+  public borrowing func write(toFileAtPath filePath: String) throws(any Error) {
     try attachableValue.write(toFileAtPath: filePath, for: self)
   }
 
@@ -526,7 +530,7 @@ extension Attachment where AttachableValue: ~Copyable {
   ///
   /// If the argument `suffix` always produces the same string, the result of
   /// this function is undefined.
-  borrowing func write(toFileInDirectoryAtPath directoryPath: String, usingPreferredName: Bool = true, appending suffix: @autoclosure () -> String) throws -> String {
+  borrowing func write(toFileInDirectoryAtPath directoryPath: String, usingPreferredName: Bool = true, appending suffix: @autoclosure () -> String) throws(any Error) -> String {
     let result: String
 
     let preferredName = usingPreferredName ? preferredName : Self.defaultPreferredName
@@ -541,7 +545,7 @@ extension Attachment where AttachableValue: ~Copyable {
     } catch {
       // Split the extension(s) off the preferred name. The first component in
       // the resulting array is our base name.
-      var preferredNameComponents = preferredName.split(separator: ".")
+      var preferredNameComponents = preferredName.split(separator: ".", omittingEmptySubsequences: false)
       let firstPreferredNameComponent = preferredNameComponents[0]
 
       while true {

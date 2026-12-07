@@ -25,7 +25,7 @@ static inline void swt_unreachable(void) {
   __builtin_unreachable();
 }
 
-#if !SWT_NO_FILE_IO
+#if !defined(SWT_NO_FILE_IO)
 /// The C file handle type.
 ///
 /// This typedef is necessary because `FILE *` may be imported into Swift as
@@ -60,7 +60,17 @@ static int swt_errno(void) {
   return errno;
 }
 
-#if !SWT_NO_FILE_IO
+#if defined(__linux__) || defined(__ANDROID__)
+/// Find a subsequence of bytes in a larger sequence of bytes.
+///
+/// On Linux, this function declaration is provided because `memmem()` is only
+/// declared if `_GNU_SOURCE` is set, but setting it causes build errors due
+/// to conflicts with Swift's Glibc module. The function is available in all
+/// supported versions of the GNU C Library.
+SWT_IMPORT_FROM_STDLIB void *_Nullable memmem(const void *haystack, size_t hsize, const void *needle, size_t nsize);
+#endif
+
+#if !defined(SWT_NO_FILE_IO)
 #if __has_include(<sys/stat.h>) && defined(S_ISFIFO)
 /// Check if a given `mode_t` value indicates that a file is a pipe (FIFO.)
 ///
@@ -73,7 +83,7 @@ static bool swt_S_ISFIFO(mode_t mode) {
 #endif
 #endif
 
-#if defined(__APPLE__) && !SWT_NO_MACH_PORTS
+#if defined(__APPLE__) && !defined(SWT_NO_MACH_PORTS)
 /// Get a Mach port representing the current task (process.)
 ///
 /// This function is provided because `mach_task_self()` is a complex macro, but
@@ -84,7 +94,7 @@ static mach_port_t swt_mach_task_self(void) {
 }
 #endif
 
-#if defined(__APPLE__) && defined(__OBJC2__) && !SWT_NO_DYNAMIC_LINKING
+#if defined(__APPLE__) && defined(__OBJC2__) && !defined(SWT_NO_DYNAMIC_LINKING)
 /// Get an array of Mach headers that are loaded into the current process and
 /// contain Objective-C or Swift code.
 ///
@@ -118,7 +128,7 @@ static const char *_Nonnull *_Nullable swt_objc_copyImageNames(unsigned int *_Nu
     return 0;
   }
 
-#if !SWT_NO_ENVIRONMENT_VARIABLES
+#if !defined(SWT_NO_ENVIRONMENT_VARIABLES)
   if (getenv("XCODE_RUNNING_FOR_PLAYGROUNDS") != 0) {
     // XOJIT appears to be enabled.
     return 0;
@@ -197,15 +207,7 @@ static const IMAGE_SECTION_HEADER *_Null_unspecified swt_IMAGE_FIRST_SECTION(con
 ///
 /// By POSIX convention, the environment block variable is declared in client
 /// code rather than in a header.
-SWT_EXTERN char *_Nullable *_Null_unspecified environ;
-
-/// Get the environment block.
-///
-/// This function is provided because directly accessing `environ` from Swift
-/// triggers concurrency warnings about accessing shared mutable state.
-static char *_Nullable *_Null_unspecified swt_environ(void) {
-  return environ;
-}
+SWT_EXTERN char *_Nullable *_Null_unspecified environ SWT_NONISOLATED_UNSAFE;
 #endif
 
 #if defined(__ELF__) && defined(__swift__)
@@ -218,6 +220,29 @@ SWT_IMPORT_FROM_STDLIB void swift_enumerateAllMetadataSections(
   bool (* body)(const void *sections, void *context),
   void *context
 );
+
+/// A value whose address is the base address of the image into which this
+/// header is included.
+///
+/// This declaration is needed on ELF-based platforms because `__ehdr_start` is
+/// not always emitted by the linker and cannot be correctly referenced from
+/// Swift code.
+///
+/// - Important: Do not use this variable directly. Instead, use
+///   `swt_ehdr_start()` to get its address.
+SWT_IMPORT_FROM_STDLIB const char __ehdr_start[] __attribute__((__weak__));
+
+/// The base address of the image into which this header is included.
+///
+/// This function is needed on ELF-based platforms because `__ehdr_start` is
+/// not always emitted by the linker and cannot be correctly referenced from
+/// Swift code.
+static inline const void *_Nullable swt_ehdr_start(void) {
+  if (&__ehdr_start != 0) {
+    return __ehdr_start;
+  }
+  return 0;
+}
 #endif
 
 #if defined(__linux__)
@@ -273,6 +298,7 @@ static int swt_siginfo_t_si_status(const siginfo_t *siginfo) {
 #endif
 #endif
 
+#if defined(EEXIST)
 /// Get the value of `EEXIST`.
 ///
 /// This function is provided because `EEXIST` is a complex macro in wasi-libc
@@ -280,6 +306,7 @@ static int swt_siginfo_t_si_status(const siginfo_t *siginfo) {
 static int swt_EEXIST(void) {
   return EEXIST;
 }
+#endif
 
 #if defined(F_GETFD)
 /// Call `fcntl(F_GETFD)`.
@@ -340,7 +367,7 @@ static const char *_Nullable swt_getExitCodeName(int exitCode) {
 #undef SWT_SYSEXIT_CODE
 };
 
-#if !SWT_NO_INTEROP
+#if !defined(SWT_NO_INTEROP)
 
 /// A type describing a fallback event handler that testing API can invoke as an
 /// alternate method of reporting test events to the current test runner.

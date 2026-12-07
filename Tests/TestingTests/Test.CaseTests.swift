@@ -12,15 +12,16 @@
 
 @Suite("Test.Case Tests")
 struct Test_CaseTests {
+#if !SWT_NO_CODABLE
   @Test func nonParameterized() throws {
-    let testCase = Test.Case(body: {})
+    let testCase = Test.Case(values: [], parameters: [], body: {})
     #expect(testCase.id.argumentIDs == nil)
     #expect(testCase.id.discriminator == nil)
   }
 
   @Test func singleStableArgument() throws {
     let testCase = Test.Case(
-      values: [1],
+      values: [.init(1)],
       parameters: [Test.Parameter(index: 0, firstName: "x", type: Int.self)],
       body: {}
     )
@@ -29,7 +30,7 @@ struct Test_CaseTests {
 
   @Test func twoStableArguments() throws {
     let testCase = Test.Case(
-      values: [1, "a"],
+      values: [.init(1), .init("a")],
       parameters: [
         Test.Parameter(index: 0, firstName: "x", type: Int.self),
         Test.Parameter(index: 1, firstName: "y", type: String.self),
@@ -39,11 +40,10 @@ struct Test_CaseTests {
     #expect(testCase.id.isStable)
   }
 
-#if !SWT_NO_CODABLE
   @Test("Two arguments: one non-stable, followed by one stable")
   func nonStableAndStableArgument() throws {
     let testCase = Test.Case(
-      values: [NonCodable(), IssueRecordingEncodable()],
+      values: [.init(NonCodable()), .init(IssueRecordingEncodable())],
       parameters: [
         Test.Parameter(index: 0, firstName: "x", type: NonCodable.self),
         Test.Parameter(index: 1, firstName: "y", type: IssueRecordingEncodable.self),
@@ -99,6 +99,7 @@ struct Test_CaseTests {
       let parameters = values.indices.map {
         Test.Parameter(index: $0, firstName: "p\($0)", type: Int.self)
       }
+      let values = values.map { Test.Case.Argument.Value($0) }
       return Test.Case(values: values, parameters: parameters, body: {}).id
     }
 
@@ -132,7 +133,7 @@ struct Test_CaseTests {
 
     @Test("Combining preserves the nil ID for non-parameterized cases")
     func nonParameterizedCaseHasNilArgumentIDs() {
-      #expect(Test.Case(body: {}).id.argumentIDs == nil)
+      #expect(Test.Case(values: [], parameters: [], body: {}).id.argumentIDs == nil)
     }
   }
 #endif
@@ -144,7 +145,7 @@ struct Test_CaseTests {
 private struct NonCodable {}
 
 private struct IssueRecordingEncodable: Encodable {
-  func encode(to encoder: any Encoder) throws {
+  func encode(to encoder: any Encoder) throws(any Error) {
     Issue.record("Unexpected attempt to encode an instance of \(Self.self)")
   }
 }

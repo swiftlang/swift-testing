@@ -63,6 +63,7 @@ package struct Win32Error: Error, RawRepresentable {
 /// - Returns: A Swift string equal to the result of `strerror()` from the C
 ///   standard library.
 func strerror(_ errorCode: CInt) -> String {
+#if !hasFeature(Embedded)
 #if os(Windows)
   String(unsafeUninitializedCapacity: 1024) { buffer in
     _ = strerror_s(buffer.baseAddress!, buffer.count, errorCode)
@@ -76,6 +77,9 @@ func strerror(_ errorCode: CInt) -> String {
   }
 #else
   String(cString: _TestingInternals.strerror(errorCode))
+#endif
+#else
+  "An error occurred (\(errorCode).)"
 #endif
 }
 
@@ -97,7 +101,7 @@ extension Win32Error: CustomStringConvertible {
       // we need to temporarily mis-cast the pointer before we can pass it in.
       let count = buffer.withMemoryRebound(to: CWideChar.self) { buffer in
         FormatMessageW(
-          DWORD(FORMAT_MESSAGE_ALLOCATE_BUFFER | FORMAT_MESSAGE_FROM_SYSTEM | FORMAT_MESSAGE_IGNORE_INSERTS | FORMAT_MESSAGE_MAX_WIDTH_MASK),
+          DWORD(FORMAT_MESSAGE_ALLOCATE_BUFFER) | DWORD(FORMAT_MESSAGE_FROM_SYSTEM) | DWORD(FORMAT_MESSAGE_IGNORE_INSERTS) | DWORD(FORMAT_MESSAGE_MAX_WIDTH_MASK),
           nil,
           rawValue,
           DWORD(swt_MAKELANGID(WORD(LANG_NEUTRAL), WORD(SUBLANG_DEFAULT))),

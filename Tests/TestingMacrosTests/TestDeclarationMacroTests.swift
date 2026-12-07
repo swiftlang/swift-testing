@@ -372,6 +372,21 @@ struct TestDeclarationMacroTests {
     }
   }
 
+  @Test("Error diagnostics emitted dependent on Embedded Swift",
+    arguments: [
+      ("extension S { @Test func f() {} }", "Attribute 'Test' cannot be applied to a function within an extension to type 'S' in Embedded Swift"),
+      ("extension S1 { struct S2 { @Test func f() {} } }", "Attribute 'Test' cannot be applied to a function within an extension to type 'S1' in Embedded Swift"),
+    ]
+  )
+  func embeddedSwiftDependentDiagnostics(input: String, expectedMessage: String) throws {
+    let (_, diagnostics) = try parse(input, languageMode: VersionTuple(99), isEmbedded: true)
+
+    #expect(diagnostics.count > 0)
+    for diagnostic in diagnostics {
+      #expect(diagnostic.message == expectedMessage)
+    }
+  }
+
   @Test("Raw identifier is detected")
   func rawIdentifier() {
     #expect(TokenSyntax.identifier("`hello`").rawIdentifier == nil)
@@ -385,6 +400,20 @@ struct TestDeclarationMacroTests {
     #expect(TokenSyntax.identifier("`class`").rawIdentifier == nil)
     #expect(TokenSyntax.identifier("`struct`").rawIdentifier == nil)
     #expect(TokenSyntax.identifier("`class struct`").rawIdentifier != nil)
+  }
+
+  @Test(
+    "Raw identifiers with combining characters are extracted correctly",
+    arguments: [
+      ("`\u{301}abc`", "\u{301}abc"),
+      ("`\u{301}abc 123`", "\u{301}abc 123"),
+    ]
+  )
+  func rawIdentifierWithCombiningCharacter(_ text: String, _ rawID: String) {
+    let token: TokenSyntax = .identifier(text)
+    #expect(token.rawIdentifier == rawID)
+    #expect(token.textWithoutBackticks == rawID)
+    #expect(token.text == text)
   }
 
   @Test("Raw function name components")

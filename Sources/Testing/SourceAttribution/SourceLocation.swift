@@ -45,6 +45,7 @@ public struct SourceLocation: Sendable {
   /// - ``fileID``
   /// - ``moduleName``
   public var fileName: String {
+    let fileID = fileID.unicodeScalars
     let lastSlash = fileID.lastIndex(of: "/")!
     return String(fileID[lastSlash...].dropFirst())
   }
@@ -201,7 +202,7 @@ extension SourceLocation: Codable {
     case _filePath
   }
 
-  public func encode(to encoder: any Encoder) throws {
+  public func encode(to encoder: any Encoder) throws(any Error) {
     var container = encoder.container(keyedBy: _CodingKeys.self)
     try container.encode(fileID, forKey: .fileID)
     try container.encode(line, forKey: .line)
@@ -212,7 +213,7 @@ extension SourceLocation: Codable {
     try container.encode(filePath, forKey: .filePath)
   }
 
-  public init(from decoder: any Decoder) throws {
+  public init(from decoder: any Decoder) throws(any Error) {
     let container = try decoder.container(keyedBy: _CodingKeys.self)
     let fileID = try container.decode(String.self, forKey: .fileID)
     let line = try container.decode(Int.self, forKey: .line)
@@ -257,14 +258,14 @@ extension SourceLocation {
   /// - Returns: A file path constructed from `filePath` and `moduleName`.
   private static func _synthesizeFileID(fromFilePath filePath: String, inModuleNamed moduleName: String = synthesizedModuleName) -> String {
     let fileName: String? = {
-      var filePath = filePath[...]
+      var filePath = filePath.unicodeScalars[...]
 
 #if os(Windows)
       // On Windows, replace backslashes in the path with slashes. (This is an
       // admittedly naïve approach, but this function is not a hot path.)
       do {
         let characters = filePath.map { $0 == #"\"# ? "/" : $0 }
-        filePath = String(characters)[...]
+        filePath = String.UnicodeScalarView(characters)[...]
       }
 #endif
 
@@ -291,6 +292,7 @@ extension SourceLocation {
   /// - Warning: This property is provided temporarily to aid in integrating the
   ///   testing library with existing tools such as Swift Package Manager. It
   ///   will be removed in a future release.
+  @_unavailableInEmbedded
   @available(swift, deprecated: 6.3, renamed: "filePath")
   public var _filePath: String {
     get {

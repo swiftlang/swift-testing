@@ -1,7 +1,7 @@
 //
 // This source file is part of the Swift.org open source project
 //
-// Copyright (c) 2023 Apple Inc. and the Swift project authors
+// Copyright (c) 2023–2026 Apple Inc. and the Swift project authors
 // Licensed under Apache License v2.0 with Runtime Library Exception
 //
 // See https://swift.org/LICENSE.txt for license information
@@ -14,7 +14,7 @@ private import _TestingInternals
 #if os(macOS) || (os(iOS) && targetEnvironment(macCatalyst)) || os(Linux) || os(FreeBSD) || os(OpenBSD)
 /// The path to the current user's home directory, if known.
 private var _homeDirectoryPath: String? {
-#if SWT_TARGET_OS_APPLE
+#if os(anyAppleOS)
   if let fixedHomeVariable = Environment.variable(named: "CFFIXED_USER_HOME") {
     return fixedHomeVariable
   }
@@ -61,7 +61,7 @@ var swiftTestingDirectoryPath: String? {
   if let homeDirectoryPath = _homeDirectoryPath {
     return appendPathComponent(swiftTestingDirectoryName, to: homeDirectoryPath)
   }
-#elseif SWT_TARGET_OS_APPLE || os(Android)
+#elseif os(anyAppleOS) || os(Android)
   // Other Apple/Darwin platforms do not support the concept of a home
   // directory. One exists for the current user, but it's not something that
   // actually contains user-configurable data like a .swift-testing directory.
@@ -94,7 +94,7 @@ var swiftTestingDirectoryPath: String? {
 /// assumed to contain a JSON object (a dictionary) where the keys are tags'
 /// string values and the values represent tag colors. For a list of the
 /// supported formats for tag colors in this dictionary, see <doc:AddingTags>.
-func loadTagColors(fromFileInDirectoryAtPath swiftTestingDirectoryPath: String? = swiftTestingDirectoryPath) throws -> [Tag: Tag.Color] {
+func loadTagColors(fromFileInDirectoryAtPath swiftTestingDirectoryPath: String? = swiftTestingDirectoryPath) throws -> [Tag: Color] {
 #if !SWT_NO_CODABLE
   guard let swiftTestingDirectoryPath else {
     // If the platform does not support user-specific configuration, skip custom
@@ -115,7 +115,7 @@ func loadTagColors(fromFileInDirectoryAtPath swiftTestingDirectoryPath: String? 
   // use for merging tag color data from multiple sources, but it is not valid
   // as an actual tag color, so we have a step here that filters it.
   return try tagColorsData.withUnsafeBytes { tagColorsData in
-    try JSON.decode([Tag: Tag.Color?].self, from: tagColorsData)
+    try JSON.decode([Tag: Color?].self, from: tagColorsData)
       .compactMapValues { $0 }
   }
 #else

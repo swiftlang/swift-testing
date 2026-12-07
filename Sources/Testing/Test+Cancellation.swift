@@ -113,7 +113,7 @@ extension TestCancellable {
   /// This function sets up a task cancellation handler and calls `body`. If
   /// the current task, test, or test case is cancelled, it records a
   /// corresponding cancellation event.
-  func withCancellationHandling<R>(_ body: () async throws -> R) async rethrows -> R {
+  nonisolated(nonsending) func withCancellationHandling<R>(_ body: nonisolated(nonsending) () async throws -> R) async rethrows -> R {
     let taskCanceller = _TaskCanceller()
     var currentTaskCancellers = _currentTaskCancellers
     currentTaskCancellers[ObjectIdentifier(Self.self)] = taskCanceller
@@ -182,7 +182,7 @@ private func _cancel<T>(_ cancellableValue: T?, for testAndTestCase: (Test?, Tes
         comments: [
           "Attempted to cancel the current test or test case, but one is not associated with the current task.",
           skipInfo.comment,
-        ].compactMap(\.self),
+        ].compactMap { $0 },
         sourceContext: skipInfo.sourceContext
       )
       issue.record()
@@ -238,7 +238,7 @@ extension Test: TestCancellable {
   ///   @Available(Swift, introduced: 6.3)
   ///   @Available(Xcode, introduced: 26.4)
   /// }
-  public static func cancel(_ comment: Comment? = nil, sourceLocation: SourceLocation = #_sourceLocation) throws -> Never {
+  public static func cancel(_ comment: Comment? = nil, sourceLocation: SourceLocation = #Testing::sourceLocation) throws -> Never {
     let skipInfo = SkipInfo(comment: comment, sourceContext: SourceContext(backtrace: nil, sourceLocation: sourceLocation))
     try Self.cancel(with: skipInfo)
   }

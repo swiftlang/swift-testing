@@ -80,6 +80,32 @@ extension Event {
 }
 
 extension Event.JUnitXMLRecorder {
+  /// Get and potentially modify the test data for the given test, adding it to
+  /// this recorder's context if needed.
+  ///
+  /// - Parameters:
+  ///   - test: The test whose test data is of interest.
+  ///   - event: The event triggering this call.
+  ///   - addingIfNeeded: Whether or not to add a new `TestData` instance to
+  ///     this recorder's context if one does not already exist.
+  ///   - body: The function to invoke.
+  ///
+  /// - Important: This function calls `body` while holding the lock that guards
+  ///   this recorder's context.
+  private func _withLockedTestData(for test: Test, event: borrowing Event, addingIfNeeded: Bool = true, _ body: (inout _Context.TestData?) -> Void) {
+    let id = test.id
+    let keyPath = id.keyPathRepresentation
+    _context.value.withLock { context in
+      var testData = context.testData[keyPath]
+      if testData == nil && addingIfNeeded {
+        context.testCount += 1
+        testData = _Context.TestData(id: id, startInstant: event.instant)
+      }
+      body(&testData)
+      context.testData[keyPath] = testData
+    }
+  }
+
   /// Record the specified event by generating a representation of it as a
   /// human-readable string.
   ///
@@ -104,35 +130,26 @@ extension Event.JUnitXMLRecorder {
 
         """#
     case .testStarted where false == test?.isSuite:
-      let id = test!.id
-      let keyPath = id.keyPathRepresentation
-      _context.value.withLock { context in
-        context.testCount += 1
-        context.testData[keyPath] = _Context.TestData(id: id, startInstant: instant)
-      }
+      _withLockedTestData(for: test!, event: event) { _ in }
       return nil
     case .testEnded where false == test?.isSuite:
-      let id = test!.id
-      let keyPath = id.keyPathRepresentation
-      _context.value.withLock { context in
-        context.testData[keyPath]?.endInstant = instant
+      _withLockedTestData(for: test!, event: event, addingIfNeeded: false) { testData in
+        testData?.endInstant = instant
       }
       return nil
-    case let .testSkipped(skipInfo) where false == test?.isSuite:
-      let id = test!.id
-      let keyPath = id.keyPathRepresentation
-      _context.value.withLock { context in
-        context.testData[keyPath] = _Context.TestData(id: id, startInstant: instant, skipInfo: skipInfo)
+    case let .testSkipped(skipInfo) where false == test?.isSuite,
+      let .testCancelled(skipInfo) where false == test?.isSuite:
+      _withLockedTestData(for: test!, event: event) { testData in
+        testData?.skipInfo = skipInfo
       }
       return nil
     case let .issueRecorded(issue):
       if issue.isKnown || issue.severity < .error {
         return nil
       }
-      if let id = test?.id {
-        let keyPath = id.keyPathRepresentation
-        _context.value.withLock { context in
-          context.testData[keyPath]?.issues.append(issue)
+      if let test {
+        _withLockedTestData(for: test, event: event) { testData in
+          testData?.issues.append(issue)
         }
       } else {
         _context.value.withLock { context in
@@ -143,10 +160,12 @@ extension Event.JUnitXMLRecorder {
     case .runEnded:
       return _context.value.withLock { context in
         let issueCount = context.testData
-          .compactMap(\.value?.issues.count)
+          .compactMap { $0.value?.issues.count }
           .reduce(into: 0, +=) + context.issuesForUnknownTests.count
         let skipCount = context.testData
-          .compactMap(\.value?.skipInfo)
+          .compactMap { $0.value }
+          .filter { $0.issues.isEmpty }
+          .compactMap { $0.skipInfo }
           .count
         let durationSeconds = context.runStartInstant
           .map { $0.duration(to: instant) / .seconds(1) } ?? 0.0
@@ -178,8 +197,8 @@ extension Event.JUnitXMLRecorder {
     if let testData = testDataGraph.value {
       let id = testData.id
       let classNameComponents = CollectionOfOne(id.moduleName) + id.nameComponents.dropLast()
-      let className = classNameComponents.joined(separator: ".")
-      let name = id.nameComponents.last!
+      let className = Self._escapeForXML(classNameComponents.joined(separator: "."))
+      let name = Self._escapeForXML(id.nameComponents.last!)
 
       // Tests that are skipped or for some reason never completed will not have
       // an end instant; don't report timing for such tests.
@@ -194,7 +213,7 @@ extension Event.JUnitXMLRecorder {
       for issue in testData.issues.lazy.map(String.init(describingForTest:)) {
         minutiae.append(#"      <failure message="\#(Self._escapeForXML(issue))" />"#)
       }
-      if let skipInfo = testData.skipInfo {
+      if testData.issues.isEmpty, let skipInfo = testData.skipInfo {
         if let comment = skipInfo.comment.map(String.init(describingForTest:)) {
           minutiae.append(#"      <skipped>\#(Self._escapeForXML(comment))</skipped>"#)
         } else {
@@ -236,7 +255,7 @@ extension Event.JUnitXMLRecorder {
       "&amp;"
     case _ where !character.isASCII || character.isNewline:
       character.unicodeScalars.lazy
-        .map(\.value)
+        .map { $0.value }
         .map { "&#\($0);" }
         .joined()
     default:

@@ -13,7 +13,6 @@
 ///   @Available(Xcode, introduced: 26.4)
 /// }
 #if SWT_NO_IMAGE_ATTACHMENTS
-@_unavailableInEmbedded
 @available(*, unavailable, message: "Image attachments are not available on this platform.")
 #endif
 @available(_uttypesAPI, *) // For DocC
@@ -46,7 +45,7 @@ extension Attachment {
     _ image: T,
     named preferredName: String? = nil,
     as imageFormat: AttachableImageFormat? = nil,
-    sourceLocation: SourceLocation = #_sourceLocation
+    sourceLocation: SourceLocation = #Testing::sourceLocation
   ) where AttachableValue: _AttachableImageWrapper<T> & AttachableWrapper {
     let imageWrapper = AttachableValue(image: image, imageFormat: imageFormat)
     self.init(imageWrapper, named: preferredName, sourceLocation: sourceLocation)
@@ -80,7 +79,7 @@ extension Attachment {
     _ image: T,
     named preferredName: String? = nil,
     as imageFormat: AttachableImageFormat? = nil,
-    sourceLocation: SourceLocation = #_sourceLocation
+    sourceLocation: SourceLocation = #Testing::sourceLocation
   ) where AttachableValue: _AttachableImageWrapper<T> & AttachableWrapper {
 #if !SWT_NO_IMAGE_ATTACHMENTS
     let attachment = Self(image, named: preferredName, as: imageFormat, sourceLocation: sourceLocation)
@@ -92,7 +91,6 @@ extension Attachment {
 // MARK: -
 
 #if SWT_NO_IMAGE_ATTACHMENTS
-@_unavailableInEmbedded
 @available(*, unavailable, message: "Image attachments are not available on this platform.")
 #endif
 @available(_uttypesAPI, *) // For DocC

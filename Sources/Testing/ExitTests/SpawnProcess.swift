@@ -14,10 +14,13 @@ internal import _TestingInternals
 #if SWT_NO_FILE_IO
 #error("Platform-specific misconfiguration: support for process spawning requires support for file I/O")
 #endif
+#if SWT_NO_CONTINUATIONS
+#error("Platform-specific misconfiguration: support for process spawning requires support for Swift Concurrency continuations")
+#endif
 
 /// A platform-specific value identifying a process running on the current
 /// system.
-#if SWT_TARGET_OS_APPLE || os(Linux) || os(FreeBSD) || os(OpenBSD)
+#if os(anyAppleOS) || os(Linux) || os(FreeBSD) || os(OpenBSD)
 typealias ProcessID = pid_t
 #elseif os(Windows)
 typealias ProcessID = HANDLE
@@ -78,16 +81,16 @@ func spawnExecutable(
   standardOutput: borrowing FileHandle? = nil,
   standardError: borrowing FileHandle? = nil,
   additionalFileHandles: [UnsafePointer<FileHandle>] = []
-) throws -> ProcessID {
+) throws(any Error) -> ProcessID {
   // Darwin and Linux differ in their optionality for the posix_spawn types we
   // use, so use this typealias to paper over the differences.
-#if SWT_TARGET_OS_APPLE || os(FreeBSD) || os(OpenBSD)
+#if os(anyAppleOS) || os(FreeBSD) || os(OpenBSD)
   typealias P<T> = T?
 #elseif os(Linux)
   typealias P<T> = T
 #endif
 
-#if SWT_TARGET_OS_APPLE || os(Linux) || os(FreeBSD) || os(OpenBSD)
+#if os(anyAppleOS) || os(Linux) || os(FreeBSD) || os(OpenBSD)
   return try withUnsafeTemporaryAllocation(of: P<posix_spawn_file_actions_t>.self, capacity: 1) { fileActions in
     let fileActions = fileActions.baseAddress!
     let fileActionsInitialized = posix_spawn_file_actions_init(fileActions)
@@ -134,7 +137,7 @@ func spawnExecutable(
 
       // Forward standard I/O streams and any explicitly added file handles.
       var highestFD = max(STDIN_FILENO, STDOUT_FILENO, STDERR_FILENO)
-      func inherit(_ fileHandle: borrowing FileHandle, as standardFD: CInt? = nil) throws {
+      func inherit(_ fileHandle: borrowing FileHandle, as standardFD: CInt? = nil) throws(any Error) {
         try fileHandle.withUnsafePOSIXFileDescriptor { fd in
           guard let fd else {
             throw SystemError(description: "A child process cannot inherit a file handle without an associated file descriptor. \(fileABugMessage)")
@@ -142,7 +145,7 @@ func spawnExecutable(
           if let standardFD, standardFD != fd {
             _ = posix_spawn_file_actions_adddup2(fileActions, fd, standardFD)
           } else {
-#if SWT_TARGET_OS_APPLE
+#if os(anyAppleOS)
             _ = posix_spawn_file_actions_addinherit_np(fileActions, fd)
 #else
             // posix_spawn_file_actions_adddup2() will automatically clear
@@ -152,20 +155,18 @@ func spawnExecutable(
             // standardized in POSIX.1-2024 (see https://pubs.opengroup.org/onlinepubs/9799919799/functions/posix_spawn_file_actions_adddup2.html
             // and https://www.austingroupbugs.net/view.php?id=411).
             _ = posix_spawn_file_actions_adddup2(fileActions, fd, fd)
-#if os(Linux) && canImport(Glibc)
-            if _slowPath(glibcVersion < VersionNumber(2, 29)) {
+            if let glibcVersion, _slowPath(glibcVersion < VersionNumber(2, 29)) {
               // This system is using an older version of glibc that does not
               // implement FD_CLOEXEC clearing in posix_spawn_file_actions_adddup2(),
               // so we must clear it here in the parent process.
               try setFD_CLOEXEC(false, onFileDescriptor: fd)
             }
 #endif
-#endif
             highestFD = max(highestFD, fd)
           }
         }
       }
-      func inherit(_ fileHandle: borrowing FileHandle?, as standardFD: CInt? = nil) throws {
+      func inherit(_ fileHandle: borrowing FileHandle?, as standardFD: CInt? = nil) throws(any Error) {
         if fileHandle != nil {
           try inherit(fileHandle!, as: standardFD)
         } else if let standardFD {
@@ -181,7 +182,7 @@ func spawnExecutable(
         try inherit(additionalFileHandle.pointee)
       }
 
-#if SWT_TARGET_OS_APPLE
+#if os(anyAppleOS)
       // Close all other file descriptors open in the parent.
       flags |= CShort(POSIX_SPAWN_CLOEXEC_DEFAULT)
 #elseif os(Linux)
@@ -206,12 +207,23 @@ func spawnExecutable(
 #warning("Platform-specific implementation missing: cannot close unused file descriptors")
 #endif
 
-#if SWT_TARGET_OS_APPLE
+#if os(anyAppleOS)
       // Start the process suspended so we can attach a debugger if needed. We
       // always start the child process in a suspended state even if the
       // "SWT_START_CHILD_PROCESSES_SUSPENDED" environment variable isn't set so that
       // the debugger has a chance to attach to the child.
       flags |= CShort(POSIX_SPAWN_START_SUSPENDED)
+
+      // On Apple platforms, prefer to use the same CPU type/subtype as in the
+      // parent process. This ensures that, for example, we don't accidentally
+      // spawn a child process as arm64e when the test target it needs to load
+      // was only built for arm64 (this is particularly relevant to exit tests).
+      if let mh = _NSGetMachExecuteHeader() {
+        var types = [mh.pointee.cputype, CPU_TYPE_ANY]
+        var subtypes = [mh.pointee.cpusubtype, CPU_SUBTYPE_ANY]
+        assert(types.count == subtypes.count, "CPU type list \(types) has \(types.count) entries, but CPU subtype list \(subtypes) has \(subtypes.count) entries. \(fileABugMessage)")
+        posix_spawnattr_setarchpref_np(attrs, types.count, &types, &subtypes, nil)
+      }
 #endif
 
       // Set flags; make sure to keep this call below any code that might modify
@@ -240,7 +252,7 @@ func spawnExecutable(
       guard 0 == processSpawned else {
         throw CError(rawValue: processSpawned)
       }
-#if SWT_TARGET_OS_APPLE
+#if os(anyAppleOS)
       if !_startChildProcessesSuspended {
         // Resume the process.
         _ = kill(pid, SIGCONT) // ignore-unacceptable-language
@@ -251,7 +263,7 @@ func spawnExecutable(
   }
 #elseif os(Windows)
   return try _withStartupInfoEx(attributeCount: 1) { startupInfo in
-    func inherit(_ fileHandle: borrowing FileHandle) throws -> HANDLE? {
+    func inherit(_ fileHandle: borrowing FileHandle) throws(any Error) -> HANDLE? {
       try fileHandle.withUnsafeWindowsHANDLE { windowsHANDLE in
         guard let windowsHANDLE else {
           throw SystemError(description: "A child process cannot inherit a file handle without an associated Windows handle. \(fileABugMessage)")
@@ -265,7 +277,7 @@ func spawnExecutable(
         return windowsHANDLE
       }
     }
-    func inherit(_ fileHandle: borrowing FileHandle?) throws -> HANDLE? {
+    func inherit(_ fileHandle: borrowing FileHandle?) throws(any Error) -> HANDLE? {
       if fileHandle != nil {
         return try inherit(fileHandle!)
       } else {
@@ -288,7 +300,7 @@ func spawnExecutable(
     for i in 0 ..< additionalFileHandles.count {
       inheritedHandles[i + 3] = try inherit(additionalFileHandles[i].pointee)
     }
-    inheritedHandles = inheritedHandles.compactMap(\.self)
+    inheritedHandles = inheritedHandles.filter { $0 != nil }
 
     return try inheritedHandles.withUnsafeMutableBufferPointer { inheritedHandles in
       _ = UpdateProcThreadAttribute(
@@ -326,7 +338,7 @@ func spawnExecutable(
       // SEE: https://devblogs.microsoft.com/oldnewthing/20101109-00/?p=12323
       let workingDirectoryPath = rootDirectoryPath
 
-      var flags = DWORD(CREATE_NO_WINDOW | CREATE_UNICODE_ENVIRONMENT | EXTENDED_STARTUPINFO_PRESENT)
+      var flags = DWORD(CREATE_NO_WINDOW) | DWORD(CREATE_UNICODE_ENVIRONMENT) | DWORD(EXTENDED_STARTUPINFO_PRESENT)
 
       // Start the process suspended so we can attach a debugger if needed. We
       // always start the child process in a suspended state even if the
@@ -386,7 +398,7 @@ func spawnExecutable(
 ///
 /// - Throws: Whatever is thrown while creating the startup info structure or
 ///   its attribute list, or whatever is thrown by `body`.
-private func _withStartupInfoEx<R>(attributeCount: Int = 0, _ body: (UnsafeMutablePointer<STARTUPINFOEXW>) throws -> R) throws -> R {
+private func _withStartupInfoEx<R, E>(attributeCount: Int = 0, _ body: (UnsafeMutablePointer<STARTUPINFOEXW>) throws(E) -> R) throws(any Error) -> R {
   // Initialize the startup info structure.
   var startupInfo = STARTUPINFOEXW()
   startupInfo.StartupInfo.cb = DWORD(MemoryLayout.size(ofValue: startupInfo))
@@ -478,11 +490,11 @@ private func _escapeCommandLine(_ arguments: [String]) -> String {
 /// This function is a convenience that spawns the given process and waits for
 /// it to terminate. It is primarily for use by other targets in this package
 /// such as its cross-import overlays.
-package func spawnExecutableAtPathAndWait(
+package nonisolated(nonsending) func spawnExecutableAtPathAndWait(
   _ executablePath: String,
   arguments: [String] = [],
   environment: [String: String] = [:]
-) async throws -> ExitStatus {
+) async throws(any Error) -> ExitStatus {
   let processID = try spawnExecutable(atPath: executablePath, arguments: arguments, environment: environment)
   return try await wait(for: processID)
 }

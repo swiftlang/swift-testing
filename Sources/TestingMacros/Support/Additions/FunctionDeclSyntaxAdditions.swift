@@ -27,13 +27,6 @@ extension FunctionDeclSyntax {
       .contains(.keyword(.mutating))
   }
 
-  /// Whether or not this function is a `nonisolated` function.
-  var isNonisolated: Bool {
-    modifiers.lazy
-      .map(\.name.tokenKind)
-      .contains(.keyword(.nonisolated))
-  }
-
   /// Whether or not this function declares an operator.
   var isOperator: Bool {
     switch name.tokenKind {
@@ -66,11 +59,16 @@ extension FunctionDeclSyntax {
     )
   }
 
-  /// An array of tuples representing this function's parameters.
-  var testFunctionParameterList: ArrayExprSyntax {
-    ArrayExprSyntax {
+  /// Get an array of tuples representing this function's parameters.
+  ///
+  /// - Parameters:
+  ///   - context: The macro context in which the expression is being parsed.
+  ///
+  /// - Returns: An array of tuples representing this function's parameters.
+  func testFunctionParameterList(in context: some MacroExpansionContext) -> ArrayExprSyntax {
+    ArrayExprSyntax { [isTargetEmbedded = context.isTargetEmbedded] in
       for parameter in signature.parameterClause.parameters {
-        ArrayElementSyntax(expression: parameter.testFunctionParameter)
+        ArrayElementSyntax(expression: parameter.testFunctionParameter(isTargetEmbedded: isTargetEmbedded))
       }
     }
   }
@@ -129,15 +127,20 @@ extension FunctionDeclSyntax {
 // MARK: -
 
 extension FunctionParameterSyntax {
-  /// A tuple containing this parameter's name(s) and type.
+  /// Get a tuple containing this parameter's name(s) and type.
+  ///
+  /// - Parameters:
+  ///   - isTargetEmbedded: Whether or not the target is using Embedded Swift.
+  ///
+  /// - Returns: A tuple describing the parameter.
   ///
   /// This is meant to be included in an array of parameters and passed along
   /// with other test function details.
   ///
   /// ## See Also
   ///
-  /// - ``FunctionDeclSyntax/testFunctionParameterList``
-  fileprivate var testFunctionParameter: TupleExprSyntax {
+  /// - ``FunctionDeclSyntax/testFunctionParameterList(in:)``
+  fileprivate func testFunctionParameter(isTargetEmbedded: Bool) -> TupleExprSyntax {
     TupleExprSyntax {
       LabeledExprSyntax(label: "firstName", expression: StringLiteralExprSyntax(content: firstName.textWithoutBackticks))
 
@@ -147,7 +150,11 @@ extension FunctionParameterSyntax {
         LabeledExprSyntax(label: "secondName", expression: NilLiteralExprSyntax())
       }
 
-      LabeledExprSyntax(label: "type", expression: typeMetatypeExpression)
+      if !isTargetEmbedded {
+        LabeledExprSyntax(label: "type", expression: typeMetatypeExpression)
+      } else {
+        LabeledExprSyntax(label: "typeName", expression: StringLiteralExprSyntax(content: type.trimmedDescription))
+      }
     }
   }
 
@@ -156,8 +163,14 @@ extension FunctionParameterSyntax {
   /// For example, for the parameter `y` of `func x(y: Int)`, the value of this
   /// property is an expression equivalent to `Int.self`.
   private var typeMetatypeExpression: some ExprSyntaxProtocol {
+    var baseType = baseType
+    if let iuoType = baseType.as(ImplicitlyUnwrappedOptionalTypeSyntax.self) {
+      // Convert to an optional rather than IUO type before continuing.
+      baseType = TypeSyntax(OptionalTypeSyntax(wrappedType: iuoType.wrappedType))
+    }
+
     // Construct a member access expression, referencing the base type name.
-    let baseTypeDeclReferenceExpr = DeclReferenceExprSyntax(baseName: .identifier(baseTypeName))
+    let baseTypeExpr = TypeExprSyntax(type: baseType.trimmed)
 
     // Enclose the base type declaration reference in a 1-element tuple, e.g.
     // `(<baseType>)`. It will be used in a member access expression below, and
@@ -167,19 +180,23 @@ extension FunctionParameterSyntax {
     // a bug which affected a range of Swift compilers (including the one
     // currently used to build swift-syntax in the toolchain) and caused one of
     // these APIs to have an incorrect representation in the module interface.
-    let metatypeMemberAccessBase = TupleExprSyntax(elements: [LabeledExprSyntax(expression: baseTypeDeclReferenceExpr)])
+    let metatypeMemberAccessBase = TupleExprSyntax(elements: [LabeledExprSyntax(expression: baseTypeExpr)])
 
     return MemberAccessExprSyntax(base: metatypeMemberAccessBase, name: .identifier("self"))
   }
 }
 
 extension FunctionParameterSyntax {
-  /// The base type name of this parameter.
+  /// The base type of this parameter, ignoring attributes such as `@Sendable`
+  /// and `@escaping`, and specifiers such as `inout` and `borrowing`.
+  var baseType: TypeSyntax {
+    type.as(AttributedTypeSyntax.self)?.baseType ?? type
+  }
+
+  /// The base type name of this parameter, ignoring attributes such as
+  /// `@Sendable` and `@escaping`, and specifiers such as `inout`.
   var baseTypeName: String {
-    // Discard any specifiers such as `inout` or `borrowing`, since we're only
-    // trying to obtain the base type to reference it in an expression.
-    let baseType = type.as(AttributedTypeSyntax.self)?.baseType ?? type
-    return baseType.trimmedDescription
+    baseType.trimmedDescription
   }
 }
 
