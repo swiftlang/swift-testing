@@ -34,7 +34,8 @@ extension Event {
 
       /// The number of tests started or skipped during the run.
       ///
-      /// This value does not include test suites.
+      /// This value does not include test suites, unless a suite recorded an
+      /// issue, in which case the suite is also written out as a test case.
       var testCount = 0
 
       /// Any recorded issues where the test was not known.
@@ -228,10 +229,13 @@ extension Event.JUnitXMLRecorder {
         result += minutiae
         result.append(#"    </testcase>"#)
       }
-    } else {
-      for childGraph in testDataGraph.children.values {
-        result.append(_xml(for: childGraph))
-      }
+    }
+
+    // Walk any child nodes even if this node has test data. A suite can have
+    // test data if it recorded an issue, and its tests still need to appear in
+    // the output.
+    for childGraph in testDataGraph.children.values {
+      result.append(_xml(for: childGraph))
     }
 
     return result.joined(separator: "\n")

@@ -616,6 +616,27 @@ struct EventRecorderTests {
     #expect(!testCaseLines.isEmpty)
     #expect(testCaseLines.contains { $0.contains("time=") })
   }
+
+  @Test("JUnit XML includes tests in a suite that recorded an issue")
+  func junitXMLWithIssueRecordedBySuite() async throws {
+    let stream = Stream()
+
+    var configuration = Configuration()
+    let eventRecorder = Event.JUnitXMLRecorder(writingUsing: stream.write)
+    configuration.eventHandler = { event, context in
+      eventRecorder.record(event, in: context)
+    }
+    await runTest(for: SuiteWithFailingTeardown.self, configuration: configuration)
+
+    let xmlString = stream.buffer.rawValue
+    #expect(xmlString.hasPrefix("<?xml"))
+    #expect(xmlString.contains(#"failures="1""#))
+    #expect(xmlString.contains(#"<failure"#))
+    let testCaseLines = testCaseLines(xmlString)
+    #expect(testCaseLines.contains { $0.contains(#"name="passingTest()""#) })
+    #expect(testCaseLines.count == 2)
+    #expect(xmlString.contains(#"tests="2""#))
+  }
 #endif
 
   @Test("HumanReadableOutputRecorder counts issues without associated tests")
@@ -829,6 +850,19 @@ struct EventRecorderTests {
   @Test(.hidden) func burdgeoningBudgerigar() {
     Issue.record(#"</>& "Down\#nwe\#ngo!""#)
   }
+}
+
+private struct FailingTeardownSuiteTrait: SuiteTrait, TestScoping {
+  struct TeardownError: Error {}
+
+  func provideScope(for test: Test, testCase: Test.Case?, performing function: @Sendable () async throws -> Void) async throws {
+    try await function()
+    throw TeardownError()
+  }
+}
+
+@Suite(.hidden, FailingTeardownSuiteTrait()) struct SuiteWithFailingTeardown {
+  @Test(.hidden) func passingTest() {}
 }
 
 @Suite(.hidden) struct PredictablyFailingTests {
