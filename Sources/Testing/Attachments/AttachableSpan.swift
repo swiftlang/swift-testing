@@ -80,20 +80,22 @@ public struct AttachableSpan: ~Escapable {
   ///   - owner: The owner of the memory that `span` views.
   ///   - span: The span to view.
   ///
-  /// The lifetime of the resulting instance of ``AttachableSpan`` equals that
-  /// of `owner`. Because the compiler cannot enforce the relationship between
-  /// `owner` and `span`, the caller is responsible for ensuring that `span`
-  /// views memory owned by `owner`.
+  /// The resulting instance of ``AttachableSpan`` takes ownership of `owner`,
+  /// whose type must conform to `Escapable`, so its lifetime is unbounded.
+  ///
+  /// - Warning: The compiler cannot enforce the relationship between `owner`
+  ///   and `span`, so this initializer must not be `public`. The caller is
+  ///   responsible for ensuring that `span` views memory owned by `owner`.
   @_lifetime(immortal)
 #if compiler(>=6.6)
   @unsafe(always)
 #else
   @unsafe
 #endif
-  package init<T>(owner: borrowing T, span: Span<UInt8>) {
+  package init<T>(owner: consuming T, span: Span<UInt8>) where T: Escapable {
     // The compiler cannot see that the lifetime of `span` is bound to that of
     // `owner`, so we must use `_overrideLifetime()` to show it.
-    _owner = copy owner
+    _owner = owner
     _kind = .span(_overrideLifetime(span, copying: _owner))
   }
 
@@ -104,20 +106,22 @@ public struct AttachableSpan: ~Escapable {
   ///   - owner: The owner of the memory that `span` views.
   ///   - span: The span to view.
   ///
-  /// The lifetime of the resulting instance of ``AttachableSpan`` equals that
-  /// of `owner`. Because the compiler cannot enforce the relationship between
-  /// `owner` and `span`, the caller is responsible for ensuring that `span`
-  /// views memory owned by `owner`.
+  /// The resulting instance of ``AttachableSpan`` takes ownership of `owner`,
+  /// whose type must conform to `Escapable`, so its lifetime is unbounded.
+  ///
+  /// - Warning: The compiler cannot enforce the relationship between `owner`
+  ///   and `span`, so this initializer must not be `public`. The caller is
+  ///   responsible for ensuring that `span` views memory owned by `owner`.
   @_lifetime(immortal)
 #if compiler(>=6.6)
   @unsafe(always)
 #else
   @unsafe
 #endif
-  package init<T>(owner: borrowing T, span: UTF8Span) {
+  package init<T>(owner: consuming T, span: UTF8Span) where T: Escapable {
     // The compiler cannot see that the lifetime of `span` is bound to that of
     // `owner`, so we must use `_overrideLifetime()` to show it.
-    _owner = copy owner
+    _owner = owner
     _kind = .utf8Span(_overrideLifetime(span, copying: _owner))
   }
 
@@ -128,17 +132,19 @@ public struct AttachableSpan: ~Escapable {
   ///   - owner: The owner of the memory that `span` views.
   ///   - span: The span to view.
   ///
-  /// The lifetime of the resulting instance of ``AttachableSpan`` equals that
-  /// of `owner`. Because the compiler cannot enforce the relationship between
-  /// `owner` and `span`, the caller is responsible for ensuring that `span`
-  /// views memory owned by `owner`.
+  /// The resulting instance of ``AttachableSpan`` takes ownership of `owner`,
+  /// whose type must conform to `Escapable`, so its lifetime is unbounded.
+  ///
+  /// - Warning: The compiler cannot enforce the relationship between `owner`
+  ///   and `span`, so this initializer must not be `public`. The caller is
+  ///   responsible for ensuring that `span` views memory owned by `owner`.
   @_lifetime(immortal)
 #if compiler(>=6.6)
   @unsafe(always)
 #else
   @unsafe
 #endif
-  package init<T>(owner: borrowing T, span: AttachableSpan) {
+  package init<T>(owner: consuming T, span: AttachableSpan) where T: Escapable {
     // The compiler cannot see that the lifetime of `span.span` is bound to that
     // of `owner`, so we must use `_overrideLifetime()` to show it.
     switch span._kind {
