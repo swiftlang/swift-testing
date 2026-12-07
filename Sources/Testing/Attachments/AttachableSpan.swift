@@ -86,7 +86,7 @@ public struct AttachableSpan: ~Escapable {
   package init<T>(owner: borrowing T, span: Span<UInt8>) {
     // The compiler cannot see that the lifetime of `span` is bound to that of
     // `owner`, so we must use `_overrideLifetime()` to show it.
-    let span = _overrideLifetime(span, copying: ())
+    let span = _overrideLifetime(span, copying: owner)
     _kind = .span(owner: copy owner, span: span)
   }
 
@@ -110,7 +110,7 @@ public struct AttachableSpan: ~Escapable {
   package init<T>(owner: borrowing T, span: AttachableSpan) {
     // The compiler cannot see that the lifetime of `span.span` is bound to that
     // of `owner`, so we must use `_overrideLifetime()` to show it.
-    let span = _overrideLifetime(span.span, copying: ())
+    let span = _overrideLifetime(span.span, copying: owner)
     _kind = .span(owner: copy owner, span: span)
   }
 
