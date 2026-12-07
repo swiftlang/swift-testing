@@ -56,6 +56,15 @@ extension TokenSyntax {
     return textWithoutBackticks
   }
 
+  /// Whether this instance represents some kind of operator.
+  var isOperator: Bool {
+    switch tokenKind {
+    case .binaryOperator, .prefixOperator, .postfixOperator:
+      return true
+    default:
+      return false
+    }
+  }
 }
 
 /// The `static` keyword, if `typeName` is not `nil`.
