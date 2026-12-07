@@ -148,6 +148,9 @@ extension AttachableAsImage {
   public func _deinitializeAttachableValue() {}
 }
 
+#if SWT_NO_IMAGE_ATTACHMENTS
+@available(*, unavailable, message: "Image attachments are not available on this platform.")
+#endif
 @available(_spanAPI, *) // For DocC
 extension AttachableAsImage {
   @available(_spanAPI, *)
