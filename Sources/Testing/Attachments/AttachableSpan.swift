@@ -25,13 +25,16 @@ private import Foundation
 /// avoiding buffer overflow errors.
 @available(_spanAPI, *)
 public struct AttachableSpan: ~Escapable {
+  /// The value that owns the underlying span (if any).
+  private var _owner: Any?
+
   /// An enumeration describing the possible kinds of attachable span.
   private enum _Kind: ~Escapable {
     /// The attachable span wraps a plain `Span`.
-    case span(owner: Any?, span: Span<UInt8>)
+    case span(Span<UInt8>)
 
     /// The attachable span wraps a `UTF8Span`.
-    case utf8Span(owner: Any?, span: UTF8Span)
+    case utf8Span(UTF8Span)
   }
 
   /// The kind of attachable span.
@@ -54,7 +57,7 @@ public struct AttachableSpan: ~Escapable {
   /// of `span`.
   @_lifetime(copy span)
   public init(viewing span: Span<UInt8>) {
-    _kind = .span(owner: nil, span: span)
+    _kind = .span(span)
   }
 
   /// Construct an instance of this type that views the same memory as the given
@@ -67,7 +70,7 @@ public struct AttachableSpan: ~Escapable {
   /// of `span`.
   @_lifetime(copy span)
   public init(viewing span: UTF8Span) {
-    _kind = .utf8Span(owner: nil, span: span)
+    _kind = .utf8Span(span)
   }
 
   /// Construct an instance of this type that views the same memory as the given
@@ -90,9 +93,8 @@ public struct AttachableSpan: ~Escapable {
   package init<T>(owner: borrowing T, span: Span<UInt8>) {
     // The compiler cannot see that the lifetime of `span` is bound to that of
     // `owner`, so we must use `_overrideLifetime()` to show it.
-    let owner = copy owner
-    let span = _overrideLifetime(span, copying: owner)
-    _kind = .span(owner: owner, span: span)
+    _owner = copy owner
+    _kind = .span(_overrideLifetime(span, copying: _owner))
   }
 
   /// Construct an instance of this type that views the same memory as the given
@@ -112,12 +114,11 @@ public struct AttachableSpan: ~Escapable {
 #else
   @unsafe
 #endif
-  package init<T>(owner: borrowing T, span: UTF8Span) where T: StringProtocol {
+  package init<T>(owner: borrowing T, span: UTF8Span) {
     // The compiler cannot see that the lifetime of `span` is bound to that of
     // `owner`, so we must use `_overrideLifetime()` to show it.
-    let owner = copy owner
-    let span = _overrideLifetime(span, copying: owner)
-    _kind = .utf8Span(owner: owner, span: span)
+    _owner = copy owner
+    _kind = .utf8Span(_overrideLifetime(span, copying: _owner))
   }
 
   /// Construct an instance of this type that views the same memory as the given
@@ -140,14 +141,11 @@ public struct AttachableSpan: ~Escapable {
   package init<T>(owner: borrowing T, span: AttachableSpan) {
     // The compiler cannot see that the lifetime of `span.span` is bound to that
     // of `owner`, so we must use `_overrideLifetime()` to show it.
-    let owner = copy owner
     switch span._kind {
-    case let .span(_, span):
-      let span = _overrideLifetime(span, copying: owner)
-      _kind = .span(owner: owner, span: span)
-    case let .utf8Span(_, span):
-      let span = _overrideLifetime(span, copying: owner)
-      _kind = .utf8Span(owner: owner, span: span)
+    case let .span(span):
+      self.init(owner: owner, span: span)
+    case let .utf8Span(span):
+      self.init(owner: owner, span: span)
     }
   }
 
@@ -158,9 +156,9 @@ public struct AttachableSpan: ~Escapable {
     @_lifetime(borrow self)
     borrowing get {
       switch _kind {
-      case let .span(_, span):
+      case let .span(span):
         span
-      case let .utf8Span(_, span):
+      case let .utf8Span(span):
         span.span
       }
     }
