@@ -217,7 +217,7 @@ extension AttachableAsIWICBitmapSource {
   package func spanImpl(as imageFormat: AttachableImageFormat) throws(any Error) -> AttachableSpan {
     // TODO: find a clean way to share references to this memory between an IStream/HGLOBAL and a Swift span
     let bytes = try withUnsafeBytesImpl(as: imageFormat) { ContiguousArray($0) }
-    return AttachableSpan(bytes)
+    return AttachableSpan(viewing: bytes)
   }
 }
 #endif
