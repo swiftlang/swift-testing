@@ -97,7 +97,7 @@ extension Attachable where Self: Encodable {
   @_lifetime(borrow self)
   public borrowing func span(for attachment: borrowing Attachment<Self>) throws(any Error) -> AttachableSpan {
     let attachment = try Attachment(encoding: copy self, as: nil as AttachableEncodingFormat?, named: attachment.preferredName, sourceLocation: attachment.sourceLocation)
-    return try AttachableSpan(owner: attachment, span: attachment.span)
+    return unsafe try AttachableSpan(owner: attachment, span: attachment.span)
   }
 }
 #endif

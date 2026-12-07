@@ -78,7 +78,15 @@ public struct AttachableSpan: ~Escapable {
   /// `owner` and `span`, the caller is responsible for ensuring that `span`
   /// views memory owned by `owner`.
   @_lifetime(immortal)
-  @unsafe package init<T>(owner: borrowing T, span: Span<UInt8>) {
+#if compiler(>=6.5)
+  @unsafe(always)
+#else
+  @unsafe
+#endif
+  package init<T>(owner: borrowing T, span: Span<UInt8>) {
+    // The compiler cannot see that the lifetime of `span` is bound to that of
+    // `owner`, so we must use `_overrideLifetime()` to show it.
+    let span = _overrideLifetime(span, copying: ())
     _kind = .span(owner: copy owner, span: span)
   }
 
@@ -94,8 +102,16 @@ public struct AttachableSpan: ~Escapable {
   /// `owner` and `span`, the caller is responsible for ensuring that `span`
   /// views memory owned by `owner`.
   @_lifetime(immortal)
-  @unsafe package init<T>(owner: borrowing T, span: AttachableSpan) {
-    _kind = .span(owner: copy owner, span: span.span)
+#if compiler(>=6.5)
+  @unsafe(always)
+#else
+  @unsafe
+#endif
+  package init<T>(owner: borrowing T, span: AttachableSpan) {
+    // The compiler cannot see that the lifetime of `span.span` is bound to that
+    // of `owner`, so we must use `_overrideLifetime()` to show it.
+    let span = _overrideLifetime(span.span, copying: ())
+    _kind = .span(owner: copy owner, span: span)
   }
 
   /// An instance of [`Span`](https://developer.apple.com/documentation/swift/span)
@@ -188,7 +204,7 @@ extension AttachableSpan {
   ///   - bytes: The array to view.
   @_lifetime(immortal)
   public init(viewing bytes: [UInt8]) {
-    self.init(owner: bytes, span: bytes.span)
+    unsafe self.init(owner: bytes, span: bytes.span)
   }
 
   /// Construct an instance of this type that views the given array's underlying
@@ -198,7 +214,7 @@ extension AttachableSpan {
   ///   - bytes: The array to view.
   @_lifetime(immortal)
   public init(viewing bytes: ArraySlice<UInt8>) {
-    self.init(owner: bytes, span: bytes.span)
+    unsafe self.init(owner: bytes, span: bytes.span)
   }
 
   /// Construct an instance of this type that views the given array's underlying
@@ -208,7 +224,7 @@ extension AttachableSpan {
   ///   - bytes: The array to view.
   @_lifetime(immortal)
   public init(viewing bytes: ContiguousArray<UInt8>) {
-    self.init(owner: bytes, span: bytes.span)
+    unsafe self.init(owner: bytes, span: bytes.span)
   }
 
   /// Construct an instance of this type that views the given array's underlying
@@ -218,6 +234,6 @@ extension AttachableSpan {
   ///   - bytes: The array to view.
   @_lifetime(immortal)
   public init<let count: Int>(viewing bytes: InlineArray<count, UInt8>) {
-    self.init(owner: bytes, span: bytes.span)
+    unsafe self.init(owner: bytes, span: bytes.span)
   }
 }

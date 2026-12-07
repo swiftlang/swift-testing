@@ -226,7 +226,7 @@ extension ABI.EncodedAttachment: Attachable {
       let fileHandle = try FileHandle(forReadingAtPath: path)
       let bytes = try fileHandle.readToEnd()
 #endif
-      return AttachableSpan(owner: bytes, span: bytes.span)
+      return unsafe AttachableSpan(owner: bytes, span: bytes.span)
 #else
       // Cannot read the attachment from disk on this platform.
       throw BytesUnavailableError()
@@ -234,7 +234,7 @@ extension ABI.EncodedAttachment: Attachable {
     case let .inMemory(bytes):
       return AttachableSpan(viewing: bytes)
     case let .abstract(attachment):
-      return try AttachableSpan(owner: attachment, span: attachment.span)
+      return unsafe try AttachableSpan(owner: attachment, span: attachment.span)
     case let .error(error):
       throw error
     }

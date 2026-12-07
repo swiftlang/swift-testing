@@ -20,7 +20,7 @@ extension AttachableSpan {
   ///   - data: The data to view.
   @_lifetime(immortal)
   public init(viewing data: Data) {
-    self.init(owner: data, span: data.span)
+    unsafe self.init(owner: data, span: data.span)
   }
 }
 #endif

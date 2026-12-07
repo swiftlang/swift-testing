@@ -77,7 +77,7 @@ extension _AttachableTransferableWrapper: AttachableWrapper {
   @available(_spanAPI, *)
   @_lifetime(borrow self)
   public borrowing func span(for attachment: borrowing Attachment<Self>) -> AttachableSpan {
-    AttachableSpan(owner: _bytes, span: _bytes.span)
+    unsafe AttachableSpan(owner: _bytes, span: _bytes.span)
   }
 
   /// @Metadata {

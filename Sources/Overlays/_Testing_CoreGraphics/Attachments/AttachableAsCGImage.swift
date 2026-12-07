@@ -143,7 +143,7 @@ extension AttachableAsCGImage {
   @_lifetime(borrow self)
   package func spanImpl(as imageFormat: AttachableImageFormat) throws(any Error) -> AttachableSpan {
     let data = try _data(as: imageFormat) as Data
-    return AttachableSpan(owner: data, span: data.span)
+    return unsafe AttachableSpan(owner: data, span: data.span)
   }
 }
 #endif
