@@ -78,7 +78,7 @@ public struct AttachableSpan: ~Escapable {
   /// `owner` and `span`, the caller is responsible for ensuring that `span`
   /// views memory owned by `owner`.
   @_lifetime(immortal)
-#if compiler(>=6.5)
+#if compiler(>=6.6)
   @unsafe(always)
 #else
   @unsafe
@@ -102,7 +102,7 @@ public struct AttachableSpan: ~Escapable {
   /// `owner` and `span`, the caller is responsible for ensuring that `span`
   /// views memory owned by `owner`.
   @_lifetime(immortal)
-#if compiler(>=6.5)
+#if compiler(>=6.6)
   @unsafe(always)
 #else
   @unsafe
