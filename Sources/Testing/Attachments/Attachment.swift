@@ -447,9 +447,13 @@ extension Attachment where AttachableValue: ~Copyable {
   public var span: AttachableSpan {
     @_lifetime(borrow self)
     borrowing get throws(AttachableValue.AttachableSpanFailure) {
-      // The compiler cannot see that the lifetime of `_storage.value` is bound
+      // The compiler cannot see that the lifetime of `attachableValue` is bound
       // to that of `self`, so we must use `_overrideLifetime()` to show it.
-      try _overrideLifetime(_storage.value.span(for: self), borrowing: self)
+      @_lifetime(borrow attachment)
+      func make(_ attachableValue: borrowing AttachableValue, for attachment: borrowing Attachment) throws(AttachableValue.AttachableSpanFailure) -> AttachableSpan {
+        try _overrideLifetime(attachableValue.span(for: self), borrowing: attachment)
+      }
+      return try make(attachableValue, for: self)
     }
   }
 }
