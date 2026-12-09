@@ -136,6 +136,40 @@ struct EventRecorderTests {
     }
   }
 
+  @Test("Verbose output reports cancelled test cases")
+  func verboseOutputForCancelledTestCase() async throws {
+    let recorder = Event.HumanReadableOutputRecorder()
+    let messages = Mutex<[Event.HumanReadableOutputRecorder.Message]>([])
+
+    var configuration = Configuration()
+    configuration.verbosity = 1
+    configuration.eventHandler = { event, context in
+      if case .testCaseEnded = event.kind {
+        let newMessages = recorder.record(event, in: context)
+        messages.withLock { $0 += newMessages }
+      } else {
+        recorder.record(event, in: context)
+      }
+    }
+
+    await Test(arguments: [0, 1]) { x in
+      if x == 0 {
+        try Test.cancel("Zero is cancelled")
+      }
+    }.run(configuration: configuration)
+
+    let testCaseEndedMessages = messages.rawValue
+    #expect(testCaseEndedMessages.count == 2)
+    let cancelledMessage = try #require(testCaseEndedMessages.first { $0.stringValue.contains("x → 0") })
+    if case .skip = cancelledMessage.symbol {} else {
+      Issue.record("Unexpected symbol \(String(describing: cancelledMessage.symbol))")
+    }
+    #expect(cancelledMessage.stringValue.contains(" was cancelled after "))
+    #expect(cancelledMessage.stringValue.hasSuffix(#": "Zero is cancelled""#))
+    let passedMessage = try #require(testCaseEndedMessages.first { $0.stringValue.contains("x → 1") })
+    #expect(passedMessage.stringValue.contains(" passed after "))
+  }
+
   @Test("Quiet output")
   func quietOutput() async throws {
     let stream = Stream()
