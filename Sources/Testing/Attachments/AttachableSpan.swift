@@ -145,8 +145,6 @@ public struct AttachableSpan: ~Escapable {
   @unsafe
 #endif
   package init<T>(owner: consuming T, span: AttachableSpan) where T: Escapable {
-    // The compiler cannot see that the lifetime of `span.span` is bound to that
-    // of `owner`, so we must use `_overrideLifetime()` to show it.
     switch span._kind {
     case let .span(span):
       self.init(owner: owner, span: span)
