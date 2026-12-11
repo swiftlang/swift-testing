@@ -1047,19 +1047,20 @@ public func __checkClosureCall(
   sourceLocation: SourceLocation
 ) -> Result<Void, any Error> {
   var success = true
-  var expression = expression
+  var expressionWithCaptures: __Expression? = nil
   var mismatchExplanationValue: String? = nil
   do {
     _ = try body()
   } catch {
     success = false
-    expression = { [expression] in expression().capturingRuntimeValues(error as any Error) }
+    expressionWithCaptures = expression().capturingRuntimeValues(error as any Error)
     mismatchExplanationValue = "an error was thrown when none was expected: \(_description(of: error))"
   }
 
   return __checkValue(
     success,
     expression: expression(),
+    expressionWithCapturedRuntimeValues: expressionWithCaptures,
     mismatchedErrorDescription: mismatchExplanationValue,
     comments: comments(),
     isRequired: isRequired,
@@ -1086,19 +1087,20 @@ public func __checkClosureCall(
   sourceLocation: SourceLocation
 ) async -> Result<Void, any Error> {
   var success = true
-  var expression = expression
+  var expressionWithCaptures: __Expression? = nil
   var mismatchExplanationValue: String? = nil
   do {
     _ = try await body()
   } catch {
     success = false
-    expression = { [expression] in expression().capturingRuntimeValues(error as any Error) }
+    expressionWithCaptures = expression().capturingRuntimeValues(error as any Error)
     mismatchExplanationValue = "an error was thrown when none was expected: \(_description(of: error))"
   }
 
   return __checkValue(
     success,
     expression: expression(),
+    expressionWithCapturedRuntimeValues: expressionWithCaptures,
     mismatchedErrorDescription: mismatchExplanationValue,
     comments: comments(),
     isRequired: isRequired,
@@ -1181,7 +1183,7 @@ public func __checkClosureCall<R>(
 ) -> Result<(any Error)?, any Error> {
   var errorMatches = false
   var mismatchExplanationValue: String? = nil
-  var expression = expression
+  var expressionWithCaptures: __Expression? = nil
   var caughtError: (any Error)?
   do {
     let result = try body()
@@ -1193,7 +1195,7 @@ public func __checkClosureCall<R>(
     mismatchExplanationValue = explanation
   } catch {
     caughtError = error
-    expression = { [expression] in expression().capturingRuntimeValues(error as any Error) }
+    expressionWithCaptures = expression().capturingRuntimeValues(error as any Error)
     let secondError = Issue.withErrorRecording(at: sourceLocation) {
       errorMatches = try errorMatcher(error)
     }
@@ -1207,6 +1209,7 @@ public func __checkClosureCall<R>(
   return __checkValue(
     errorMatches,
     expression: expression(),
+    expressionWithCapturedRuntimeValues: expressionWithCaptures,
     mismatchedErrorDescription: mismatchExplanationValue,
     comments: comments(),
     isRequired: isRequired,
@@ -1232,7 +1235,7 @@ public func __checkClosureCall<R>(
 ) async -> Result<(any Error)?, any Error> {
   var errorMatches = false
   var mismatchExplanationValue: String? = nil
-  var expression = expression
+  var expressionWithCaptures: __Expression? = nil
   var caughtError: (any Error)?
   do {
     let result = try await body()
@@ -1244,7 +1247,7 @@ public func __checkClosureCall<R>(
     mismatchExplanationValue = explanation
   } catch {
     caughtError = error
-    expression = { [expression] in expression().capturingRuntimeValues(error as any Error) }
+    expressionWithCaptures = expression().capturingRuntimeValues(error as any Error)
     let secondError = await Issue.withErrorRecording(at: sourceLocation) {
       errorMatches = try await errorMatcher(error)
     }
@@ -1258,6 +1261,7 @@ public func __checkClosureCall<R>(
   return __checkValue(
     errorMatches,
     expression: expression(),
+    expressionWithCapturedRuntimeValues: expressionWithCaptures,
     mismatchedErrorDescription: mismatchExplanationValue,
     comments: comments(),
     isRequired: isRequired,
