@@ -226,7 +226,7 @@ extension ABI.EncodedAttachment: Attachable {
       let fileHandle = try FileHandle(forReadingAtPath: path)
       let bytes = try fileHandle.readToEnd()
 #endif
-      return unsafe AttachableSpan(owner: bytes, span: bytes.span)
+      return AttachableSpan(viewing: bytes)
 #else
       // Cannot read the attachment from disk on this platform.
       throw BytesUnavailableError()
@@ -234,7 +234,9 @@ extension ABI.EncodedAttachment: Attachable {
     case let .inMemory(bytes):
       return AttachableSpan(viewing: bytes)
     case let .abstract(attachment):
-      return unsafe try AttachableSpan(owner: attachment, span: attachment.span)
+      // The compiler cannot see that the lifetime of `attachment.span` is bound
+      // to that of `self`, so we must use `_overrideLifetime()` to show it.
+      return try _overrideLifetime(attachment.span, borrowing: self)
     case let .error(error):
       throw error
     }

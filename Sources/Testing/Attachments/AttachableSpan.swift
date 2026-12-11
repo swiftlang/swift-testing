@@ -25,7 +25,7 @@ private import Foundation
 /// avoiding buffer overflow errors.
 @available(_spanAPI, *)
 public struct AttachableSpan: ~Escapable {
-  /// The value that owns the underlying span (if any).
+  /// The value that owns the underlying span, if any.
   private var _owner: Any?
 
   /// An enumeration describing the possible kinds of attachable span.
@@ -35,6 +35,8 @@ public struct AttachableSpan: ~Escapable {
 
     /// The attachable span wraps a `UTF8Span`.
     case utf8Span(UTF8Span)
+
+    case closure(_ makeSpan: @_lifetime(borrow owner) (_ owner: borrowing Any) -> Span<UInt8>)
   }
 
   /// The kind of attachable span.
@@ -73,83 +75,26 @@ public struct AttachableSpan: ~Escapable {
     _kind = .utf8Span(span)
   }
 
-  /// Construct an instance of this type that views the same memory as the given
-  /// span and which is owned by `owner`.
+  /// Construct an instance of this type that dynamically asks `owner` to
+  /// construct an instance of `Span` upon request.
   ///
   /// - Parameters:
   ///   - owner: The owner of the memory that `span` views.
-  ///   - span: The span to view.
+  ///   - makeSpan: A function to which `owner` is passed that returns a span
+  ///     based on `owner`.
   ///
   /// The resulting instance of ``AttachableSpan`` takes ownership of `owner`,
   /// whose type must conform to `Escapable`, so its lifetime is unbounded.
-  ///
-  /// - Warning: The compiler cannot enforce the relationship between `owner`
-  ///   and `span`, so this initializer must not be `public`. The caller is
-  ///   responsible for ensuring that `span` views memory owned by `owner`.
   @_lifetime(immortal)
-#if compiler(>=6.6)
-  @unsafe(always)
-#else
-  @unsafe
-#endif
-  package init<T>(owner: consuming T, span: Span<UInt8>) where T: Escapable {
-    // The compiler cannot see that the lifetime of `span` is bound to that of
-    // `owner`, so we must use `_overrideLifetime()` to show it.
-    _owner = owner
-    _kind = .span(_overrideLifetime(span, copying: _owner))
-  }
+  package init<T>(owner: consuming T, makingSpanWith makeSpan: @escaping @_lifetime(borrow owner) (_ owner: borrowing T) -> Span<UInt8>) where T: Escapable {
+    _kind = .closure { owner in
+      guard owner is T else {
+        preconditionFailure("Attempted to get a span for 'AttachableSpan' dynamically, but it was an instance of an unexpected type. \(fileABugMessage)")
+      }
 
-  /// Construct an instance of this type that views the same memory as the given
-  /// span and which is owned by `owner`.
-  ///
-  /// - Parameters:
-  ///   - owner: The owner of the memory that `span` views.
-  ///   - span: The span to view.
-  ///
-  /// The resulting instance of ``AttachableSpan`` takes ownership of `owner`,
-  /// whose type must conform to `Escapable`, so its lifetime is unbounded.
-  ///
-  /// - Warning: The compiler cannot enforce the relationship between `owner`
-  ///   and `span`, so this initializer must not be `public`. The caller is
-  ///   responsible for ensuring that `span` views memory owned by `owner`.
-  @_lifetime(immortal)
-#if compiler(>=6.6)
-  @unsafe(always)
-#else
-  @unsafe
-#endif
-  package init<T>(owner: consuming T, span: UTF8Span) where T: Escapable {
-    // The compiler cannot see that the lifetime of `span` is bound to that of
-    // `owner`, so we must use `_overrideLifetime()` to show it.
-    _owner = owner
-    _kind = .utf8Span(_overrideLifetime(span, copying: _owner))
-  }
-
-  /// Construct an instance of this type that views the same memory as the given
-  /// span and which is owned by `owner`.
-  ///
-  /// - Parameters:
-  ///   - owner: The owner of the memory that `span` views.
-  ///   - span: The span to view.
-  ///
-  /// The resulting instance of ``AttachableSpan`` takes ownership of `owner`,
-  /// whose type must conform to `Escapable`, so its lifetime is unbounded.
-  ///
-  /// - Warning: The compiler cannot enforce the relationship between `owner`
-  ///   and `span`, so this initializer must not be `public`. The caller is
-  ///   responsible for ensuring that `span` views memory owned by `owner`.
-  @_lifetime(immortal)
-#if compiler(>=6.6)
-  @unsafe(always)
-#else
-  @unsafe
-#endif
-  package init<T>(owner: consuming T, span: AttachableSpan) where T: Escapable {
-    switch span._kind {
-    case let .span(span):
-      self.init(owner: owner, span: span)
-    case let .utf8Span(span):
-      self.init(owner: owner, span: span)
+      // The compiler cannot see that the lifetime of `owner as! T` is equal to
+      // that of `owner`, so we must use `_overrideLifetime()` to show it.
+      return _overrideLifetime(makeSpan(owner as! T), borrowing: owner)
     }
   }
 
@@ -161,9 +106,11 @@ public struct AttachableSpan: ~Escapable {
     borrowing get {
       switch _kind {
       case let .span(span):
-        span
+        return span
       case let .utf8Span(span):
-        span.span
+        return span.span
+      case let .closure(makeSpan):
+        return makeSpan(_owner!)
       }
     }
   }
@@ -250,21 +197,26 @@ extension AttachableSpan {
   public init(viewing bytes: some Collection<UInt8>) {
     // TODO: adopt some sort of `SpannableCollection` protocol here if the stdlib adds one
     if let bytes = bytes as? [UInt8] {
-      unsafe self.init(owner: bytes, span: bytes.span)
+      self.init(owner: bytes) { $0.span }
     } else if let bytes = bytes as? ArraySlice<UInt8> {
-      unsafe self.init(owner: bytes, span: bytes.span)
+      self.init(owner: bytes) { $0.span }
     } else if let bytes = bytes as? ContiguousArray<UInt8> {
-      unsafe self.init(owner: bytes, span: bytes.span)
+      self.init(owner: bytes) { $0.span }
     } else {
 #if !SWT_NO_FOUNDATION
       if let bytes = bytes as? Data {
-        unsafe self.init(owner: bytes, span: bytes.span)
+        self.init(owner: bytes) { bytes in
+          // BUG: the compiler does not see the lifetime of Data.span as bound
+          // to the Data instance even though it is declared the same way as
+          // Array.span etc.
+          _overrideLifetime(bytes.span, copying: ())
+        }
         return
       }
 #endif
       // Make a deep copy of the collection, which we'll then take ownership of.
       let bytes = ContiguousArray(bytes)
-      unsafe self.init(owner: bytes, span: bytes.span)
+      self.init(owner: bytes) { $0.span }
     }
   }
 
@@ -275,6 +227,6 @@ extension AttachableSpan {
   ///   - bytes: The array to view.
   @_lifetime(immortal)
   public init<let count: Int>(viewing bytes: InlineArray<count, UInt8>) {
-    unsafe self.init(owner: bytes, span: bytes.span)
+    self.init(owner: bytes) { $0.span }
   }
 }

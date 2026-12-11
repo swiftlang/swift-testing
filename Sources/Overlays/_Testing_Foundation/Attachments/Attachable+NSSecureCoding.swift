@@ -96,7 +96,8 @@ extension Attachable where Self: NSSecureCoding {
   @_lifetime(borrow self)
   public borrowing func span(for attachment: borrowing Attachment<Self>) throws(any Error) -> AttachableSpan {
     let attachment = try Attachment(encoding: copy self, named: attachment.preferredName, sourceLocation: attachment.sourceLocation)
-    return unsafe try AttachableSpan(owner: attachment, span: attachment.span)
+    let wrapper = attachment.attachableValue as _AttachableNSSecureCodingWrapper
+    return try wrapper.span(for: attachment)
   }
 }
 #endif

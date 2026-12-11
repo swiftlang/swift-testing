@@ -140,10 +140,10 @@ extension AttachableAsCGImage {
   ///
   /// For documentation, see ``AttachableAsImage/span(as:)``.
   @available(_spanAPI, *)
-  @_lifetime(borrow self)
+  @_lifetime(immortal)
   package func spanImpl(as imageFormat: AttachableImageFormat) throws(any Error) -> AttachableSpan {
     let data = try _data(as: imageFormat) as Data
-    return unsafe AttachableSpan(owner: data, span: data.span)
+    return AttachableSpan(viewing: data)
   }
 }
 #endif

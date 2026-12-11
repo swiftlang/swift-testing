@@ -74,7 +74,7 @@ extension _AttachableNSSecureCodingWrapper: AttachableWrapper {
   }
 
   @available(_spanAPI, *)
-  @_lifetime(borrow self)
+  @_lifetime(immortal)
   public borrowing func span(for attachment: borrowing Attachment<_AttachableNSSecureCodingWrapper>) throws(any Error) -> AttachableSpan {
     return try AttachableSpan(viewing: _data(for: attachment))
   }

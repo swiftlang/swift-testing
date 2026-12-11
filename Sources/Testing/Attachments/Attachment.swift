@@ -142,7 +142,7 @@ public struct AnyAttachable: AttachableWrapper, Sendable, Copyable {
     if #available(_spanAPI, *) {
       // The compiler cannot see that the lifetime of `attachment.span` is bound
       // to that of `self`, so we must use `_overrideLifetime()` to show it.
-      _span = { try _overrideLifetime(attachment.span, borrowing: $0) } as _Span
+      _span = { try _overrideLifetime(attachment.span, borrowing: ()) } as _Span
     }
     _preferredName = { attachment.attachableValue.preferredName(for: attachment, basedOn: $0) }
 #if !SWT_NO_FILE_CLONING
@@ -176,7 +176,7 @@ public struct AnyAttachable: AttachableWrapper, Sendable, Copyable {
   /// Because stored properties cannot have availability annotations, `_span`
   /// is stored as an existential. We use this type to recover its value.
   @available(_spanAPI, *)
-  private typealias _Span = @_lifetime(borrow anyAttachable) @Sendable (_ anyAttachable: borrowing AnyAttachable) throws(any Error) -> AttachableSpan
+  private typealias _Span = @_lifetime(immortal) @Sendable () throws(any Error) -> AttachableSpan
 
   /// The implementation of ``span(for:)`` borrowed from the original
   /// attachment.
@@ -189,7 +189,7 @@ public struct AnyAttachable: AttachableWrapper, Sendable, Copyable {
   @_lifetime(borrow self)
   public borrowing func span(for attachment: borrowing Attachment<Self>) throws(any Error) -> AttachableSpan {
     let span = _span as! _Span
-    return try span(self)
+    return try span()
   }
 
   /// The implementation of ``preferredName(for:basedOn:)`` borrowed from the
@@ -447,13 +447,7 @@ extension Attachment where AttachableValue: ~Copyable {
   public var span: AttachableSpan {
     @_lifetime(borrow self)
     borrowing get throws(AttachableValue.AttachableSpanFailure) {
-      // The compiler cannot see that the lifetime of `attachableValue` is bound
-      // to that of `self`, so we must use `_overrideLifetime()` to show it.
-      @_lifetime(borrow attachment)
-      func make(_ attachableValue: borrowing AttachableValue, for attachment: borrowing Attachment) throws(AttachableValue.AttachableSpanFailure) -> AttachableSpan {
-        try _overrideLifetime(attachableValue.span(for: self), borrowing: attachment)
-      }
-      return try make(attachableValue, for: self)
+      try _storage.value.span(for: self)
     }
   }
 }

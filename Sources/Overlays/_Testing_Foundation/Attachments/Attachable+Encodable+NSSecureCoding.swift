@@ -34,10 +34,11 @@ extension Attachable where Self: Encodable & NSSecureCoding {
 
   @available(_spanAPI, *)
   @_documentation(visibility: private)
-  @_lifetime(borrow self)
+  @_lifetime(immortal)
   public borrowing func span(for attachment: borrowing Attachment<Self>) throws(any Error) -> AttachableSpan {
     let attachment = try Attachment(encoding: copy self, as: nil as AttachableEncodingFormat?, named: attachment.preferredName, sourceLocation: attachment.sourceLocation)
-    return unsafe try AttachableSpan(owner: attachment, span: attachment.span)
+    let wrapper = attachment.attachableValue as _AttachableEncodableWrapper
+    return try wrapper.span(for: attachment)
   }
 }
 #endif

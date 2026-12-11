@@ -63,14 +63,7 @@ extension _AttachableImageWrapper: Attachable, AttachableWrapper where Image: At
   @_lifetime(borrow self)
   public borrowing func span(for attachment: borrowing Attachment<_AttachableImageWrapper>) throws(Image.AttachableSpanFailure) -> AttachableSpan {
     let imageFormat = _imageFormat(forPreferredName: attachment.preferredName)
-
-    // The compiler cannot see that the lifetime of `wrappedValue` is bound to
-    // that of `self`, so we must use `_overrideLifetime()` to show it.
-    @_lifetime(borrow attachableWrapper)
-    func make(_ wrappedValue: Image, for attachableWrapper: _AttachableImageWrapper) throws(Image.AttachableSpanFailure) -> AttachableSpan {
-      try _overrideLifetime(wrappedValue.span(as: imageFormat), borrowing: attachableWrapper)
-    }
-    return try make(wrappedValue, for: self)
+    return try span(as: imageFormat)
   }
 
   /// @Metadata {

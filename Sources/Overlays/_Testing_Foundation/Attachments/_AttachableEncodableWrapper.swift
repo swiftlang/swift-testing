@@ -88,7 +88,7 @@ extension _AttachableEncodableWrapper: AttachableWrapper {
   }
 
   @available(_spanAPI, *)
-  @_lifetime(borrow self)
+  @_lifetime(immortal)
   public borrowing func span(for attachment: borrowing Attachment<Self>) throws(any Error) -> AttachableSpan {
     let buffer = try _encode(_encodableValue)
 
