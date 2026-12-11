@@ -21,6 +21,62 @@ by the Swift runtime.
 
 <!-- TODO: discuss .serialized(for:) -->
 
+## Protect shared state
+
+Tests that use the same global variables, files, or database records can affect
+each other's results when they run concurrently. Prefer giving each test its own
+instance of the state or a distinct resource, so that its result doesn't depend
+on the order in which other tests run.
+
+Strict concurrency checking helps prevent data races, but tests can still
+interfere through a sequence of individually safe operations. For example, one
+test might change an actor-isolated setting while another test is suspended,
+causing the second test to observe an unexpected value when it resumes.
+
+## Use global actor isolation
+
+For synchronous tests that access shared actor-isolated state, isolate the tests
+to the same global actor. For example, these tests access a food truck's shared
+order list on the main actor:
+
+```swift
+@MainActor
+enum FoodTruck {
+  static var orders: [String] = []
+}
+
+@MainActor
+struct FoodTruckOrderTests {
+  @Test func placeOrder() {
+    FoodTruck.orders = []
+    FoodTruck.orders.append("soup")
+    #expect(FoodTruck.orders == ["soup"])
+  }
+
+  @Test func cancelOrders() {
+    FoodTruck.orders = ["salad"]
+    FoodTruck.orders.removeAll()
+    #expect(FoodTruck.orders.isEmpty)
+  }
+}
+```
+
+Each test establishes its own initial state and runs synchronously on the main
+actor, so the tests can't interleave their accesses to the order list. The
+``Trait/serialized`` trait isn't needed for this example. Tests can also access
+the main actor from a synchronous closure passed to `MainActor.run`.
+
+Actor isolation alone doesn't serialize an entire asynchronous test. At an
+`await`, a test can suspend and allow other work on the same actor to run. If a
+test requires exclusive access across suspension points, consider giving it its
+own state or grouping all tests that use that state in a serialized suite, as
+described below. Tests outside that suite can still run concurrently with it.
+
+Interference between tests can also reveal a problem that affects other clients
+of an API. Consider whether the API should combine related state changes and
+checks in a synchronous actor-isolated operation or avoid shared mutable state,
+rather than requiring every caller to coordinate access separately.
+
 ## Disabling parallelization
 
 Parallelization can be disabled on a per-function or per-suite basis using the
