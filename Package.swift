@@ -144,6 +144,11 @@ let package = Package(
           type: .static,
           targets: ["EmbeddedPlatformPicoSDK+Testing"]
         ),
+        .library(
+          name: "EmbeddedPlatformESP-IDF+Testing",
+          type: .static,
+          targets: ["EmbeddedPlatformESP-IDF+Testing"]
+        ),
       ]
     }
 
@@ -282,6 +287,7 @@ let package = Package(
         "POSIX",
         "WASI",
         "PicoSDK",
+        "ESP-IDF",
         "EmbeddedPlatformPOSIX+WASI.swift",
       ]
     ),
@@ -300,6 +306,11 @@ let package = Package(
     .target(
       name: "EmbeddedPlatformPicoSDK+Testing",
       path: "Sources/Embedded/Platform/PicoSDK",
+      exclude: ["CMakeLists.txt"]
+    ),
+    .target(
+      name: "EmbeddedPlatformESP-IDF+Testing",
+      path: "Sources/Embedded/Platform/ESP-IDF",
       exclude: ["CMakeLists.txt"]
     ),
 
