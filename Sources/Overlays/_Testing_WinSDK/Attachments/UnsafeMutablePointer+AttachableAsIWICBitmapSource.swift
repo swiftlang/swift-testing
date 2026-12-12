@@ -24,6 +24,11 @@ extension UnsafeMutablePointer: AttachableAsImage, AttachableAsIWICBitmapSource 
     try withUnsafeBytesImpl(as: imageFormat, body)
   }
 
+  @_lifetime(borrow self)
+    public borrowing func span(as imageFormat: AttachableImageFormat) throws(any Error) -> AttachableSpan {
+    try spanImpl(as: imageFormat)
+  }
+
   public func _copyAttachableValue() -> Self {
     Pointee._copyAttachableValue(at: self)
   }

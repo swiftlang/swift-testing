@@ -74,6 +74,12 @@ extension _AttachableTransferableWrapper: AttachableWrapper {
     try _bytes.withUnsafeBytes(body)
   }
 
+  @available(_spanAPI, *)
+  @_lifetime(borrow self)
+  public borrowing func span(for attachment: borrowing Attachment<Self>) -> AttachableSpan {
+    AttachableSpan(viewing: _bytes)
+  }
+
   /// @Metadata {
   ///   @Available(Swift, introduced: 6.4)
   ///   @Available(Xcode, introduced: 27.0)

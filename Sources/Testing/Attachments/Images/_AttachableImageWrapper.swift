@@ -27,4 +27,28 @@ public final class _AttachableImageWrapper<Image>: Sendable where Image: Attacha
   deinit {
     wrappedValue._deinitializeAttachableValue()
   }
+
+  /// Get a span that views a representation of the wrapped image in a given
+  /// image format.
+  ///
+  /// - Parameters:
+  ///   - imageFormat: The image format to use when encoding this instance's
+  ///     wrapped image.
+  ///
+  /// - Returns: A span viewing memory that represents this instance's wrapped
+  ///   image.
+  ///
+  /// - Throws: Any error that prevented the creation of the span.
+  ///
+  /// The testing library uses this function when saving an image as an
+  /// attachment. The implementation should use `imageFormat` to determine what
+  /// encoder to use.
+  @available(_spanAPI, *)
+  @_lifetime(borrow self)
+  package func span(as imageFormat: AttachableImageFormat) throws(Image.AttachableSpanFailure) -> AttachableSpan {
+    // The compiler cannot see that the lifetime of `wrappedValue` is bound to
+    // that of `self`, so we must use `_overrideLifetime()` to show it.
+    let wrappedValue = wrappedValue
+    return unsafe try _overrideLifetime(wrappedValue.span(as: imageFormat), borrowing: self)
+  }
 }

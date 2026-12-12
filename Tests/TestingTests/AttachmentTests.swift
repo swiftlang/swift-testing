@@ -187,6 +187,12 @@ struct AttachmentTests {
         try Array(string.utf8).withUnsafeBytes(body)
       }
 
+      @available(_spanAPI, *)
+      @_lifetime(borrow self)
+      func span(for attachment: borrowing Attachment<Self>) -> AttachableSpan {
+        AttachableSpan(viewing: string.utf8Span)
+      }
+
       func preferredName(for attachment: borrowing Attachment<Self>, basedOn suggestedName: String) -> String {
         ""
       }
@@ -233,11 +239,18 @@ struct AttachmentTests {
 #if !SWT_NO_FILE_CLONING
   @Test func cloneAttachment() async throws {
     struct MyFileClonable: Attachable, FileClonable {
-      var withUnsafeBytesCalled: Confirmation
+      var withUnsafeBytesOrSpanCalled: Confirmation
 
       func withUnsafeBytes<R>(for attachment: borrowing Attachment<Self>, _ body: (UnsafeRawBufferPointer) throws -> R) throws -> R {
-        withUnsafeBytesCalled()
+        withUnsafeBytesOrSpanCalled()
         return try Array<UInt8>().withUnsafeBytes(body)
+      }
+
+      @available(_spanAPI, *)
+      @_lifetime(borrow self)
+      func span(for attachment: borrowing Attachment<Self>) throws(any Error) -> AttachableSpan {
+        withUnsafeBytesOrSpanCalled()
+        return AttachableSpan(viewing: [])
       }
 
       var cloneCalled: Confirmation
@@ -248,9 +261,9 @@ struct AttachmentTests {
       }
     }
 
-    try await confirmation("withUnsafeBytes(for:_:) called", expectedCount: 0) { withUnsafeBytesCalled in
+    try await confirmation("withUnsafeBytes(for:_:) or span(for:) called", expectedCount: 0) { withUnsafeBytesOrSpanCalled in
       try await confirmation("clone(toFileAtPath:) called") { cloneCalled in
-        let attachableValue = MyFileClonable(withUnsafeBytesCalled: withUnsafeBytesCalled, cloneCalled: cloneCalled)
+        let attachableValue = MyFileClonable(withUnsafeBytesOrSpanCalled: withUnsafeBytesOrSpanCalled, cloneCalled: cloneCalled)
         _ = try Attachment(attachableValue).write(toFileInDirectoryAtPath: "/not/real/directory/")
       }
     }
@@ -634,43 +647,81 @@ struct AttachmentTests {
 extension AttachmentTests {
   @Suite("Built-in conformances")
   struct BuiltInConformances {
+    var expectedValue = "abc123"
+
     func test(_ value: some Attachable) throws {
-      #expect(value.estimatedAttachmentByteCount == 6)
+      let expectedCount = expectedValue.utf8.count
+      #expect(value.estimatedAttachmentByteCount == expectedCount)
       let attachment = Attachment(value)
       try attachment.withUnsafeBytes { buffer in
-        #expect(buffer.elementsEqual("abc123".utf8))
-        #expect(buffer.count == 6)
+        #expect(buffer.elementsEqual(expectedValue.utf8))
+        #expect(buffer.count == expectedCount)
+      }
+
+      if #available(_spanAPI, *) {
+        let span = try attachment.span
+        span.withUnsafeBytes { buffer in
+          #expect(buffer.elementsEqual(expectedValue.utf8))
+          #expect(buffer.count == expectedCount)
+        }
       }
     }
 
+    func test(_ value: some Attachable & Sendable) throws {
+      do {
+        let value: some Attachable = value
+        try test(value)
+      }
+
+      do {
+        let attachment = Attachment(value)
+        let value: some Attachable = AnyAttachable(attachment)
+        try test(value)
+      }
+
+#if !SWT_NO_ABI_JSON_SCHEMA
+      do {
+        let attachment = Attachment(value)
+        let value: some Attachable = ABI.EncodedAttachment<ABI.CurrentVersion>(encoding: attachment)
+        try test(value)
+      }
+#endif
+    }
+
     @Test func uint8Array() throws {
-      let value: [UInt8] = Array("abc123".utf8)
+      let value: [UInt8] = Array(expectedValue.utf8)
       try test(value)
     }
 
     @Test func uint8ContiguousArray() throws {
-      let value: ContiguousArray<UInt8> = ContiguousArray("abc123".utf8)
+      let value: ContiguousArray<UInt8> = ContiguousArray(expectedValue.utf8)
       try test(value)
     }
 
     @Test func uint8ArraySlice() throws {
-      let value: ArraySlice<UInt8> = Array("abc123".utf8)[...]
+      let value: ArraySlice<UInt8> = Array(expectedValue.utf8)[...]
       try test(value)
     }
 
     @Test func string() throws {
-      let value = "abc123"
+      let value = expectedValue
       try test(value)
     }
 
     @Test func substring() throws {
-      let value: Substring = "abc123"[...]
+      let value: Substring = expectedValue[...]
       try test(value)
     }
 
 #if !SWT_NO_FOUNDATION && canImport(_Testing_Foundation)
-    @Test func data() throws {
-      let value = try #require("abc123".data(using: .utf8))
+    @Test func inlineData() throws {
+      let value = try #require(expectedValue.data(using: .utf8))
+      try test(value)
+    }
+
+    @Test mutating func largeData() throws {
+      expectedValue = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789"
+      let value = try #require(expectedValue.data(using: .utf8))
       try test(value)
     }
 #endif
@@ -1209,6 +1260,16 @@ struct MyAttachable: Attachable, ~Copyable {
       try body(.init(buffer))
     }
   }
+
+  @available(_spanAPI, *)
+  @_lifetime(borrow self)
+  func span(for attachment: borrowing Attachment<Self>) throws(any Error) -> AttachableSpan {
+    if let errorToThrow {
+      throw errorToThrow
+    }
+
+    return AttachableSpan(viewing: string.utf8Span)
+  }
 }
 
 @available(*, unavailable)
@@ -1224,6 +1285,13 @@ struct MySendableAttachable: Attachable, Sendable {
       try body(.init(buffer))
     }
   }
+
+  @available(_spanAPI, *)
+  @_lifetime(borrow self)
+  func span(for attachment: borrowing Attachment<Self>) -> AttachableSpan {
+    #expect(attachment.attachableValue.string == string)
+    return AttachableSpan(viewing: string.utf8Span)
+  }
 }
 
 struct MySendableAttachableWithDefaultByteCount: Attachable, Sendable {
@@ -1234,6 +1302,12 @@ struct MySendableAttachableWithDefaultByteCount: Attachable, Sendable {
     return try string.withUTF8 { buffer in
       try body(.init(buffer))
     }
+  }
+
+  @available(_spanAPI, *)
+  @_lifetime(borrow self)
+  func span(for attachment: borrowing Attachment<Self>) -> AttachableSpan {
+    return AttachableSpan(viewing: string.utf8Span)
   }
 }
 

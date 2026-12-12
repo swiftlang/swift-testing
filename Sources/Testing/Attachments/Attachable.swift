@@ -78,7 +78,35 @@ public protocol Attachable: ~Copyable {
   ///   @Available(Swift, introduced: 6.2)
   ///   @Available(Xcode, introduced: 26.0)
   /// }
+  @available(swift, deprecated: 100000.0, message: "Implement 'span(for:)' instead of 'withUnsafeBytes(for:_:)'.")
   borrowing func withUnsafeBytes<R>(for attachment: borrowing Attachment<Self>, _ body: (UnsafeRawBufferPointer) throws(any Error) -> R) throws(any Error) -> R
+
+  /// The type of error that ``span(for:)`` throws if it fails.
+  ///
+  /// By default, this type equals [`any Error`](https://developer.apple.com/documentation/swift/error).
+  /// If ``span(for:)`` does not throw any errors, it equals [`Never`](https://developer.apple.com/documentation/swift/never).
+  @available(_spanAPI, *)
+  associatedtype AttachableSpanFailure: Error = any Error
+
+  /// Get a span representing this instance.
+  ///
+  /// - Parameters:
+  ///   - attachment: The attachment that is requesting a buffer (that is, the
+  ///     attachment containing this instance.)
+  ///
+  /// - Returns: A span viewing memory that represents this instance.
+  ///
+  /// - Throws: Any error that prevented the creation of the span.
+  ///
+  /// The testing library uses this function when saving an attachment. The
+  /// format of the memory the span views is implementation-defined, but should
+  /// be "idiomatic" for this type: for example, if this type represents an
+  /// image, it would be appropriate for the buffer to contain an image in PNG
+  /// format, JPEG format, etc., but it would not be idiomatic for the buffer to
+  /// contain a textual description of the image.
+  @available(_spanAPI, *)
+  @_lifetime(borrow self)
+  borrowing func span(for attachment: borrowing Attachment<Self>) throws(AttachableSpanFailure) -> AttachableSpan
 
   /// Generate a preferred name for the given attachment.
   ///
@@ -139,6 +167,26 @@ extension Attachable where Self: ~Copyable {
   /// }
   public var estimatedAttachmentByteCount: Int? {
     nil
+  }
+
+  @available(_spanAPI, *)
+  @export(implementation)
+  @_documentation(visibility: private)
+  public borrowing func withUnsafeBytes<R>(
+    for attachment: borrowing Attachment<Self>,
+    _ body: (UnsafeRawBufferPointer) throws(any Error) -> R
+  ) throws(any Error) -> R {
+    let span = try span(for: attachment)
+    return try span.span.withUnsafeBytes(body)
+  }
+
+  @available(_spanAPI, *)
+  @available(*, deprecated, message: "Implement 'span(for:)' instead of 'withUnsafeBytes(for:_:)'.")
+  @_documentation(visibility: private)
+  @_lifetime(borrow self)
+  public borrowing func span(for attachment: borrowing Attachment<Self>) throws(AttachableSpanFailure) -> AttachableSpan where AttachableSpanFailure == any Error {
+    let bytes = try withUnsafeBytes(for: attachment) { ContiguousArray($0) }
+    return AttachableSpan(viewing: bytes)
   }
 
   /// @Metadata {
@@ -213,6 +261,12 @@ extension Array<UInt8>: Attachable {
   public func withUnsafeBytes<R>(for attachment: borrowing Attachment<Self>, _ body: (UnsafeRawBufferPointer) throws(any Error) -> R) throws(any Error) -> R {
     try withUnsafeBytes(body)
   }
+
+  @available(_spanAPI, *)
+  @_lifetime(borrow self)
+  public borrowing func span(for attachment: borrowing Attachment<Self>) -> AttachableSpan {
+    AttachableSpan(viewing: self.span)
+  }
 }
 
 /// @Metadata {
@@ -227,6 +281,12 @@ extension ContiguousArray<UInt8>: Attachable {
   public func withUnsafeBytes<R>(for attachment: borrowing Attachment<Self>, _ body: (UnsafeRawBufferPointer) throws(any Error) -> R) throws(any Error) -> R {
     try withUnsafeBytes(body)
   }
+
+  @available(_spanAPI, *)
+  @_lifetime(borrow self)
+  public borrowing func span(for attachment: borrowing Attachment<Self>) -> AttachableSpan {
+    AttachableSpan(viewing: self.span)
+  }
 }
 
 /// @Metadata {
@@ -240,6 +300,12 @@ extension ArraySlice<UInt8>: Attachable {
   /// }
   public func withUnsafeBytes<R>(for attachment: borrowing Attachment<Self>, _ body: (UnsafeRawBufferPointer) throws(any Error) -> R) throws(any Error) -> R {
     try withUnsafeBytes(body)
+  }
+
+  @available(_spanAPI, *)
+  @_lifetime(borrow self)
+  public borrowing func span(for attachment: borrowing Attachment<Self>) -> AttachableSpan {
+    AttachableSpan(viewing: self.span)
   }
 }
 
@@ -258,6 +324,12 @@ extension String: Attachable {
       try body(UnsafeRawBufferPointer(utf8))
     }
   }
+
+  @available(_spanAPI, *)
+  @_lifetime(borrow self)
+  public borrowing func span(for attachment: borrowing Attachment<Self>) -> AttachableSpan {
+    AttachableSpan(viewing: self.utf8Span)
+  }
 }
 
 /// @Metadata {
@@ -274,5 +346,11 @@ extension Substring: Attachable {
     return try selfCopy.withUTF8 { utf8 in
       try body(UnsafeRawBufferPointer(utf8))
     }
+  }
+
+  @available(_spanAPI, *)
+  @_lifetime(borrow self)
+  public borrowing func span(for attachment: borrowing Attachment<Self>) -> AttachableSpan {
+    AttachableSpan(viewing: self.utf8Span)
   }
 }
