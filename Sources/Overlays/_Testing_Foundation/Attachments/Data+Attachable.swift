@@ -28,7 +28,7 @@ extension Data: Attachable {
   @available(_spanAPI, *)
   @_lifetime(borrow self)
   public borrowing func span(for attachment: borrowing Attachment<Self>) -> AttachableSpan {
-    AttachableSpan(viewing: self)
+    AttachableSpan(viewing: copy self)
   }
 }
 #endif

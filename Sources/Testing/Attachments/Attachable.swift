@@ -271,7 +271,7 @@ extension Array<UInt8>: Attachable {
   @available(_spanAPI, *)
   @_lifetime(borrow self)
   public borrowing func span(for attachment: borrowing Attachment<Self>) -> AttachableSpan {
-    AttachableSpan(viewing: self.span)
+    AttachableSpan(viewing: copy self)
   }
 }
 
@@ -291,7 +291,7 @@ extension ContiguousArray<UInt8>: Attachable {
   @available(_spanAPI, *)
   @_lifetime(borrow self)
   public borrowing func span(for attachment: borrowing Attachment<Self>) -> AttachableSpan {
-    AttachableSpan(viewing: self.span)
+    AttachableSpan(viewing: copy self)
   }
 }
 
@@ -311,7 +311,24 @@ extension ArraySlice<UInt8>: Attachable {
   @available(_spanAPI, *)
   @_lifetime(borrow self)
   public borrowing func span(for attachment: borrowing Attachment<Self>) -> AttachableSpan {
-    AttachableSpan(viewing: self.span)
+    AttachableSpan(viewing: copy self)
+  }
+}
+
+@available(_spanAPI, *)
+extension InlineArray: Attachable where Element == UInt8 {
+  public var estimatedAttachmentByteCount: Int? {
+    count
+  }
+
+  public func withUnsafeBytes<R>(for attachment: borrowing Attachment<Self>, _ body: (UnsafeRawBufferPointer) throws(any Error) -> R) throws(any Error) -> R {
+    try span.withUnsafeBytes(body)
+  }
+
+  @available(_spanAPI, *)
+  @_lifetime(borrow self)
+  public borrowing func span(for attachment: borrowing Attachment<Self>) -> AttachableSpan {
+    AttachableSpan(viewing: copy self)
   }
 }
 

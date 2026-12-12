@@ -30,8 +30,8 @@ public struct AttachableSpan: ~Escapable {
     /// The attachable span wraps a plain `Span`.
     case span(Span<UInt8>)
 
-    /// The attachable span wraps a collection with a `span` property.
-    case collection(any ContiguousCollection<UInt8>)
+    /// The attachable span wraps a value with a `span` property.
+    case spanRepresentable(any SpanRepresentable<UInt8>)
   }
 
   /// The kind of attachable span.
@@ -79,8 +79,8 @@ public struct AttachableSpan: ~Escapable {
       switch _kind {
       case let .span(span):
         yield span
-      case let .collection(collection):
-        yield collection.span
+      case let .spanRepresentable(value):
+        yield value.span
       }
     }
   }
@@ -166,14 +166,26 @@ extension AttachableSpan {
   @_lifetime(immortal)
   public init(viewing bytes: some Collection<UInt8>) {
 #if !hasFeature(Embedded)
-    if let bytes = bytes as? any ContiguousCollection<UInt8> {
-      _kind = .collection(bytes)
+    if let bytes = bytes as? any SpanRepresentable<UInt8> {
+      _kind = .spanRepresentable(bytes)
     } else {
-      _kind = .collection(ContiguousArray(bytes))
+      _kind = .spanRepresentable(ContiguousArray(bytes))
     }
 #else
-    _kind = .collection(ContiguousArray(bytes))
+    _kind = .spanRepresentable(ContiguousArray(bytes))
 #endif
+  }
+
+    /// Construct an instance of this type that views the given inline array's
+  /// underlying contiguous memory.
+  ///
+  /// - Parameters:
+  ///   - bytes: The inline array to view.
+  ///
+  /// This initializer views the contiguous storage of `bytes` directly.
+  @_lifetime(immortal)
+  public init<let count: Int>(viewing bytes: InlineArray<count, UInt8>) {
+    _kind = .spanRepresentable(bytes)
   }
 
   /// Construct an instance of this type that views the given collection's
@@ -184,37 +196,44 @@ extension AttachableSpan {
   ///
   /// This initializer views the contiguous storage of `bytes` directly.
   @_lifetime(immortal)
-  init(viewing bytes: some Collection<UInt8> & ContiguousCollection<UInt8>) {
-    _kind = .collection(bytes)
+  init(viewing bytes: some Collection<UInt8> & SpanRepresentable<UInt8>) {
+    _kind = .spanRepresentable(bytes)
   }
 }
 
 // MARK: - Collection viewing
 
-/// A protocol that describes a collection type we know has a `span` property.
+/// A protocol that describes a type we know has a `span` property.
 ///
 /// This protocol is not part of the public interface of the testing library.
 @available(_spanAPI, *)
-protocol ContiguousCollection<Element>: Collection {
+protocol SpanRepresentable<Element> {
+  /// An element of the type and of the span.
+  associatedtype Element
+
+  /// A span representing the elements of this instance.
   var span: Span<Element> { @_lifetime(borrow self) borrowing get }
 }
 
 @available(_spanAPI, *)
-extension Array: ContiguousCollection {}
+extension Array: SpanRepresentable {}
 
 @available(_spanAPI, *)
-extension ArraySlice: ContiguousCollection {}
+extension ArraySlice: SpanRepresentable {}
 
 @available(_spanAPI, *)
-extension ContiguousArray: ContiguousCollection {}
+extension ContiguousArray: SpanRepresentable {}
 
 @available(_spanAPI, *)
-extension String.UTF8View: ContiguousCollection {}
+extension String.UTF8View: SpanRepresentable {}
 
 @available(_spanAPI, *)
-extension Substring.UTF8View: ContiguousCollection {}
+extension Substring.UTF8View: SpanRepresentable {}
 
 #if !SWT_NO_FOUNDATION
 @available(_spanAPI, *)
-extension Data: ContiguousCollection {}
+extension Data: SpanRepresentable {}
 #endif
+
+@available(_spanAPI, *)
+extension InlineArray: SpanRepresentable {}

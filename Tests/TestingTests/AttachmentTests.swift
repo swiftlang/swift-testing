@@ -725,6 +725,18 @@ extension AttachmentTests {
       try test(value)
     }
 #endif
+
+    @available(_spanAPI, *)
+    @Test mutating func inlineArray() throws {
+      expectedValue = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
+      var value = InlineArray<36, UInt8>(repeating: 0)
+      try #require(expectedValue.count == value.count)
+      for (i, c) in zip(value.indices, expectedValue) {
+        value[i] = try #require(c.asciiValue)
+      }
+      expectedValue = value.span.withUnsafeBufferPointer { String(decoding: $0, as: UTF8.self) }
+      try test(value)
+    }
   }
 }
 
