@@ -33,8 +33,7 @@ public struct AttachableSpan: ~Escapable {
     /// The attachable span wraps a `UTF8Span`.
     case utf8Span(UTF8Span)
 
-    /// The attachable span wraps a closure that generates the underlying span.
-    case closure(_ makeSpan: @_lifetime(borrow attachableSpan) (_ attachableSpan: borrowing AttachableSpan) -> Span<UInt8>)
+    case collection(any Collection<UInt8>)
   }
 
   /// The kind of attachable span.
@@ -73,38 +72,40 @@ public struct AttachableSpan: ~Escapable {
     _kind = .utf8Span(span)
   }
 
-  /// Construct an instance of this type that dynamically asks `owner` to
-  /// construct an instance of `Span` upon request.
-  ///
-  /// - Parameters:
-  ///   - owner: The owner of the memory that `span` views.
-  ///   - makeSpan: A function to which `owner` is passed that returns a span
-  ///     based on `owner`.
-  ///
-  /// The resulting instance of ``AttachableSpan`` takes ownership of `owner`,
-  /// whose type must conform to `Escapable`, so its lifetime is unbounded.
-  @_lifetime(immortal)
-  private init<T>(_owner owner: consuming T, makingSpanWith makeSpan: @escaping @_lifetime(borrow owner) (_ owner: borrowing T) -> Span<UInt8>) where T: Escapable {
-    _kind = .closure { [owner] attachableSpan in
-      // The compiler cannot see that the lifetime of `owner` is equal to that
-      // of `attachableSpan`, so we must use `_overrideLifetime()` to show it.
-      unsafe _overrideLifetime(makeSpan(owner), borrowing: attachableSpan)
-    }
-  }
-
   /// An instance of [`Span`](https://developer.apple.com/documentation/swift/span)
   /// that views the same region of memory as this instance of
   /// ``AttachableSpan``.
   public var span: Span<UInt8> {
     @_lifetime(borrow self)
-    borrowing get {
+    _read {
       switch _kind {
       case let .span(span):
-        return span
+        yield span
       case let .utf8Span(span):
-        return span.span
-      case let .closure(makeSpan):
-        return makeSpan(self)
+        yield span.span
+      case let .collection(collection):
+        // TODO: adopt some sort of `SpannableCollection` protocol here if the stdlib adds one
+        if let collection = collection as? [UInt8] {
+          yield collection.span
+        } else if let collection = collection as? ArraySlice<UInt8> {
+          yield collection.span
+        } else if let collection = collection as? ContiguousArray<UInt8> {
+          yield collection.span
+        } else if let collection = collection as? String.UTF8View {
+          yield collection.span
+        } else if let collection = collection as? Substring.UTF8View {
+          yield collection.span
+        } else {
+#if !SWT_NO_FOUNDATION
+          if let collection = collection as? Data {
+            yield collection.span
+            return
+          }
+#endif
+          // Make a deep copy of the collection.
+          let collection = ContiguousArray(collection)
+          yield collection.span
+        }
       }
     }
   }
@@ -152,8 +153,8 @@ extension AttachableSpan {
   public var bytes: RawSpan {
     @inlinable
     @_lifetime(borrow self)
-    borrowing get {
-      span.bytes
+    _read {
+      yield span.bytes
     }
   }
 
@@ -189,49 +190,6 @@ extension AttachableSpan {
   /// a view into the copy instead.
   @_lifetime(immortal)
   public init(viewing bytes: some Collection<UInt8>) {
-    // TODO: adopt some sort of `SpannableCollection` protocol here if the stdlib adds one
-    if let bytes = bytes as? [UInt8] {
-      self.init(_owner: bytes) { $0.span }
-    } else if let bytes = bytes as? ArraySlice<UInt8> {
-      self.init(_owner: bytes) { $0.span }
-    } else if let bytes = bytes as? ContiguousArray<UInt8> {
-      self.init(_owner: bytes) { $0.span }
-    } else if let bytes = bytes as? String.UTF8View {
-      self.init(_owner: bytes) { bytes in
-        // BUG: rdar://NNNNNNNNNN
-        unsafe _overrideLifetime(bytes.span, copying: ())
-      }
-    } else if let bytes = bytes as? Substring.UTF8View {
-      self.init(_owner: bytes) { bytes in
-        // BUG: rdar://NNNNNNNNNN
-        unsafe _overrideLifetime(bytes.span, copying: ())
-      }
-    } else {
-#if !SWT_NO_FOUNDATION
-      if let bytes = bytes as? Data {
-        self.init(_owner: bytes) { bytes in
-          // BUG: rdar://NNNNNNNNNN
-          // BUG: the compiler does not see the lifetime of Data.span as bound
-          // to the Data instance even though it is declared the same way as
-          // Array.span etc.
-          unsafe _overrideLifetime(bytes.span, copying: ())
-        }
-        return
-      }
-#endif
-      // Make a deep copy of the collection, which we'll then take ownership of.
-      let bytes = ContiguousArray(bytes)
-      self.init(_owner: bytes) { $0.span }
-    }
-  }
-
-  /// Construct an instance of this type that views the given array's underlying
-  /// contiguous memory.
-  ///
-  /// - Parameters:
-  ///   - bytes: The array to view.
-  @_lifetime(immortal)
-  public init<let count: Int>(viewing bytes: InlineArray<count, UInt8>) {
-    self.init(_owner: bytes) { $0.span }
+    _kind = .collection(bytes)
   }
 }

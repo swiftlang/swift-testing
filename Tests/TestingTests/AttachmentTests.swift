@@ -667,6 +667,27 @@ extension AttachmentTests {
       }
     }
 
+    func test(_ value: some Attachable & Sendable) throws {
+      do {
+        let value: some Attachable = value
+        try test(value)
+      }
+
+      do {
+        let attachment = Attachment(value)
+        let value: some Attachable = AnyAttachable(attachment)
+        try test(value)
+      }
+
+#if !SWT_NO_ABI_JSON_SCHEMA
+      do {
+        let attachment = Attachment(value)
+        let value: some Attachable = ABI.EncodedAttachment<ABI.CurrentVersion>(encoding: attachment)
+        try test(value)
+      }
+#endif
+    }
+
     @Test func uint8Array() throws {
       let value: [UInt8] = Array(expectedValue.utf8)
       try test(value)
