@@ -94,13 +94,17 @@ extension _AttachableEncodableWrapper: AttachableWrapper {
 
     // JSONEncoder and PropertyListEncoder both produce Data, which can directly
     // produce an AttachableSpan for us. Other ContiguousBytes-conforming types
-    // (if any apply!) may or may not have a Span property and must be copied.
-    guard let buffer = buffer as? Data else {
-      let buffer = buffer.withUnsafeBytes { ContiguousArray($0) }
+    // (if any apply!) may or may not have a `span` property and must be copied.
+    if let buffer = buffer as? Data {
       return AttachableSpan(viewing: buffer)
     }
-
-    return AttachableSpan(viewing: buffer)
+#if !hasFeature(Embedded)
+    if let buffer = buffer as? any Collection<UInt8> {
+      return AttachableSpan(viewing: buffer)
+    }
+#endif
+    let bufferCopy = buffer.withUnsafeBytes { ContiguousArray($0) }
+    return AttachableSpan(viewing: bufferCopy)
   }
 
   public borrowing func preferredName(for attachment: borrowing Attachment<_AttachableEncodableWrapper>, basedOn suggestedName: String) -> String {

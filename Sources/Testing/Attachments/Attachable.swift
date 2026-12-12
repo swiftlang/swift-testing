@@ -184,9 +184,15 @@ extension Attachable where Self: ~Copyable {
   @available(*, deprecated, message: "Implement 'span(for:)' instead of 'withUnsafeBytes(for:_:)'.")
   @_documentation(visibility: private)
   @_lifetime(borrow self)
-  public borrowing func span(for attachment: borrowing Attachment<Self>) throws(AttachableSpanFailure) -> AttachableSpan where AttachableSpanFailure == any Error {
-    let bytes = try withUnsafeBytes(for: attachment) { ContiguousArray($0) }
-    return AttachableSpan(viewing: bytes)
+  public borrowing func span(for attachment: borrowing Attachment<Self>) throws(AttachableSpanFailure) -> AttachableSpan {
+    do {
+      let bytes = try withUnsafeBytes(for: attachment) { ContiguousArray($0) }
+      return AttachableSpan(viewing: bytes)
+    } catch let error as AttachableSpanFailure {
+      throw error
+    } catch {
+      fatalError("Unexpected error of type '\(type(of: error))' caught when calling '\(Self.self).withUnsafeBytes(for:_:)'.")
+    }
   }
 
   /// @Metadata {

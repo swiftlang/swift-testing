@@ -168,8 +168,14 @@ extension AttachableAsImage {
   @available(*, deprecated, message: "Implement 'span(as:)' instead of 'withUnsafeBytes(as:_:)'.")
   @_documentation(visibility: private)
   @_lifetime(borrow self)
-  public borrowing func span(as imageFormat: AttachableImageFormat) throws(any Error) -> AttachableSpan where AttachableSpanFailure == any Error {
-    let bytes = try withUnsafeBytes(as: imageFormat) { ContiguousArray($0) }
-    return AttachableSpan(viewing: bytes)
+  public borrowing func span(as imageFormat: AttachableImageFormat) throws(AttachableSpanFailure) -> AttachableSpan {
+    do {
+      let bytes = try withUnsafeBytes(as: imageFormat) { ContiguousArray($0) }
+      return AttachableSpan(viewing: bytes)
+    } catch let error as AttachableSpanFailure {
+      throw error
+    } catch {
+      fatalError("Unexpected error of type '\(type(of: error))' caught when calling '\(Self.self).withUnsafeBytes(as:_:)'.")
+    }
   }
 }
