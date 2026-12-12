@@ -33,7 +33,8 @@ public struct AttachableSpan: ~Escapable {
     /// The attachable span wraps a `UTF8Span`.
     case utf8Span(UTF8Span)
 
-    case collection(any Collection<UInt8>)
+    /// The attachable span wraps a collection with a `span` property.
+    case collection(any _ContiguousCollection<UInt8>)
   }
 
   /// The kind of attachable span.
@@ -84,28 +85,7 @@ public struct AttachableSpan: ~Escapable {
       case let .utf8Span(span):
         yield span.span
       case let .collection(collection):
-        // TODO: adopt some sort of `SpannableCollection` protocol here if the stdlib adds one
-        if let collection = collection as? [UInt8] {
-          yield collection.span
-        } else if let collection = collection as? ArraySlice<UInt8> {
-          yield collection.span
-        } else if let collection = collection as? ContiguousArray<UInt8> {
-          yield collection.span
-        } else if let collection = collection as? String.UTF8View {
-          yield collection.span
-        } else if let collection = collection as? Substring.UTF8View {
-          yield collection.span
-        } else {
-#if !SWT_NO_FOUNDATION
-          if let collection = collection as? Data {
-            yield collection.span
-            return
-          }
-#endif
-          // Make a deep copy of the collection.
-          let collection = ContiguousArray(collection)
-          yield collection.span
-        }
+        yield collection.span
       }
     }
   }
@@ -190,6 +170,44 @@ extension AttachableSpan {
   /// a view into the copy instead.
   @_lifetime(immortal)
   public init(viewing bytes: some Collection<UInt8>) {
-    _kind = .collection(bytes)
+#if !hasFeature(Embedded)
+    if let bytes = bytes as? any _ContiguousCollection<UInt8> {
+      _kind = .collection(bytes)
+    } else {
+      _kind = .collection(ContiguousArray(bytes))
+    }
+#else
+    _kind = .collection(ContiguousArray(bytes))
+#endif
   }
 }
+
+// MARK: - Collection viewing
+
+#if !hasFeature(Embedded)
+/// A protocol that describes a collection type we know has a `span` property.
+@available(_spanAPI, *)
+private protocol _ContiguousCollection<Element>: Collection {
+  var span: Span<Element> { @_lifetime(borrow self) borrowing get }
+}
+
+@available(_spanAPI, *)
+extension Array: _ContiguousCollection {}
+
+@available(_spanAPI, *)
+extension ArraySlice: _ContiguousCollection {}
+
+@available(_spanAPI, *)
+extension ContiguousArray: _ContiguousCollection {}
+
+@available(_spanAPI, *)
+extension String.UTF8View: _ContiguousCollection {}
+
+@available(_spanAPI, *)
+extension Substring.UTF8View: _ContiguousCollection {}
+
+#if !SWT_NO_FOUNDATION
+@available(_spanAPI, *)
+extension Data: _ContiguousCollection {}
+#endif
+#endif
