@@ -46,10 +46,9 @@ public final class _AttachableImageWrapper<Image>: Sendable where Image: Attacha
   @available(_spanAPI, *)
   @_lifetime(borrow self)
   package func span(as imageFormat: AttachableImageFormat) throws(Image.AttachableSpanFailure) -> AttachableSpan {
-    let result = try wrappedValue.span(as: imageFormat)
-
     // The compiler cannot see that the lifetime of `wrappedValue` is bound to
     // that of `self`, so we must use `_overrideLifetime()` to show it.
-    return _overrideLifetime(result, borrowing: self)
+    let wrappedValue = wrappedValue
+    return unsafe try _overrideLifetime(wrappedValue.span(as: imageFormat), borrowing: self)
   }
 }

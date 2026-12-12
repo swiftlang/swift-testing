@@ -137,11 +137,13 @@ extension ABI.EncodedAttachment: JSON.Encodable {
         result["path"] = path.jsonValue(in: context)
       } else if V.includesExperimentalFields {
         do {
-          // Always use `withUnsafeBytes(for:_:)` rather than `span(for:)` here
-          // because third-party `Attachable` types may not have implemented the
-          // latter yet and the default implementation must impose a copy.
-          @diagnose(DeprecatedDeclaration, as: ignored)
-          let _ = try attachment.withUnsafeBytes(encodeBytes)
+          if attachment.useAttachmentSpanIfAvailable, #available(_spanAPI, *) {
+            let span = try attachment.span
+            span.withUnsafeBytes(encodeBytes)
+          } else {
+            @diagnose(DeprecatedDeclaration, as: ignored)
+            let _ = try attachment.withUnsafeBytes(encodeBytes)
+          }
         } catch {
           // An error occurred while serializing the attachment. Encode it
           // separately for recovery on the calling side.
@@ -236,7 +238,7 @@ extension ABI.EncodedAttachment: Attachable {
     case let .abstract(attachment):
       // The compiler cannot see that the lifetime of `attachment.span` is bound
       // to that of `self`, so we must use `_overrideLifetime()` to show it.
-      return try _overrideLifetime(attachment.span, borrowing: self)
+      return unsafe try _overrideLifetime(attachment.span, borrowing: self)
     case let .error(error):
       throw error
     }

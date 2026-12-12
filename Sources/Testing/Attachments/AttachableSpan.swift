@@ -26,7 +26,7 @@ private import Foundation
 @available(_spanAPI, *)
 public struct AttachableSpan: ~Escapable {
   /// The value that owns the underlying span, if any.
-  private var _owner: Any?
+  private var _owner: Any
 
   /// An enumeration describing the possible kinds of attachable span.
   private enum _Kind: ~Escapable {
@@ -59,6 +59,7 @@ public struct AttachableSpan: ~Escapable {
   /// of `span`.
   @_lifetime(copy span)
   public init(viewing span: Span<UInt8>) {
+    _owner = ()
     _kind = .span(span)
   }
 
@@ -72,6 +73,7 @@ public struct AttachableSpan: ~Escapable {
   /// of `span`.
   @_lifetime(copy span)
   public init(viewing span: UTF8Span) {
+    _owner = ()
     _kind = .utf8Span(span)
   }
 
@@ -87,6 +89,7 @@ public struct AttachableSpan: ~Escapable {
   /// whose type must conform to `Escapable`, so its lifetime is unbounded.
   @_lifetime(immortal)
   package init<T>(owner: consuming T, makingSpanWith makeSpan: @escaping @_lifetime(borrow owner) (_ owner: borrowing T) -> Span<UInt8>) where T: Escapable {
+    _owner = owner
     _kind = .closure { owner in
       guard owner is T else {
         preconditionFailure("Attempted to get a span for 'AttachableSpan' dynamically, but it was an instance of an unexpected type. \(fileABugMessage)")
@@ -94,7 +97,8 @@ public struct AttachableSpan: ~Escapable {
 
       // The compiler cannot see that the lifetime of `owner as! T` is equal to
       // that of `owner`, so we must use `_overrideLifetime()` to show it.
-      return _overrideLifetime(makeSpan(owner as! T), borrowing: owner)
+			let ownerAlias = owner as! T
+      return unsafe _overrideLifetime(makeSpan(ownerAlias), borrowing: owner)
     }
   }
 
@@ -110,7 +114,7 @@ public struct AttachableSpan: ~Escapable {
       case let .utf8Span(span):
         return span.span
       case let .closure(makeSpan):
-        return makeSpan(_owner!)
+        return makeSpan(_owner)
       }
     }
   }
@@ -202,14 +206,25 @@ extension AttachableSpan {
       self.init(owner: bytes) { $0.span }
     } else if let bytes = bytes as? ContiguousArray<UInt8> {
       self.init(owner: bytes) { $0.span }
+    } else if let bytes = bytes as? String.UTF8View {
+      self.init(owner: bytes) { bytes in
+        // BUG: rdar://NNNNNNNNNN
+        unsafe _overrideLifetime(bytes.span, copying: ())
+      }
+    } else if let bytes = bytes as? Substring.UTF8View {
+      self.init(owner: bytes) { bytes in
+        // BUG: rdar://NNNNNNNNNN
+        unsafe _overrideLifetime(bytes.span, copying: ())
+      }
     } else {
 #if !SWT_NO_FOUNDATION
       if let bytes = bytes as? Data {
         self.init(owner: bytes) { bytes in
+          // BUG: rdar://NNNNNNNNNN
           // BUG: the compiler does not see the lifetime of Data.span as bound
           // to the Data instance even though it is declared the same way as
           // Array.span etc.
-          _overrideLifetime(bytes.span, copying: ())
+          unsafe _overrideLifetime(bytes.span, copying: ())
         }
         return
       }
