@@ -647,51 +647,60 @@ struct AttachmentTests {
 extension AttachmentTests {
   @Suite("Built-in conformances")
   struct BuiltInConformances {
+    var expectedValue = "abc123"
+
     func test(_ value: some Attachable) throws {
-      #expect(value.estimatedAttachmentByteCount == 6)
+      let expectedCount = expectedValue.utf8.count
+      #expect(value.estimatedAttachmentByteCount == expectedCount)
       let attachment = Attachment(value)
       try attachment.withUnsafeBytes { buffer in
-        #expect(buffer.elementsEqual("abc123".utf8))
-        #expect(buffer.count == 6)
+        #expect(buffer.elementsEqual(expectedValue.utf8))
+        #expect(buffer.count == expectedCount)
       }
 
       if #available(_spanAPI, *) {
         let span = try attachment.span
         span.withUnsafeBytes { buffer in
-          #expect(buffer.elementsEqual("abc123".utf8))
-          #expect(buffer.count == 6)
+          #expect(buffer.elementsEqual(expectedValue.utf8))
+          #expect(buffer.count == expectedCount)
         }
       }
     }
 
     @Test func uint8Array() throws {
-      let value: [UInt8] = Array("abc123".utf8)
+      let value: [UInt8] = Array(expectedValue.utf8)
       try test(value)
     }
 
     @Test func uint8ContiguousArray() throws {
-      let value: ContiguousArray<UInt8> = ContiguousArray("abc123".utf8)
+      let value: ContiguousArray<UInt8> = ContiguousArray(expectedValue.utf8)
       try test(value)
     }
 
     @Test func uint8ArraySlice() throws {
-      let value: ArraySlice<UInt8> = Array("abc123".utf8)[...]
+      let value: ArraySlice<UInt8> = Array(expectedValue.utf8)[...]
       try test(value)
     }
 
     @Test func string() throws {
-      let value = "abc123"
+      let value = expectedValue
       try test(value)
     }
 
     @Test func substring() throws {
-      let value: Substring = "abc123"[...]
+      let value: Substring = expectedValue[...]
       try test(value)
     }
 
 #if !SWT_NO_FOUNDATION && canImport(_Testing_Foundation)
-    @Test func data() throws {
-      let value = try #require("abc123".data(using: .utf8))
+    @Test func inlineData() throws {
+      let value = try #require(expectedValue.data(using: .utf8))
+      try test(value)
+    }
+
+    @Test mutating func largeData() throws {
+      expectedValue = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789"
+      let value = try #require(expectedValue.data(using: .utf8))
       try test(value)
     }
 #endif

@@ -86,8 +86,8 @@ public struct AttachableSpan: ~Escapable {
   @_lifetime(immortal)
   private init<T>(_owner owner: consuming T, makingSpanWith makeSpan: @escaping @_lifetime(borrow owner) (_ owner: borrowing T) -> Span<UInt8>) where T: Escapable {
     _kind = .closure { [owner] attachableSpan in
-      // The compiler cannot see that the lifetime of `ownerAlias` is equal to
-      // that of `owner`, so we must use `_overrideLifetime()` to show it.
+      // The compiler cannot see that the lifetime of `owner` is equal to that
+      // of `attachableSpan`, so we must use `_overrideLifetime()` to show it.
       unsafe _overrideLifetime(makeSpan(owner), borrowing: attachableSpan)
     }
   }
@@ -214,7 +214,7 @@ extension AttachableSpan {
           // BUG: the compiler does not see the lifetime of Data.span as bound
           // to the Data instance even though it is declared the same way as
           // Array.span etc.
-          return unsafe _overrideLifetime(Span(viewing: bytes.bytes), copying: ())
+          unsafe _overrideLifetime(bytes.span, copying: ())
         }
         return
       }
