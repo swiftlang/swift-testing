@@ -654,6 +654,14 @@ extension AttachmentTests {
         #expect(buffer.elementsEqual("abc123".utf8))
         #expect(buffer.count == 6)
       }
+
+      if #available(_spanAPI, *) {
+        let span = try attachment.span
+        span.withUnsafeBytes { buffer in
+          #expect(buffer.elementsEqual("abc123".utf8))
+          #expect(buffer.count == 6)
+        }
+      }
     }
 
     @Test func uint8Array() throws {
