@@ -30,11 +30,8 @@ public struct AttachableSpan: ~Escapable {
     /// The attachable span wraps a plain `Span`.
     case span(Span<UInt8>)
 
-    /// The attachable span wraps a `UTF8Span`.
-    case utf8Span(UTF8Span)
-
     /// The attachable span wraps a collection with a `span` property.
-    case collection(any _ContiguousCollection<UInt8>)
+    case collection(any ContiguousCollection<UInt8>)
   }
 
   /// The kind of attachable span.
@@ -70,7 +67,7 @@ public struct AttachableSpan: ~Escapable {
   /// of `span`.
   @_lifetime(copy span)
   public init(viewing span: UTF8Span) {
-    _kind = .utf8Span(span)
+    self.init(viewing: span.span)
   }
 
   /// An instance of [`Span`](https://developer.apple.com/documentation/swift/span)
@@ -82,8 +79,6 @@ public struct AttachableSpan: ~Escapable {
       switch _kind {
       case let .span(span):
         yield span
-      case let .utf8Span(span):
-        yield span.span
       case let .collection(collection):
         yield collection.span
       }
@@ -171,7 +166,7 @@ extension AttachableSpan {
   @_lifetime(immortal)
   public init(viewing bytes: some Collection<UInt8>) {
 #if !hasFeature(Embedded)
-    if let bytes = bytes as? any _ContiguousCollection<UInt8> {
+    if let bytes = bytes as? any ContiguousCollection<UInt8> {
       _kind = .collection(bytes)
     } else {
       _kind = .collection(ContiguousArray(bytes))
@@ -180,34 +175,46 @@ extension AttachableSpan {
     _kind = .collection(ContiguousArray(bytes))
 #endif
   }
+
+  /// Construct an instance of this type that views the given collection's
+  /// underlying contiguous memory.
+  ///
+  /// - Parameters:
+  ///   - bytes: The collection to view.
+  ///
+  /// This initializer views the contiguous storage of `bytes` directly.
+  @_lifetime(immortal)
+  init(viewing bytes: some Collection<UInt8> & ContiguousCollection<UInt8>) {
+    _kind = .collection(bytes)
+  }
 }
 
 // MARK: - Collection viewing
 
-#if !hasFeature(Embedded)
 /// A protocol that describes a collection type we know has a `span` property.
+///
+/// This protocol is not part of the public interface of the testing library.
 @available(_spanAPI, *)
-private protocol _ContiguousCollection<Element>: Collection {
+protocol ContiguousCollection<Element>: Collection {
   var span: Span<Element> { @_lifetime(borrow self) borrowing get }
 }
 
 @available(_spanAPI, *)
-extension Array: _ContiguousCollection {}
+extension Array: ContiguousCollection {}
 
 @available(_spanAPI, *)
-extension ArraySlice: _ContiguousCollection {}
+extension ArraySlice: ContiguousCollection {}
 
 @available(_spanAPI, *)
-extension ContiguousArray: _ContiguousCollection {}
+extension ContiguousArray: ContiguousCollection {}
 
 @available(_spanAPI, *)
-extension String.UTF8View: _ContiguousCollection {}
+extension String.UTF8View: ContiguousCollection {}
 
 @available(_spanAPI, *)
-extension Substring.UTF8View: _ContiguousCollection {}
+extension Substring.UTF8View: ContiguousCollection {}
 
 #if !SWT_NO_FOUNDATION
 @available(_spanAPI, *)
-extension Data: _ContiguousCollection {}
-#endif
+extension Data: ContiguousCollection {}
 #endif
