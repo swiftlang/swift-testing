@@ -90,6 +90,17 @@ extension Atomic where Value == CInt {
     let exchanged = swt_atomicCompareExchange(_address, &expected, desired)
     return (exchanged, expected)
   }
+
+  @discardableResult
+  func add(_ operand: Value, ordering: Ordering) -> (oldValue: Value, newValue: Value) {
+    while true {
+      let oldValue = load(ordering: ordering)
+      let newValue = oldValue + operand
+      if compareExchange(expected: oldValue, desired: newValue, ordering: ordering).exchanged {
+        return (oldValue, newValue)
+      }
+    }
+  }
 }
 
 // MARK: - Atomic<Int>

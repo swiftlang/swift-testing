@@ -172,6 +172,22 @@ public struct Event: Sendable {
   /// The kind of event.
   public var kind: Kind
 
+#if os(anyAppleOS)
+  /// Storage for ``id``.
+  ///
+  /// This value is stored as an existential instead of a single integer because
+  /// stored properties cannot have conditional availability in Swift.
+  var _id: (any Sendable)? = {
+    guard #available(_uint128API, *) else {
+      return nil
+    }
+    return ID.next()
+  }()
+#else
+  /// Storage for ``id``.
+  var _id = ID.next()
+#endif
+
   /// The ID of the test for which this event occurred, if any.
   ///
   /// If an event occurred independently of any test, or if the running test
