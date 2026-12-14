@@ -1115,6 +1115,18 @@ extension AttachmentTests {
   }
 #endif
 
+  @Test("The estimated size of a byte array is accurate")
+  func estimatedJSONByteCountForByteArray() {
+    let context = JSON.EncodingContext()
+
+    let byte = UInt8(100)
+    #expect(byte.jsonValue(in: context).estimatedByteCount == 3)
+    
+    let array = [UInt8](0 ... .max)
+    let jsonValue = array.jsonValue(in: context)
+    #expect(jsonValue.estimatedByteCount < MemoryLayout<JSON.Number.UnsignedInteger>.stride * array.count)
+  }
+
   @Test("Decoding an encoded attachment with bytes (experimental)")
   func decodingAnEncodedAttachmentWithBytes() throws {
     let json = #"{"_bytes": "YWJjMTIz"}"#

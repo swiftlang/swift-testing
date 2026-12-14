@@ -297,7 +297,15 @@ extension Bool {
   ([:], [:], 123, false), ([:], [:], 123, false), ([:], [:], 123, false),
   ([:], [:], 123, false), ([:], [:], 123, false), ([:], [:], 123, false),
 ])
-func `Very long arrays type-check correctly`(a: [String: String], b: [String: String], c: Int, d: Bool!) {}
+func `Very long arrays type-check correctly (desugared)`(a: [String: String], b: [String: String], c: Int, d: Bool!) {}
+
+@Test(.hidden, arguments: [
+  ( 1, [ 1: 1]), ( 2, [ 2: 2]), ( 3, [ 3: 3]), ( 4, [ 4: 4]), ( 5, [ 5: 5]),
+  ( 6, [ 6: 6]), ( 7, [ 7: 7]), ( 8, [ 8: 8]), ( 9, [ 9: 9]), (10, [10:10]),
+  (11, [11:11]), (12, [12:12]), (13, [13:13]), (14, [14:14]), (15, [15:15]),
+  (16, [16:16]), (17, [17:17]), (18, [18:18]), (19, [19:19]), (20, [20:20]),
+], [1, 2, 3])
+func `Very long arrays type-check correctly (not desugared)`(a: (Int, [Int: Int]), b: Int) {}
 
 @Test(.hidden, arguments: [({ @Sendable in }, 0)])
 func `Tests with arguments of attributed type (AttributedTypeSyntax) parse correctly`(a: @Sendable () -> Void, b: borrowing Int) {}

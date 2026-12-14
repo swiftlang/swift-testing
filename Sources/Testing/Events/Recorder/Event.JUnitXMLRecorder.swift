@@ -147,7 +147,7 @@ extension Event.JUnitXMLRecorder {
       if issue.isKnown || issue.severity < .error {
         return nil
       }
-      if let test {
+      if let test, !test.isSuite {
         _withLockedTestData(for: test, event: event) { testData in
           testData?.issues.append(issue)
         }

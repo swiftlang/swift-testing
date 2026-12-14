@@ -35,8 +35,8 @@ SWIFT_TESTING_WEAK bool _swift_testing_getDurationSinceSystemEpoch(swift_testing
   int64_t seconds = 0;
   int64_t nanoseconds = 0;
   _swift_clockSuspending_getTime(&seconds, &nanoseconds);
-  outDuration->seconds = seconds;
-  outDuration->nanoseconds = nanoseconds;
+  outDuration->seconds = (uint32_t)seconds;
+  outDuration->nanoseconds = (uint32_t)nanoseconds;
   return true;
 }
 
