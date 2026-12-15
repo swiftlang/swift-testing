@@ -187,7 +187,7 @@ extension Event {
   private static let _installFallbackEventHandler: Bool = {
     #if !SWT_NO_INTEROP
     if Interop.Mode.current.requiresInstallation {
-      return _swift_testing_installFallbackEventHandler(Self._ourFallbackEventHandler)
+      return _swift_testing_installFallbackEventHandler(unsafe Self._ourFallbackEventHandler)
     }
     #endif
     return false
@@ -245,7 +245,7 @@ extension Event {
     let fallbackEventHandlerAddress = unsafe castCFunction(fallbackEventHandler, to: UnsafeRawPointer.self)
     let ourFallbackEventHandlerAddress = unsafe castCFunction(
       Self._ourFallbackEventHandler, to: UnsafeRawPointer.self)
-    if fallbackEventHandlerAddress == ourFallbackEventHandlerAddress {
+    if unsafe fallbackEventHandlerAddress == ourFallbackEventHandlerAddress {
       // The fallback event handler belongs to Swift Testing, so we don't want
       // to call it on our own behalf.
       return nil
@@ -256,7 +256,7 @@ extension Event {
     return abiVersion.encodingEventHandler(encodeAsJSONLines: false) { recordJSON in
       recordJSON.withUnsafeBufferPointer { recordJSON in
         if let recordJSONBaseAddress = recordJSON.baseAddress {
-          fallbackEventHandler(
+          unsafe fallbackEventHandler(
             String(describing: abiVersion.versionNumber),
             recordJSONBaseAddress,
             recordJSON.count,
