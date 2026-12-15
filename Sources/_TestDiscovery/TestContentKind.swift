@@ -60,9 +60,9 @@ extension TestContentKind: Codable {}
 
 extension TestContentKind: ExpressibleByStringLiteral, ExpressibleByIntegerLiteral {
   @inlinable public init(stringLiteral stringValue: StaticString) {
-    let rawValue = stringValue.withUTF8Buffer { stringValue in
-      precondition(stringValue.count == MemoryLayout<UInt32>.stride, #""\#(stringValue)".utf8CodeUnitCount = \#(stringValue.count), expected \#(MemoryLayout<UInt32>.stride)"#)
-      let bigEndian = UnsafeRawBufferPointer(stringValue).loadUnaligned(as: UInt32.self)
+    let rawValue = stringValue.withUTF8Buffer { utf8 in
+      precondition(utf8.count == MemoryLayout<UInt32>.stride, #""\#(stringValue)".utf8CodeUnitCount = \#(utf8.count), expected \#(MemoryLayout<UInt32>.stride)"#)
+      let bigEndian = unsafe UnsafeRawBufferPointer(utf8).loadUnaligned(as: UInt32.self)
       return UInt32(bigEndian: bigEndian)
     }
     self.init(rawValue: rawValue)
@@ -86,10 +86,10 @@ extension TestContentKind: CustomStringConvertible {
         Unicode.ASCII.isASCII(byte) && byte >= 0x20 && byte < 0x7F
       }
 
-      guard bytes.allSatisfy(isPrintableASCII) else {
+      guard unsafe bytes.allSatisfy(isPrintableASCII) else {
         return nil
       }
-      return String(decoding: bytes, as: Unicode.ASCII.self)
+      return unsafe String(decoding: bytes, as: Unicode.ASCII.self)
     }
   }
 
