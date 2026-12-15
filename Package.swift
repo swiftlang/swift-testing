@@ -176,6 +176,7 @@ let package = Package(
       name: "Testing",
       dependencies: [
         "_TestDiscovery",
+        "_TestingAvailability",
         "_TestingInternals",
         "TestingMacros",
       ],
@@ -252,6 +253,11 @@ let package = Package(
 
     // "Support" targets: These targets are not meant to be used directly by
     // test authors.
+
+    // Using "system library" target type to declare a header-only target.
+    .systemLibrary(
+      name: "_TestingAvailability",
+    ),
     .target(
       name: "_TestingInternals",
       dependencies: [
@@ -423,6 +429,8 @@ package.targets.append(contentsOf: [
 // Add package-wide settings to all targets. IMPORTANT: Keep this assignment
 // after all target declarations!
 package.targets = package.targets.map { target in
+  guard target.type != .system else { return target }
+
   var swiftSettings = target.swiftSettings ?? []
   swiftSettings += .packageSettings(for: target)
   target.swiftSettings = swiftSettings
