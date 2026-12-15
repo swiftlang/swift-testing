@@ -12,7 +12,7 @@ internal import _TestingInternals
 
 #if hasFeature(Embedded)
 @c @implementation func _swift_testing_writeToConsole(_ chars: UnsafePointer<UInt8>, _ count: Int) {
-  write(STDERR_FILENO, chars, count)
+  unsafe write(STDERR_FILENO, chars, count)
 }
 
 #if !SWT_NO_ABI_JSON_SCHEMA
@@ -20,17 +20,17 @@ internal import _TestingInternals
   // To avoid maintaining a mapping of paths to files, this implementation only
   // supports writing to the /dev/fd/ virtual filesystem.
   var fd: CInt = -1
-  if 0 == strcmp(path, "/dev/stdout") {
+  if unsafe 0 == strcmp(path, "/dev/stdout") {
     fd = STDOUT_FILENO
-  } else if 0 == strcmp(path, "/dev/stderr") {
+  } else if unsafe 0 == strcmp(path, "/dev/stderr") {
     fd = STDERR_FILENO
   } else {
     // See if it looks like a path in the file descriptor virtual file system.
     let slashDevFD = "/dev/fd/"
-    if 0 == strncmp(path, slashDevFD, strlen(slashDevFD)) {
+    if unsafe 0 == strncmp(path, slashDevFD, strlen(slashDevFD)) {
       var end: UnsafeMutablePointer<CChar>?
-      let longFD = strtol(path + strlen(slashDevFD), &end, 10)
-      guard end?.pointee == 0 else {
+      let longFD = unsafe strtol(path + strlen(slashDevFD), &end, 10)
+      guard unsafe end?.pointee == 0 else {
         return
       }
       fd = CInt(exactly: longFD) ?? -1
@@ -40,14 +40,16 @@ internal import _TestingInternals
     return
   }
 
-  if let terminator {
-    withUnsafeTemporaryAllocation(of: iovec.self, capacity: 2) { vecs in
-      vecs[0] = iovec(iov_base: UnsafeMutableRawPointer(mutating: json), iov_len: count)
-      vecs[1] = iovec(iov_base: UnsafeMutableRawPointer(mutating: terminator), iov_len: 1)
-      writev(fd, vecs.baseAddress!, 2)
+  if let terminator = unsafe terminator {
+    unsafe withTemporaryAllocation(of: iovec.self, capacity: 2) { vecs in
+      unsafe vecs.append(iovec(iov_base: UnsafeMutableRawPointer(mutating: json), iov_len: count))
+      unsafe vecs.append(iovec(iov_base: UnsafeMutableRawPointer(mutating: terminator), iov_len: 1))
+      unsafe vecs.span.withUnsafeBufferPointer { vecs in
+        _ = unsafe writev(fd, vecs.baseAddress!, 2)
+      }
     }
   } else {
-    write(fd, json, count)
+    unsafe write(fd, json, count)
   }
 }
 #endif

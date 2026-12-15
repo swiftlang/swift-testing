@@ -284,24 +284,28 @@ let package = Package(
         "WASI",
         "PicoSDK",
         "EmbeddedPlatformPOSIX+WASI.swift",
-      ]
+      ],
+      swiftSettings: [.strictMemorySafety()]
     ),
     .target(
       name: "EmbeddedPlatformPOSIX+Testing",
       dependencies: ["EmbeddedPlatform+Testing", "_TestingInternals",],
       path: "Sources/Embedded/Platform/POSIX",
-      exclude: ["CMakeLists.txt"]
+      exclude: ["CMakeLists.txt"],
+      swiftSettings: [.strictMemorySafety()]
     ),
     .target(
       name: "EmbeddedPlatformWASI+Testing",
       dependencies: ["EmbeddedPlatform+Testing", "_TestingInternals",],
       path: "Sources/Embedded/Platform/WASI",
-      exclude: ["CMakeLists.txt"]
+      exclude: ["CMakeLists.txt"],
+      swiftSettings: [.strictMemorySafety()]
     ),
     .target(
       name: "EmbeddedPlatformPicoSDK+Testing",
       path: "Sources/Embedded/Platform/PicoSDK",
-      exclude: ["CMakeLists.txt"]
+      exclude: ["CMakeLists.txt"],
+      swiftSettings: [.strictMemorySafety()]
     ),
 
     // Cross-import overlays (not supported by Swift Package Manager)
@@ -401,7 +405,8 @@ let package = Package(
       dependencies: [
         "Testing",
       ],
-      path: "Sources/Embedded/Showcase/Tests"
+      path: "Sources/Embedded/Showcase/Tests",
+      swiftSettings: [.strictMemorySafety()]
     )
   ],
 
