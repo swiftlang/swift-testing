@@ -202,13 +202,13 @@ private func _sectionBounds(_ kind: SectionBounds.Kind) -> [SectionBounds] {
 
       let range = switch unsafe context.pointee.kind {
       case .testContent:
-        sections.swift5_tests
+        unsafe sections.swift5_tests
       }
       let start = unsafe UnsafeRawPointer(bitPattern: range.start)
       let size = Int(clamping: range.length)
       if let start = unsafe start, size > 0 {
         let buffer = unsafe UnsafeRawBufferPointer(start: start, count: size)
-        let sb = SectionBounds(imageAddress: sections.baseAddress, buffer: buffer)
+        let sb = unsafe SectionBounds(imageAddress: sections.baseAddress, buffer: buffer)
 
         unsafe context.pointee.result.append(sb)
       }
@@ -242,7 +242,7 @@ private func _findSection(named sectionName: String, in hModule: HMODULE) -> [Se
       start: swt_IMAGE_FIRST_SECTION(ntHeader),
       count: Int(clamping: max(0, ntHeader.pointee.FileHeader.NumberOfSections))
     )
-    return sectionHeaders.lazy
+    return unsafe sectionHeaders.lazy
       .filter { sectionHeader in
         // FIXME: Handle longer names ("/%u") from string table
         withUnsafeBytes(of: sectionHeader.Name) { thisSectionName in
@@ -265,7 +265,7 @@ private func _findSection(named sectionName: String, in hModule: HMODULE) -> [Se
           let firstPointerValue = unsafe buffer.baseAddress!.loadUnaligned(as: UInt.self)
           let lastPointerValue = unsafe ((buffer.baseAddress! + buffer.count) - MemoryLayout<UInt>.stride).loadUnaligned(as: UInt.self)
           if firstPointerValue == 0 && lastPointerValue == 0 {
-            buffer = unsafe UnsafeRawBufferPointer(
+            unsafe buffer = UnsafeRawBufferPointer(
               rebasing: buffer
                 .dropFirst(MemoryLayout<UInt>.stride)
                 .dropLast(MemoryLayout<UInt>.stride)
@@ -371,7 +371,7 @@ private func _sectionBounds(_ kind: SectionBounds.Kind) -> CollectionOfOne<Secti
     unsafe _testContentSectionBegin ..< _testContentSectionEnd
   }
   let buffer = unsafe UnsafeRawBufferPointer(start: range.lowerBound, count: range.count)
-  let sb = SectionBounds(imageAddress: _imageAddress, buffer: buffer)
+  let sb = unsafe SectionBounds(imageAddress: _imageAddress, buffer: buffer)
   return CollectionOfOne(sb)
 }
 #endif
