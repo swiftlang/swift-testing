@@ -514,6 +514,9 @@ extension Array where Element == PackageDescription.SwiftSetting {
       // Abstraction Layer.
       .enableExperimentalFeature("Extern"),
 
+      // `ConstCell` needed for section bounds discovery.
+      .enableExperimentalFeature("Cells"),
+
       .enableUpcomingFeature("InferIsolatedConformances"),
 
       // When building as a package, the macro plugin always builds as an
