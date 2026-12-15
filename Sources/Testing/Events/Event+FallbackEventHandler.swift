@@ -253,14 +253,16 @@ extension Event {
 
     // Encode the event as JSON and pass it to the handler.
     let abiVersion = ABI.v6_3.self
-    return abiVersion.eventHandler(encodeAsJSONLines: false) { recordJSON in
-      recordJSON.withMemoryRebound(to: UInt8.self) { recordJSON in
-        fallbackEventHandler(
-          String(describing: abiVersion.versionNumber),
-          recordJSON.baseAddress!,
-          recordJSON.count,
-          nil
-        )
+    return abiVersion.encodingEventHandler(encodeAsJSONLines: false) { recordJSON in
+      recordJSON.withUnsafeBufferPointer { recordJSON in
+        if let recordJSONBaseAddress = recordJSON.baseAddress {
+          fallbackEventHandler(
+            String(describing: abiVersion.versionNumber),
+            recordJSONBaseAddress,
+            recordJSON.count,
+            nil
+          )
+        }
       }
     }
   }()

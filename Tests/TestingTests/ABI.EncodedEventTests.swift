@@ -457,9 +457,9 @@ extension `ABI.EncodedEvent Tests`.Messages {
     #expect(ABI.ExperimentalVersion.alwaysEncodeMessagesField)
     #expect(!ABI.ExperimentalVersion.alwaysDecodeMessagesField)
 
-    let eventHandler = ABI.ExperimentalVersion.eventHandler(encodeAsJSONLines: false) { recordJSON in
+    let eventHandler = ABI.ExperimentalVersion.encodingEventHandler(encodeAsJSONLines: false) { recordJSON in
       #expect(throws: Never.self) {
-        let decodedRecord = try JSON.decode(ABI.Record<ABI.ExperimentalVersion>.self, from: Span(viewing: recordJSON.bytes))
+        let decodedRecord = try JSON.decode(ABI.Record<ABI.ExperimentalVersion>.self, from: recordJSON)
         guard case let .event(decodedEvent) = decodedRecord.kind else {
           Issue.record("Got the wrong kind '\(decodedRecord.kind)' of record back when encoding an event.")
           return
