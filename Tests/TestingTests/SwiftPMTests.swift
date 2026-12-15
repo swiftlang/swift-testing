@@ -711,7 +711,7 @@ struct SwiftPMTests {
   func getVersionFromRecordJSON() throws {
     var json = #"{ "kind": "test", "version": "1.2.3", "payload": {} }"#
     let versionNumber = try json.withUTF8 { json in
-      try ABI.VersionNumber(fromRecordJSON: UnsafeRawBufferPointer(json))
+      try ABI.VersionNumber(fromRecordJSON: json.span)
     }
     #expect(versionNumber == ABI.VersionNumber(1, 2, 3))
   }
