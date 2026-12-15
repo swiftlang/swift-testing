@@ -42,13 +42,22 @@ extension _AttachableImageWrapper: Attachable, AttachableWrapper where Image: At
     return encodingQuality < 1.0 ? .jpeg : .png
   }
 
+  /// @Comment {
+  ///   This function is considered memory-safe because its implementation
+  ///   simply calls through to the attachable image's implementation of
+  ///   ``Attachable/withUnsafeBytes(as:_:)``, and so has no opportunity to
+  ///   perform unsafe operations. The implementation of that function may or
+  ///   may not be safe, however.
+  /// }
+  ///
   /// @Metadata {
   ///   @Available(Swift, introduced: 6.3)
   ///   @Available(Xcode, introduced: 26.4)
   /// }
+  @safe
   public func withUnsafeBytes<R>(for attachment: borrowing Attachment<_AttachableImageWrapper>, _ body: (UnsafeRawBufferPointer) throws(any Error) -> R) throws(any Error) -> R {
     let imageFormat = _imageFormat(forPreferredName: attachment.preferredName)
-    return try wrappedValue.withUnsafeBytes(as: imageFormat, body)
+    return unsafe try wrappedValue.withUnsafeBytes(as: imageFormat, body)
   }
 
   /// @Metadata {
