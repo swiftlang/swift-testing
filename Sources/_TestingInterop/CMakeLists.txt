@@ -20,6 +20,7 @@ if(NOT BUILD_SHARED_LIBS)
 endif()
 target_compile_options(_TestingInterop PRIVATE
   -enable-library-evolution
+  -strict-memory-safety
   -emit-module-interface -emit-module-interface-path $<TARGET_PROPERTY:_TestingInterop,Swift_MODULE_DIRECTORY>/_TestingInterop.swiftinterface)
 
 _swift_testing_install_target(_TestingInterop)
