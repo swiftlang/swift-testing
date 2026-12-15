@@ -59,9 +59,9 @@ extension ABI {
     ///
     /// You can use this event handler with ``Configuration/eventHandler`` to
     /// automatically transform instances of ``Event`` to JSON.
-    static func eventHandler(
+    static func encodingEventHandler(
       encodeAsJSONLines: Bool,
-      forwardingTo recordHandler: @escaping @Sendable (_ recordJSON: UnsafeRawBufferPointer) -> Void
+      forwardingTo recordHandler: @escaping @Sendable (_ recordJSON: borrowing Span<UInt8>) -> Void
     ) -> Event.Handler
 #endif
   }
@@ -397,6 +397,18 @@ extension ABI.Version {
   @available(*, deprecated, message: "Pass an instance of 'Span<UInt8>' instead of 'UnsafeRawBufferPointer'.")
   @unsafe public static func decodeEvent(fromRecordJSON recordJSON: UnsafeRawBufferPointer, in context: inout ABI.Context) -> (event: Event, context: Event.Context)? {
     decodeEvent(fromRecordJSON: Span(viewing: recordJSON.bytes), in: &context)
+  }
+
+  @available(*, deprecated, message: "Use 'encodingEventHandler(encodeAsJSONLines:forwardingTo:)' instead.")
+  @safe public static func eventHandler(
+    encodeAsJSONLines: Bool,
+    forwardingTo recordHandler: @escaping @Sendable (_ recordJSON: UnsafeRawBufferPointer) -> Void
+  ) -> Event.Handler {
+    encodingEventHandler(encodeAsJSONLines: encodeAsJSONLines) { recordJSON in
+      recordJSON.withUnsafeBytes { recordJSON in
+        recordHandler(recordJSON)
+      }
+    }
   }
 }
 #endif

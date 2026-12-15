@@ -54,24 +54,18 @@ extension ABI.Version {
     }
   }
 
-  public static func eventHandler(
+  public static func encodingEventHandler(
     encodeAsJSONLines: Bool,
-    forwardingTo recordHandler: @escaping @Sendable (_ recordJSON: UnsafeRawBufferPointer) -> Void
+    forwardingTo recordHandler: @escaping @Sendable (_ recordJSON: borrowing Span<UInt8>) -> Void
   ) -> Event.Handler {
     // Encode as JSON Lines if requested.
     var recordHandlerCopy = recordHandler
     if encodeAsJSONLines {
-      recordHandlerCopy = { recordJSON in
-        JSON.asJSONLine(Span(viewing: recordJSON.bytes)) { recordJSON in
-          recordJSON.withUnsafeBytes(recordHandler)
-        }
-      }
+      recordHandlerCopy = { JSON.asJSONLine($0, recordHandler) }
     }
 
     return eventHandler { [recordHandler = recordHandlerCopy] record in
-      try? JSON.withEncoding(of: record) { recordJSON in
-        recordJSON.withUnsafeBytes(recordHandler)
-      }
+      try? JSON.withEncoding(of: record, recordHandler)
     }
   }
 }
@@ -86,9 +80,9 @@ extension ABI.Xcode16 {
     preconditionFailure("Attempted to create an ABI.Record-generating event handler for the Xcode 16 compatibility path.")
   }
 
-  static func eventHandler(
+  static func encodingEventHandler(
     encodeAsJSONLines: Bool,
-    forwardingTo recordHandler: @escaping @Sendable (_ recordJSON: UnsafeRawBufferPointer) -> Void
+    forwardingTo recordHandler: @escaping @Sendable (_ recordJSON: borrowing Span<UInt8>) -> Void
   ) -> Event.Handler {
     return { event, context in
       switch event.kind {
@@ -109,9 +103,7 @@ extension ABI.Xcode16 {
         event: Event.Snapshot(snapshotting: event),
         eventContext: Event.Context.Snapshot(snapshotting: context)
       )
-      try? JSON.withEncoding(of: snapshot) { eventAndContextJSON in
-        eventAndContextJSON.withUnsafeBytes(recordHandler)
-      }
+      try? JSON.withEncoding(of: snapshot, recordHandler)
     }
   }
 }
