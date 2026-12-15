@@ -37,6 +37,20 @@ extension JSON {
     /// - Parameters:
     ///   - value: The represented floating-point value.
     case floatingPoint(_ value: FloatingPoint)
+
+    /// A byte.
+    ///
+    /// - Parameters:
+    ///   - value: The represented integer value.
+    ///
+    /// This case is provided as an optimization for code that needs to encode
+    /// sequences of bytes so that, when an instance of this case is encoded, it
+    /// requires less temporary memory than would be required for instances of
+    /// case ``unsignedInteger(_:)``.
+    ///
+    /// The actual encoded form of an instance of this case is the same as for
+    /// an instance of case ``unsignedInteger(_:)``.
+    case byte(_ value: UInt8)
   }
 
   /// A type representing any value that can be encoded as JSON.
@@ -140,12 +154,14 @@ extension JSON {
     in context: JSON.EncodingContext = JSON.EncodingContext(),
     _ body: (UnsafeRawBufferPointer) throws(E) -> R
   ) throws(any Error) -> R {
-    var buffer = [UInt8]()
-    try value.jsonValue(in: context).encode(in: context, into: &buffer)
+    let value = try value.jsonValue(in: context)
 
-    return try buffer.withUnsafeBytes { json in
-      return try body(json)
-    }
+    let estimatedByteCount = value.estimatedByteCount
+    var buffer = [UInt8]()
+    buffer.reserveCapacity(estimatedByteCount)
+    try value.encode(in: context, into: &buffer)
+
+    return try buffer.withUnsafeBytes(body)
   }
 
 #if !SWT_NO_CODABLE
@@ -181,12 +197,12 @@ extension JSON.EncodingError: CustomStringConvertible {}
 
 extension JSON.Value {
   /// Constants for JSON keywords.
-  private static let _true = Array("true".utf8)
-  private static let _false = Array("false".utf8)
-  private static let _null = Array("null".utf8)
-  private static let _positiveInfinity = Array(#""\#(JSON.positiveInfinityString)""#.utf8)
-  private static let _negativeInfinity = Array(#""\#(JSON.negativeInfinityString)""#.utf8)
-  private static let _nan = Array(#""\#(JSON.nanString)""#.utf8)
+  fileprivate static let trueRepresentation = Array("true".utf8)
+  fileprivate static let falseRepresentation = Array("false".utf8)
+  fileprivate static let nullRepresentation = Array("null".utf8)
+  fileprivate static let positiveInfinityRepresentation = Array(#""\#(JSON.positiveInfinityString)""#.utf8)
+  fileprivate static let negativeInfinityRepresentation = Array(#""\#(JSON.negativeInfinityString)""#.utf8)
+  fileprivate static let nanRepresentation = Array(#""\#(JSON.nanString)""#.utf8)
 
   /// Encode the given string and append it to the given buffer.
   ///
@@ -292,15 +308,17 @@ extension JSON.Value {
         guard context.encodesNonConformingFloatingPointValues else {
           throw JSON.EncodingError(description: "JSON does not support encoding NaN values by default.")
         }
-        buffer += Self._nan
+        buffer += Self.nanRepresentation
       } else if value.isInfinite {
         guard context.encodesNonConformingFloatingPointValues else {
           throw JSON.EncodingError(description: "JSON does not support encoding infinite values by default.")
         }
-        buffer += value > 0 ? Self._positiveInfinity : Self._negativeInfinity
+        buffer += value > 0 ? Self.positiveInfinityRepresentation : Self.negativeInfinityRepresentation
       } else {
         buffer += String(describing: value).utf8
       }
+    case let .byte(byte):
+      try _encode(.unsignedInteger(JSON.Number.UnsignedInteger(byte)), in: context, into: &buffer)
     }
   }
 
@@ -387,9 +405,9 @@ extension JSON.Value {
     case let .array(array):
       try Self._encode(array, in: context, into: &buffer)
     case let .bool(bool):
-      buffer += bool ? Self._true : Self._false
+      buffer += bool ? Self.trueRepresentation : Self.falseRepresentation
     case .null:
-      buffer += Self._null
+      buffer += Self.nullRepresentation
     }
   }
 }
@@ -406,11 +424,84 @@ extension JSON.Value: JSON.Encodable {
   func jsonValue(in context: borrowing JSON.EncodingContext) -> JSON.Value {
     self
   }
+
+  /// An estimate of the number of bytes of memory needed to represent this
+  /// value in JSON.
+  ///
+  /// This value is an estimate only, and may be greater than or less than the
+  /// actual amount of memory needed. We use this estimate to reduce the number
+  /// of heap allocations and copies needed when serializing a JSON value.
+  ///
+  /// - Complexity: O(1) unless `Self` is a JSON object or array, in which case
+  ///   up to O(_n_) where _n_ is the length of the underlying Swift dictionary
+  ///   or array.
+  var estimatedByteCount: Int {
+    switch self {
+    case let .string(string):
+      string.utf8.count + 2 /* "" */
+    case let .number(number):
+      number.estimatedByteCount
+    case let .object(object):
+      if object.isEmpty {
+        0
+      } else {
+        object.reduce(into: 2 /* {} */) { result, element in
+          result += Self.string(element.key).estimatedByteCount + 1 /* : */ + element.value.estimatedByteCount
+        } + object.count - 1 /* , */
+      }
+    case let .array(array):
+      if array.isEmpty {
+        0
+      } else {
+        array.reduce(into: 2 /* [] */) { result, element in
+          result += element.estimatedByteCount
+        } + array.count /* , */
+      }
+    case let .bool(bool):
+      bool ? Self.trueRepresentation.count /* true */ : Self.falseRepresentation.count
+    case .null:
+      Self.nullRepresentation.count /* null */
+    }
+  }
 }
 
 extension JSON.Number: JSON.Encodable {
   func jsonValue(in context: borrowing JSON.EncodingContext) -> JSON.Value {
     .number(self)
+  }
+
+  /// An estimate of the number of bytes of memory needed to represent this
+  /// number in JSON.
+  ///
+  /// This value is an estimate only, and may be greater than or less than the
+  /// actual amount of memory needed. We use this estimate to reduce the number
+  /// of heap allocations and copies needed when serializing a JSON value.
+  ///
+  /// - Complexity: O(1).
+  var estimatedByteCount: Int {
+    switch self {
+    case .signedInteger, .unsignedInteger:
+      // SEE: https://github.com/swiftlang/swift/blob/23af0657145c6a6c4e169618d6160e0ce0d1fc9c/stdlib/public/core/Integers.swift#L1703
+      let bitWidth = SignedInteger.bitWidth
+      return ((bitWidth * 5 + 15) &>> 4) + 1 /* - */
+    case let .floatingPoint(value):
+      if value.isNaN {
+        return JSON.Value.nanRepresentation.count
+      } else if value.isInfinite && value > 0.0 {
+        return JSON.Value.positiveInfinityRepresentation.count
+      } else if value.isInfinite && value < 0.0 {
+        return JSON.Value.negativeInfinityRepresentation.count
+      }
+      // SEE https://github.com/swiftlang/swift/blob/23af0657145c6a6c4e169618d6160e0ce0d1fc9c/stdlib/public/core/Double.swift#L58
+      return 32
+    case let .byte(value):
+      if value < 10 {
+        return 1
+      } else if value < 100 {
+        return 2
+      }
+      return 3
+    }
   }
 }
 
@@ -446,7 +537,12 @@ extension UnsignedInteger where Self: FixedWidthInteger & JSON.Encodable {
   }
 }
 
-extension UInt8: JSON.Encodable {}
+extension UInt8: JSON.Encodable {
+  func jsonValue(in context: borrowing JSON.EncodingContext) -> JSON.Value {
+    .number(.byte(self))
+  }
+}
+
 extension UInt16: JSON.Encodable {}
 extension UInt32: JSON.Encodable {}
 extension UInt64: JSON.Encodable {}
@@ -519,6 +615,8 @@ extension JSON.Value: Encodable {
       case let .unsignedInteger(value):
         try container.encode(value)
       case let .floatingPoint(value):
+        try container.encode(value)
+      case let .byte(value):
         try container.encode(value)
       }
     case let .object(object):

@@ -440,7 +440,7 @@ public struct __Expression: Sendable {
 #else
         let isFunction = false
 #endif
-        if isFunction {
+        if Bool(isFunction) {
           // Don't print string representations of function calls.
         } else {
           let runtimeValueDescription = String(describingForTest: runtimeValue)

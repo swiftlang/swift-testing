@@ -650,6 +650,25 @@ struct EventRecorderTests {
     }
   }
 
+  @Test("JUnit XML does not attribute issues to suites")
+  func junitXMLWithIssueRecordedWhereCurrentTestIsSuite() async throws {
+    let issue = Issue(kind: .unconditional)
+    let test = Test(traits: [], sourceLocation: .__here(), containingTypeInfo: TypeInfo(describing: String.self))
+    let context = Event.Context(test: test, testCase: nil, iteration: nil, configuration: nil)
+
+    await confirmation { wroteTestSuite in
+      let recorder = Event.JUnitXMLRecorder { string in
+        if string.contains("<testsuite ") {
+          #expect(string.contains(#"tests="0""#))
+          #expect(string.contains(#"failures="1""#))
+          wroteTestSuite()
+        }
+      }
+      recorder.record(Event(.issueRecorded(issue), testID: test.id, testCaseID: nil), in: context)
+      recorder.record(Event(.runEnded, testID: nil, testCaseID: nil), in: context)
+    }
+  }
+
   @Test("JUnitXMLRecorder ignores warning issues")
   func junitRecorderIgnoresWarningIssues() async throws {
     let issue = Issue(kind: .unconditional, severity: .warning)
