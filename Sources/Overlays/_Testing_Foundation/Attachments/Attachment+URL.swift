@@ -116,14 +116,14 @@ private let _archiverName = "tar.exe"
 /// folder of the current system, which is not always located in `"C:\Windows."`
 ///
 /// If the path cannot be determined, the value of this property is `nil`.
-private let _archiverPath: String? = {
-  let bufferCount = GetSystemDirectoryW(nil, 0)
+private let _archiverPath: String? = unsafe {
+  let bufferCount = unsafe GetSystemDirectoryW(nil, 0)
   guard bufferCount > 0 else {
     return nil
   }
 
   return withUnsafeTemporaryAllocation(of: CWideChar.self, capacity: Int(bufferCount)) { buffer -> String? in
-    let bufferCount = GetSystemDirectoryW(buffer.baseAddress!, UINT(buffer.count))
+    let bufferCount = unsafe GetSystemDirectoryW(buffer.baseAddress!, UINT(buffer.count))
     guard bufferCount > 0 && bufferCount < buffer.count else {
       return nil
     }
@@ -132,14 +132,14 @@ private let _archiverPath: String? = {
       var result: UnsafeMutablePointer<CWideChar>?
 
       let flags = ULONG(PATHCCH_ALLOW_LONG_PATHS.rawValue)
-      guard S_OK == PathAllocCombine(buffer.baseAddress!, archiverName, flags, &result) else {
+      guard unsafe S_OK == PathAllocCombine(buffer.baseAddress!, archiverName, flags, &result) else {
         return nil
       }
       defer {
-        LocalFree(result)
+        unsafe LocalFree(result)
       }
 
-      return result.flatMap { String.decodeCString($0, as: UTF16.self)?.result }
+      return unsafe result.flatMap { unsafe String.decodeCString($0, as: UTF16.self)?.result }
     }
   }
 }()

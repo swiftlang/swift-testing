@@ -392,10 +392,19 @@ extension Attachment where AttachableValue: ~Copyable {
   /// function calls the ``Attachable/withUnsafeBytes(for:_:)`` function on this
   /// attachment's ``attachableValue-2tnj5`` property.
   ///
+  /// @Comment {
+  ///   This function is considered memory-safe because its implementation
+  ///   simply calls through to the attachable value's implementation of
+  ///   ``Attachable/withUnsafeBytes(for:_:)``, and so has no opportunity to
+  ///   perform unsafe operations. The implementation of that function may or
+  ///   may not be safe, however.
+  /// }
+  ///
   /// @Metadata {
   ///   @Available(Swift, introduced: 6.2)
   ///   @Available(Xcode, introduced: 26.0)
   /// }
+  @safe
   @inlinable public borrowing func withUnsafeBytes<R>(_ body: (UnsafeRawBufferPointer) throws(any Error) -> R) throws(any Error) -> R {
     try attachableValue.withUnsafeBytes(for: self, body)
   }
