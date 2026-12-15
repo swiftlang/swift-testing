@@ -61,7 +61,11 @@ extension ABI.v0 {
       }
       let args: __CommandLineArguments_v0? = nil
 #endif
-      let eventHandler = try eventHandlerForStreamingEvents(withVersionNumber: args?.eventStreamVersionNumber, encodeAsJSONLines: false, forwardingTo: recordHandler)
+      let eventHandler = try eventHandlerForStreamingEvents(withVersionNumber: args?.eventStreamVersionNumber, encodeAsJSONLines: false) { recordJSON in
+        recordJSON.withUnsafeBytes { recordJSON in
+          recordHandler(recordJSON)
+        }
+      }
 
       switch await Testing.entryPoint(passing: args, eventHandler: eventHandler) {
       case EXIT_SUCCESS, EXIT_NO_TESTS_FOUND:
