@@ -80,7 +80,7 @@ func spawnExecutable(
   standardInput: borrowing FileHandle? = nil,
   standardOutput: borrowing FileHandle? = nil,
   standardError: borrowing FileHandle? = nil,
-  additionalFileHandles: [UnsafePointer<FileHandle>] = []
+  additionalFileHandles: borrowing Span<FileHandle> = Span()
 ) throws(any Error) -> ProcessID {
   // Darwin and Linux differ in their optionality for the posix_spawn types we
   // use, so use this typealias to paper over the differences.
@@ -178,8 +178,8 @@ func spawnExecutable(
       try inherit(standardInput, as: STDIN_FILENO)
       try inherit(standardOutput, as: STDOUT_FILENO)
       try inherit(standardError, as: STDERR_FILENO)
-      for additionalFileHandle in additionalFileHandles {
-        try inherit(additionalFileHandle.pointee)
+      for i in additionalFileHandles.indices { // TODO: Iterable
+        try inherit(additionalFileHandles[i])
       }
 
 #if os(anyAppleOS)
@@ -297,8 +297,8 @@ func spawnExecutable(
     inheritedHandles[0] = startupInfo.pointee.StartupInfo.hStdInput
     inheritedHandles[1] = startupInfo.pointee.StartupInfo.hStdOutput
     inheritedHandles[2] = startupInfo.pointee.StartupInfo.hStdError
-    for i in 0 ..< additionalFileHandles.count {
-      inheritedHandles[i + 3] = try inherit(additionalFileHandles[i].pointee)
+    for i in additionalFileHandles.indices {
+      inheritedHandles[i + 3] = try inherit(additionalFileHandles[i])
     }
     inheritedHandles = inheritedHandles.filter { $0 != nil }
 
