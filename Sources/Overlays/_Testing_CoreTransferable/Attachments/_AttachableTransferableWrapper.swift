@@ -66,12 +66,19 @@ extension _AttachableTransferableWrapper: AttachableWrapper {
     _transferableValue
   }
 
+  /// @Comment {
+  ///   This function is considered memory-safe because its implementation
+  ///   performs no unsafe operations of its own, though it calls through to
+  ///   `body` which may or may not be safe.
+  /// }
+  ///
   /// @Metadata {
   ///   @Available(Swift, introduced: 6.4)
   ///   @Available(Xcode, introduced: 27.0)
   /// }
+  @safe
   public func withUnsafeBytes<R>(for attachment: borrowing Attachment<Self>, _ body: (UnsafeRawBufferPointer) throws(any Error) -> R) throws(any Error) -> R {
-    try _bytes.withUnsafeBytes(body)
+    unsafe try _bytes.withUnsafeBytes(body)
   }
 
   /// @Metadata {

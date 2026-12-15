@@ -20,6 +20,10 @@ extension UnsafeMutablePointer: AttachableAsImage, AttachableAsIWICBitmapSource 
     try Pointee._copyAttachableIWICBitmapSource(from: self, using: factory)
   }
 
+  /// @Metadata {
+  ///   @Available(Swift, introduced: 6.3)
+  ///   @Available(Xcode, introduced: 26.4)
+  /// }
   public func withUnsafeBytes<R>(as imageFormat: AttachableImageFormat, _ body: (UnsafeRawBufferPointer) throws(any Error) -> R) throws(any Error) -> R {
     try withUnsafeBytesImpl(as: imageFormat, body)
   }

@@ -74,6 +74,14 @@ extension AttachableAsCGImage {
   /// used by types that conform to ``AttachableAsCGImage``.
   ///
   /// For documentation, see ``AttachableAsImage/withUnsafeBytes(as:_:)``.
+  ///
+  /// @Comment {
+  ///   This function is considered memory-safe because its implementation
+  ///   performs no unsafe operations of its own, though it calls through to
+  ///   `body` which may or may not be safe.
+  /// }
+  ///
+  @safe
   package func withUnsafeBytesImpl<R>(as imageFormat: AttachableImageFormat, _ body: (UnsafeRawBufferPointer) throws(any Error) -> R) throws(any Error) -> R {
     let data = NSMutableData()
 
@@ -118,7 +126,7 @@ extension AttachableAsCGImage {
     // NSMutableData here so we have to use slightly different API than we would
     // with an instance of Data.
     return try withExtendedLifetime(data) {
-      try body(UnsafeRawBufferPointer(start: data.bytes, count: data.length))
+      unsafe try body(UnsafeRawBufferPointer(start: data.bytes, count: data.length))
     }
   }
 }

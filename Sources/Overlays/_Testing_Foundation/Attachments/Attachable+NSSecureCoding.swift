@@ -53,10 +53,17 @@ extension Attachable where Self: NSSecureCoding {
   /// the default implementation of this function uses the value's conformance
   /// to `Encodable`.
   ///
+  /// @Comment {
+  ///   This function is considered memory-safe because its implementation
+  ///   performs no unsafe operations of its own, though it calls through to
+  ///   `body` which may or may not be safe.
+  /// }
+  ///
   /// @Metadata {
   ///   @Available(Swift, introduced: 6.2)
   ///   @Available(Xcode, introduced: 26.0)
   /// }
+  @safe
   public func withUnsafeBytes<R>(for attachment: borrowing Attachment<Self>, _ body: (UnsafeRawBufferPointer) throws(any Error) -> R) throws(any Error) -> R {
     let attachment = try Attachment(encoding: self, named: attachment.preferredName, sourceLocation: attachment.sourceLocation)
     return try attachment.withUnsafeBytes(body)

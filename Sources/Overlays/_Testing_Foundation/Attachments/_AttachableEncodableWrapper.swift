@@ -34,7 +34,7 @@ public struct _AttachableEncodableWrapper<T> where T: Encodable {
   /// must pass `encodableValue` as an existential box instead of an instance of
   /// `T` because otherwise `_encode` captures a reference to the generic type
   /// `T` which is not guaranteed to conform to `SendableMetatype`.
-  private var _encode: @Sendable (_ encodableValue: any Encodable, _ body: (UnsafeRawBufferPointer) throws(any Error) -> Void) throws(any Error) -> Void
+  private var _encode: @Sendable (_ encodableValue: any Encodable, _ body: (Span<UInt8>) throws(any Error) -> Void) throws(any Error) -> Void
 
 #if canImport(Combine)
   /// Initialize an instance of this type representing a given encodable value
@@ -52,7 +52,7 @@ public struct _AttachableEncodableWrapper<T> where T: Encodable {
     }
     _encode = { encodableValue, body in
       let buffer = try encoder.encode(encodableValue)
-      try buffer.withUnsafeBytes(body)
+      try buffer.withBytes { try body(Span(viewing: $0)) }
     }
   }
 #else
@@ -61,7 +61,7 @@ public struct _AttachableEncodableWrapper<T> where T: Encodable {
     _encodingFormat = .propertyListFormat(encoder.outputFormat)
     _encode = { encodableValue, body in
       let buffer = try encoder.encode(encodableValue)
-      try buffer.withUnsafeBytes(body)
+      try buffer.withBytes { try body(Span(viewing: $0)) }
     }
   }
 
@@ -70,7 +70,7 @@ public struct _AttachableEncodableWrapper<T> where T: Encodable {
     _encodingFormat = .json
     _encode = { encodableValue, body in
       let buffer = try encoder.encode(encodableValue)
-      try buffer.withUnsafeBytes(body)
+      try buffer.withBytes { try body(Span(viewing: $0)) }
     }
   }
 #endif
@@ -85,10 +85,16 @@ extension _AttachableEncodableWrapper: AttachableWrapper {
     _encodableValue
   }
 
+  /// @Comment {
+  ///   This function is considered memory-safe because its implementation
+  ///   performs no unsafe operations of its own, though it calls through to
+  ///   `body` which may or may not be safe.
+  /// }
+  @safe
   public func withUnsafeBytes<R>(for attachment: borrowing Attachment<_AttachableEncodableWrapper>, _ body: (UnsafeRawBufferPointer) throws(any Error) -> R) throws(any Error) -> R {
     var result: R!
-    try _encode(_encodableValue) { buffer in
-      result = try body(buffer)
+    try _encode(_encodableValue) { span in
+      result = try span.withUnsafeBytes(body)
     }
     return result
   }

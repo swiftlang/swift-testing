@@ -25,6 +25,7 @@ if (CMAKE_SYSTEM_NAME STREQUAL "Windows")
 
   target_compile_options(_Testing_WinSDK PRIVATE
     -enable-library-evolution
+    -strict-memory-safety
     -emit-module-interface -emit-module-interface-path $<TARGET_PROPERTY:_Testing_WinSDK,Swift_MODULE_DIRECTORY>/_Testing_WinSDK.swiftinterface)
 
   _swift_testing_install_target(_Testing_WinSDK)

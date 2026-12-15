@@ -25,6 +25,12 @@ public import Foundation
 /// }
 @available(swift, deprecated: 100000.0, message: "Use 'Attachment.init(encoding:as:named:sourceLocation:)' instead.")
 extension Attachable where Self: Encodable & NSSecureCoding {
+  /// @Comment {
+  ///   This function is considered memory-safe because its implementation
+  ///   performs no unsafe operations of its own, though it calls through to
+  ///   `body` which may or may not be safe.
+  /// }
+  @safe
   @_documentation(visibility: private)
   public func withUnsafeBytes<R>(for attachment: borrowing Attachment<Self>, _ body: (UnsafeRawBufferPointer) throws(any Error) -> R) throws(any Error) -> R {
     let attachment = try Attachment(encoding: attachment.attachableValue, as: nil as AttachableEncodingFormat?, named: attachment.preferredName, sourceLocation: attachment.sourceLocation)

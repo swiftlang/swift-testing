@@ -39,14 +39,10 @@ extension NSImageRep {
 /// }
 @available(_uttypesAPI, *) // For DocC
 extension NSImage: AttachableAsImage, AttachableAsCGImage {
-  /// @Metadata {
-  ///   @Available(Swift, introduced: 6.3)
-  ///   @Available(Xcode, introduced: 26.4)
-  /// }
   package var attachableCGImage: CGImage {
     get throws(ImageAttachmentError) {
       let ctm = AffineTransform(scale: attachmentScaleFactor) as NSAffineTransform
-      guard let result = cgImage(forProposedRect: nil, context: nil, hints: [.ctm: ctm]) else {
+      guard let result = unsafe cgImage(forProposedRect: nil, context: nil, hints: [.ctm: ctm]) else {
         throw ImageAttachmentError.couldNotCreateCGImage
       }
       return result
@@ -61,6 +57,17 @@ extension NSImage: AttachableAsImage, AttachableAsCGImage {
     return maxRepWidth ?? 1.0
   }
 
+  /// @Comment {
+  ///   This function is considered memory-safe because its implementation
+  ///   performs no unsafe operations of its own, though it calls through to
+  ///   `body` which may or may not be safe.
+  /// }
+  ///
+  /// @Metadata {
+  ///   @Available(Swift, introduced: 6.3)
+  ///   @Available(Xcode, introduced: 26.4)
+  /// }
+  @safe
   public func withUnsafeBytes<R>(as imageFormat: AttachableImageFormat, _ body: (UnsafeRawBufferPointer) throws(any Error) -> R) throws(any Error) -> R {
     try withUnsafeBytesImpl(as: imageFormat, body)
   }
@@ -88,7 +95,7 @@ extension NSImage: AttachableAsImage, AttachableAsCGImage {
 
     // This image appears to be safe to copy directly. (This call should never
     // fail since we already know `self` is a direct instance of `NSImage`.)
-    return unsafeDowncast(self.copy() as AnyObject, to: Self.self)
+    return unsafe unsafeDowncast(self.copy() as AnyObject, to: Self.self)
   }
 }
 #endif

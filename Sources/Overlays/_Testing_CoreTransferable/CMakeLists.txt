@@ -18,6 +18,7 @@ if (CMAKE_SYSTEM_NAME STREQUAL "Darwin")
 
   target_compile_options(_Testing_CoreTransferable PRIVATE
     -enable-library-evolution
+    -strict-memory-safety
     -emit-module-interface -emit-module-interface-path $<TARGET_PROPERTY:_Testing_CoreTransferable,Swift_MODULE_DIRECTORY>/_Testing_CoreTransferable.swiftinterface)
 
   _swift_testing_install_target(_Testing_CoreTransferable)

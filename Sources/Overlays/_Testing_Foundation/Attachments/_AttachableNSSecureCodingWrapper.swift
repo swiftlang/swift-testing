@@ -45,6 +45,12 @@ extension _AttachableNSSecureCodingWrapper: AttachableWrapper {
     _encodableValue
   }
 
+  /// @Comment {
+  ///   This function is considered memory-safe because its implementation
+  ///   performs no unsafe operations of its own, though it calls through to
+  ///   `body` which may or may not be safe.
+  /// }
+  @safe
   public func withUnsafeBytes<R>(for attachment: borrowing Attachment<_AttachableNSSecureCodingWrapper>, _ body: (UnsafeRawBufferPointer) throws(any Error) -> R) throws(any Error) -> R {
     var data = try NSKeyedArchiver.archivedData(withRootObject: _encodableValue, requiringSecureCoding: true)
 
@@ -54,11 +60,11 @@ extension _AttachableNSSecureCodingWrapper: AttachableWrapper {
     // caller specify the output format. Work around this issue by decoding
     // the archive re-encoding it manually.
     if _propertyListFormat != .binary {
-      let plist = try PropertyListSerialization.propertyList(from: data, format: nil)
+      let plist = unsafe try PropertyListSerialization.propertyList(from: data, format: nil)
       data = try PropertyListSerialization.data(fromPropertyList: plist, format: _propertyListFormat, options: 0)
     }
 
-    return try data.withUnsafeBytes(body)
+    return unsafe try data.withUnsafeBytes(body)
   }
 
   public borrowing func preferredName(for attachment: borrowing Attachment<_AttachableNSSecureCodingWrapper>, basedOn suggestedName: String) -> String {
