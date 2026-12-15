@@ -20,6 +20,8 @@ int main(
   void
 #elif defined(__wasi__)
   int argc, char *argv[]
+#elif defined(macintosh)
+  void
 #else
   int argc, char *argv[], char *envp[]
 #endif
@@ -31,6 +33,8 @@ int main(
   swift_testing_embeddedMain(0, 0, 0);
 #elif defined(__wasi__)
   swift_testing_embeddedMain(argc, argv, 0);
+#elif defined(macintosh)
+  swift_testing_embeddedMain(0, 0, 0);
 #else
   swift_testing_embeddedMain(argc, argv, envp);
 #endif

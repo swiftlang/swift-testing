@@ -130,6 +130,11 @@ let package = Package(
     if buildingForEmbedded {
       result += [
         .library(
+          name: "EmbeddedPlatformClassic+Testing",
+          type: .static,
+          targets: ["EmbeddedPlatformClassic+Testing"]
+        ),
+        .library(
           name: "EmbeddedPlatformPOSIX+Testing",
           type: .static,
           targets: ["EmbeddedPlatformPOSIX+Testing"]
@@ -278,12 +283,17 @@ let package = Package(
       name: "EmbeddedPlatform+Testing",
       path: "Sources/Embedded/Platform",
       exclude: [
+        "Classic",
         "CMakeLists.txt",
         "POSIX",
         "WASI",
         "PicoSDK",
         "EmbeddedPlatformPOSIX+WASI.swift",
       ]
+    ),
+    .target(
+      name: "EmbeddedPlatformClassic+Testing",
+      path: "Sources/Embedded/Platform/Classic"
     ),
     .target(
       name: "EmbeddedPlatformPOSIX+Testing",
@@ -390,6 +400,7 @@ let package = Package(
       dependencies: [
         "Testing",
         "EmbeddedShowcaseTests",
+        .target(name: "EmbeddedPlatformClassic+Testing", condition: .when(platforms: [.custom("Classic")])),
         .target(name: "EmbeddedPlatformPOSIX+Testing", condition: .when(platforms: [.linux, .custom("freebsd"), .openbsd, .android])),
         .target(name: "EmbeddedPlatformWASI+Testing", condition: .when(platforms: [.wasi])),
       ],
