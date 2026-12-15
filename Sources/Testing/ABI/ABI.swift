@@ -162,7 +162,7 @@ extension ABI {
   ///
   /// This function infers the ABI version to use from the contents of
   /// `recordJSON`.
-  public static func decodeEvent(fromRecordJSON recordJSON: UnsafeRawBufferPointer, in context: inout ABI.Context) -> (event: Event, context: Event.Context)? {
+  public static func decodeEvent(fromRecordJSON recordJSON: borrowing Span<UInt8>, in context: inout ABI.Context) -> (event: Event, context: Event.Context)? {
     guard let versionNumber = try? VersionNumber(fromRecordJSON: recordJSON),
           let abi = version(forVersionNumber: versionNumber) else {
       return nil
@@ -189,10 +189,10 @@ extension ABI.Version {
   ///
   /// If `recordJSON` was encoded with an incompatible ABI version, this
   /// function returns `nil`.
-  public static func decodeEvent(fromRecordJSON recordJSON: UnsafeRawBufferPointer, in context: inout ABI.Context) -> (event: Event, context: Event.Context)? {
+  public static func decodeEvent(fromRecordJSON recordJSON: borrowing Span<UInt8>, in context: inout ABI.Context) -> (event: Event, context: Event.Context)? {
     var result: (event: Event, context: Event.Context)?
 
-    guard let record = try? JSON.decode(ABI.Record<Self>.self, from: Span(viewing: recordJSON.bytes)) else {
+    guard let record = try? JSON.decode(ABI.Record<Self>.self, from: recordJSON) else {
       return nil
     }
 
@@ -355,6 +355,7 @@ private enum _MetadataKey: String, Sendable, CaseIterable {
 ///   `free()` function.
 @c
 @usableFromInline
+@unsafe
 func _swift_testing_copyMetadataValue(_ key: UnsafePointer<CChar>, _ reserved: UInt) -> UnsafeMutablePointer<CChar>? {
   func copyJSON(for value: some JSON.Encodable) -> UnsafeMutablePointer<CChar>? {
     try? JSON.withEncoding(of: value) { json in
@@ -381,3 +382,21 @@ func _swift_testing_copyMetadataValue(_ key: UnsafePointer<CChar>, _ reserved: U
     return nil
   }
 }
+
+// MARK: - Deprecated
+
+#if !SWT_NO_ABI_JSON_SCHEMA && !SWT_NO_CODABLE
+extension ABI {
+  @available(*, deprecated, message: "Pass an instance of 'Span<UInt8>' instead of 'UnsafeRawBufferPointer'.")
+  @unsafe public static func decodeEvent(fromRecordJSON recordJSON: UnsafeRawBufferPointer, in context: inout ABI.Context) -> (event: Event, context: Event.Context)? {
+    decodeEvent(fromRecordJSON: Span(viewing: recordJSON.bytes), in: &context)
+  }
+}
+
+extension ABI.Version {
+  @available(*, deprecated, message: "Pass an instance of 'Span<UInt8>' instead of 'UnsafeRawBufferPointer'.")
+  @unsafe public static func decodeEvent(fromRecordJSON recordJSON: UnsafeRawBufferPointer, in context: inout ABI.Context) -> (event: Event, context: Event.Context)? {
+    decodeEvent(fromRecordJSON: Span(viewing: recordJSON.bytes), in: &context)
+  }
+}
+#endif
