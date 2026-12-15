@@ -207,7 +207,7 @@ extension TestContentRecord: CustomStringConvertible {
 #if !hasFeature(Embedded)
       unsafe address.map(String.init(describing:)) ?? "0x0"
 #else
-      "0x\(String(UInt(bitPattern: unsafe address), radix: 16))"
+      "0x\(String(UInt(bitPattern: address), radix: 16))"
 #endif
     }
 
