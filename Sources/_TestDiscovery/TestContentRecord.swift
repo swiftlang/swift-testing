@@ -64,6 +64,7 @@ extension DiscoverableAsTestContent {
 /// ``DiscoverableAsTestContent/allTestContentRecords()`` on a type that
 /// conforms to ``DiscoverableAsTestContent``.
 @_spi(Experimental) @_spi(ForToolsIntegrationOnly)
+@safe
 public struct TestContentRecord<T> where T: DiscoverableAsTestContent {
   /// The base address of the image containing this instance, if known.
   ///
@@ -99,20 +100,26 @@ public struct TestContentRecord<T> where T: DiscoverableAsTestContent {
   /// - Important: You are responsible for calling [`dlclose(3)`](https://developer.apple.com/library/archive/documentation/System/Conceptual/ManPages_iPhoneOS/man3/dlclose.3.html)
   ///   when you are done using the handle that [`dlopen(3)`](https://developer.apple.com/library/archive/documentation/System/Conceptual/ManPages_iPhoneOS/man3/dlopen.3.html)
   ///   returns.
-  public private(set) nonisolated(unsafe) var imageAddress: UnsafeRawPointer?
+  ///
+  /// @Comment {
+  ///   This property is considered memory-safe because its value is supplied by
+  ///   the operating system and the testing library does not dereference it
+  ///   after discovery is complete.
+  /// }
+  @safe public private(set) nonisolated(unsafe) var imageAddress: UnsafeRawPointer?
 
   /// The address at which the record is located.
   private nonisolated(unsafe) var _recordAddress: UnsafePointer<_TestContentRecord>
 
   fileprivate init(imageAddress: UnsafeRawPointer?, recordAddress: UnsafePointer<_TestContentRecord>) {
-    precondition(recordAddress.pointee.kind == T.testContentKind.rawValue)
-    self.imageAddress = imageAddress
-    self._recordAddress = recordAddress
+    precondition(unsafe recordAddress.pointee.kind == T.testContentKind.rawValue)
+    unsafe self.imageAddress = imageAddress
+    unsafe self._recordAddress = recordAddress
   }
 
   /// The kind of this test content record.
   public var kind: TestContentKind {
-    TestContentKind(rawValue: _recordAddress.pointee.kind)
+    TestContentKind(rawValue: unsafe _recordAddress.pointee.kind)
   }
 
   /// The type of the ``context`` property.
@@ -121,8 +128,8 @@ public struct TestContentRecord<T> where T: DiscoverableAsTestContent {
   /// The context of this test content record.
   public var context: Context {
     T.validateMemoryLayout()
-    return withUnsafeBytes(of: _recordAddress.pointee.context) { context in
-      context.load(as: Context.self)
+    return unsafe withUnsafeBytes(of: _recordAddress.pointee.context) { context in
+      unsafe context.load(as: Context.self)
     }
   }
 
@@ -132,7 +139,7 @@ public struct TestContentRecord<T> where T: DiscoverableAsTestContent {
   /// Invoke an accessor function to load a test content record.
   ///
   /// - Parameters:
-  /// 	- accessor: The accessor function to call.
+  ///   - accessor: The accessor function to call.
   ///   - typeAddress: A pointer to the type of test content record.
   ///   - hint: An optional hint value.
   ///
@@ -142,18 +149,20 @@ public struct TestContentRecord<T> where T: DiscoverableAsTestContent {
   ///
   /// Do not call this function directly. Instead, call ``load(withHint:)``.
   private static func _load(using accessor: _TestContentRecordAccessor, withTypeAt typeAddress: UnsafeRawPointer, withHint hint: Hint? = nil) -> T? {
-    withUnsafeTemporaryAllocation(of: T.self, capacity: 1) { buffer in
-      let initialized = if let hint {
-        withUnsafePointer(to: hint) { hint in
-          accessor(buffer.baseAddress!, typeAddress, hint, 0)
+    withTemporaryAllocation(of: T.self, capacity: 1) { output in
+      unsafe output.withUnsafeMutableBufferPointer { buffer, initializedCount in
+        // TODO: adopt SE-0561
+        if let hint {
+          withUnsafePointer(to: hint) { hint in
+            if unsafe accessor(buffer.baseAddress!, typeAddress, hint, 0) {
+              initializedCount += 1
+            }
+          }
+        } else if unsafe accessor(buffer.baseAddress!, typeAddress, nil, 0) {
+          initializedCount += 1
         }
-      } else {
-        accessor(buffer.baseAddress!, typeAddress, nil, 0)
       }
-      guard initialized else {
-        return nil
-      }
-      return buffer.baseAddress!.move()
+      return output.isEmpty ? nil : output.removeLast()
     }
   }
 
@@ -171,12 +180,12 @@ public struct TestContentRecord<T> where T: DiscoverableAsTestContent {
   /// than once on the same instance, the testing library calls the underlying
   /// test content record's accessor function each time.
   public func load(withHint hint: Hint? = nil) -> T? {
-    guard let accessor = _recordAddress.pointee.accessor else {
+    guard let accessor = unsafe _recordAddress.pointee.accessor else {
       return nil
     }
 
     return withUnsafePointer(to: T.self) { typeAddress in
-      Self._load(using: accessor, withTypeAt: typeAddress, withHint: hint)
+      unsafe Self._load(using: accessor, withTypeAt: typeAddress, withHint: hint)
     }
   }
 }
@@ -196,7 +205,7 @@ extension TestContentRecord: CustomStringConvertible {
   public var description: String {
     func desc(_ address: UnsafeRawPointer?) -> String {
 #if !hasFeature(Embedded)
-      address.map(String.init(describing:)) ?? "0x0"
+      unsafe address.map(String.init(describing:)) ?? "0x0"
 #else
       "0x\(String(UInt(bitPattern: address), radix: 16))"
 #endif
@@ -207,15 +216,15 @@ extension TestContentRecord: CustomStringConvertible {
 #else
     let typeName = "TestContentRecord"
 #endif
-    let recordAddress = imageAddress.map { imageAddress in
-      let recordAddressDelta = UnsafeRawPointer(_recordAddress) - imageAddress
-      return "\(desc(imageAddress))+0x\(String(recordAddressDelta, radix: 16))"
+    let recordAddress = unsafe imageAddress.map { imageAddress in
+      let recordAddressDelta = unsafe UnsafeRawPointer(_recordAddress) - imageAddress
+      return "\(unsafe desc(imageAddress))+0x\(String(recordAddressDelta, radix: 16))"
     } ?? desc(_recordAddress)
 #if !hasFeature(Embedded)
     return "<\(typeName) \(recordAddress)> { kind: \(kind), context: \(context) }"
 #else
-    let context = UnsafeRawPointer(bitPattern: _recordAddress.pointee.context)
-    return "<\(typeName) \(recordAddress)> { kind: \(kind), context: \(desc(context)) }"
+    let context = unsafe UnsafeRawPointer(bitPattern: _recordAddress.pointee.context)
+    return "<\(typeName) \(recordAddress)> { kind: \(kind), context: \(unsafe desc(context)) }"
 #endif
   }
 }
@@ -232,14 +241,13 @@ extension DiscoverableAsTestContent {
   public static func allTestContentRecords() -> some Sequence<TestContentRecord<Self>> {
     validateMemoryLayout()
 
-    let kind = testContentKind.rawValue
-
-    return SectionBounds.all(.testContent).lazy.flatMap { sb in
-      sb.buffer.withMemoryRebound(to: _TestContentRecord.self) { records in
-        (0 ..< records.count).lazy
-          .map { records.baseAddress! + $0 }
-          .filter { $0.pointee.kind == kind }
-          .map { TestContentRecord<Self>(imageAddress: sb.imageAddress, recordAddress: $0) }
+    return SectionBounds.all(.testContent).lazy.flatMap { [kind = testContentKind.rawValue] sb in
+      sb.bytes.withUnsafeBytes { bytes in
+        unsafe bytes.withMemoryRebound(to: _TestContentRecord.self) { buffer in
+          buffer.indices.lazy
+            .filter { unsafe buffer[$0].kind == kind }
+            .map { unsafe TestContentRecord<Self>(imageAddress: sb.imageAddress, recordAddress: buffer.baseAddress! + $0) }
+        }
       }
     }
   }

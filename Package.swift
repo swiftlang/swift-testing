@@ -225,7 +225,7 @@ let package = Package(
         "Testing",
       ],
       path: "Tests/_MemorySafeTestingTests",
-      swiftSettings: [.strictMemorySafety()]
+      swiftSettings: [.strictMemorySafety(),]
     ),
 
     .macro(
@@ -262,7 +262,8 @@ let package = Package(
     .target(
       name: "_TestDiscovery",
       dependencies: ["_TestingInternals",],
-      exclude: ["CMakeLists.txt"]
+      exclude: ["CMakeLists.txt"],
+      swiftSettings: [.strictMemorySafety(),]
     ),
     .target(
       // Build _TestingInterop for debugging/testing purposes only. It is
