@@ -34,7 +34,7 @@ extension HMODULE {
   ///   discard the sequence until iteration is complete. Modules containing
   ///   Swift code can never be safely unloaded.
   package static var all: some Sequence<HMODULE> {
-    unsafe sequence(state: _AllState()) { state in
+    unsafe sequence(state: unsafe _AllState()) { state in
       if let snapshot = unsafe state.snapshot {
         // We have already iterated over the first module. Return the next one.
         if unsafe Module32NextW(snapshot, &state.me) {
@@ -49,7 +49,7 @@ extension HMODULE {
 
         // Initialize the iterator for use by the resulting sequence and return
         // the first module.
-        state.me.dwSize = DWORD(MemoryLayout.stride(ofValue: state.me))
+        unsafe state.me.dwSize = DWORD(MemoryLayout.stride(ofValue: state.me))
         if unsafe Module32FirstW(snapshot, &state.me) {
           return unsafe state.me.hModule
         }
