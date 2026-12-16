@@ -394,13 +394,13 @@ typedef void (* SWTFallbackEventHandler)(const char *recordJSONSchemaVersionNumb
 /// The fallback event handler can only be installed once per process, typically
 /// by the first testing library to run. If this function has already been
 /// called and the handler set, it does not replace the previous handler.
-SWT_EXTERN bool _swift_testing_installFallbackEventHandler(SWTFallbackEventHandler handler);
+SWT_EXTERN SWT_SAFE bool _swift_testing_installFallbackEventHandler(SWTFallbackEventHandler handler);
 
 /// Get the current fallback event handler.
 /// Shadows the function with the same name in _TestingInterop.
 ///
 /// - Returns: The currently-set handler function, if any.
-SWT_EXTERN SWTFallbackEventHandler _Nullable _swift_testing_getFallbackEventHandler(void);
+SWT_EXTERN SWT_SAFE SWTFallbackEventHandler _Nullable _swift_testing_getFallbackEventHandler(void);
 
 #endif
 
