@@ -524,14 +524,6 @@ extension Array where Element == PackageDescription.SwiftSetting {
     result.appendFeatureFlags()
 
     if !target.isTest {
-      if target.name == "_Testing_Foundation" {
-        // The Foundation module only has Library Evolution enabled on Apple
-        // platforms, and since this target's module publicly imports Foundation,
-        // it can only enable Library Evolution itself on those platforms.
-        result += enableLibraryEvolution(.whenApple())
-      } else if target.type == .regular {
-        result += enableLibraryEvolution()
-      }
       result += moduleABIName(target.name)
     }
 
@@ -556,22 +548,6 @@ extension Array where Element == PackageDescription.SwiftSetting {
 
       .enableExperimentalFeature("AvailabilityMacro=_distantFuture:anyAppleOS 99.0"),
     ]
-  }
-
-  /// Create a Swift setting which enables Library Evolution.
-  ///
-  /// - Parameters:
-  ///   - condition: A build setting condition to apply to this setting.
-  ///
-  /// - Returns: A Swift setting that enables Library Evolution.
-  static func enableLibraryEvolution(_ condition: BuildSettingCondition? = nil) -> Self {
-    var result = [PackageDescription.SwiftSetting]()
-
-    if buildingForDevelopment && !buildingForEmbedded {
-      result.append(.unsafeFlags(["-enable-library-evolution"], condition))
-    }
-
-    return result
   }
 
   /// Create a Swift setting which specifies the module ABI name to use when
