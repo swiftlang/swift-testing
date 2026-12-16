@@ -41,6 +41,7 @@ endif()
 # interface, because Foundation does not have Library Evolution enabled for all
 # platforms.
 target_compile_options(_Testing_Foundation PRIVATE
+  -strict-memory-safety
   -emit-module-interface -emit-module-interface-path $<TARGET_PROPERTY:_Testing_Foundation,Swift_MODULE_DIRECTORY>/_Testing_Foundation.swiftinterface)
 
 _swift_testing_install_target(_Testing_Foundation)
