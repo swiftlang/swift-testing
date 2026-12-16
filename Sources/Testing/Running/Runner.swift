@@ -189,8 +189,40 @@ extension Runner {
     namingTasksWith taskNamer: (borrowing E) -> (taskName: String, action: String?)?,
     _ body: nonisolated(nonsending) @Sendable @escaping (borrowing E) async throws -> Void
   ) async rethrows where E: Sendable {
-    try await withThrowingTaskGroup { taskGroup in
+#if !hasFeature(Embedded)
+    // If the maximum parallelization width is constrained, don't add more child
+    // tasks to this task group than can run at once. Every suspended child task
+    // keeps its async frames alive, so adding one task per element up front
+    // costs memory proportional to the number of elements (e.g. every test in a
+    // large suite) even though the width only lets a few run at a time. This
+    // limit applies to each task group separately, so nested suites may still
+    // have more child tasks than this in total.
+    let maximumParallelizationWidth = _configuration.maximumParallelizationWidth
+    let maximumTasksInFlight: Int? = if maximumParallelizationWidth > 1 && maximumParallelizationWidth < .max {
+      maximumParallelizationWidth
+    } else {
+      nil
+    }
+#endif
+
+    try await withThrowingTaskGroup(of: Void.self) { taskGroup in
+#if !hasFeature(Embedded)
+      var tasksInFlight = 0
+#endif
+
       for element in sequence {
+#if !hasFeature(Embedded)
+        // Wait for a child task to finish before adding another one. This
+        // rethrows any error thrown by that child task. Test failures are
+        // recorded as issues before they reach this task group, so in practice
+        // the only error that arrives here is a cancellation error. Rethrowing
+        // it stops adding tasks, as `waitForAll()` does when not parallelizing.
+        if let maximumTasksInFlight, tasksInFlight >= maximumTasksInFlight {
+          try await taskGroup.next()
+          tasksInFlight -= 1
+        }
+#endif
+
         // Each element gets its own subtask to run in.
         let taskName = taskNamer(element)
         taskGroup.addTask(name: decorateTaskName(taskName?.taskName, withAction: taskName?.action)) {
@@ -198,6 +230,8 @@ extension Runner {
         }
 
 #if !hasFeature(Embedded)
+        tasksInFlight += 1
+
         // If not parallelizing, wait after each task.
         if !_configuration.isParallelizationEnabled {
           try await taskGroup.waitForAll()
