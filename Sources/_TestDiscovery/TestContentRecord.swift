@@ -109,23 +109,55 @@ public struct TestContentRecord<T> where T: DiscoverableAsTestContent {
     self.imageAddress = imageAddress
     self._recordAddress = recordAddress
   }
+}
 
+// MARK: - Kind
+
+extension TestContentRecord {
   /// The kind of this test content record.
   public var kind: TestContentKind {
     TestContentKind(rawValue: _recordAddress.pointee.kind)
   }
+}
 
+// MARK: - Context
+
+extension TestContentRecord {
   /// The type of the ``context`` property.
   public typealias Context = T.TestContentContext
 
   /// The context of this test content record.
-  public var context: Context {
+  ///
+  /// This property provides the implementation of the ``context`` property
+  /// regardless of which overload is used.
+  @unsafe private var _context: Context {
     T.validateMemoryLayout()
     return withUnsafeBytes(of: _recordAddress.pointee.context) { context in
       context.load(as: Context.self)
     }
   }
 
+  /// The context of this test content record.
+  ///
+  /// - Warning: If the type ``Context`` does not conform to [`ConvertibleFromBytes`](https://developer.apple.com/documentation/swift/convertiblefrombytes)
+  ///   the testing library cannot guarantee that this value is well-formed. If
+  ///   the underlying test content record contains an invalid bit pattern for
+  ///   an instance of ``Context``, the value of this property is undefined.
+  @unsafe public var context: Context {
+    unsafe _context
+  }
+}
+
+extension TestContentRecord where Context: ConvertibleFromBytes {
+  /// The context of this test content record.
+  @safe public var context: Context {
+    unsafe _context
+  }
+}
+
+// MARK: - Loading a record
+
+extension TestContentRecord {
   /// The type of the `hint` argument to ``load(withHint:)``.
   public typealias Hint = T.TestContentAccessorHint
 
