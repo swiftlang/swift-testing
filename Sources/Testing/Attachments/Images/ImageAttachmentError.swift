@@ -54,6 +54,15 @@ package enum ImageAttachmentError: Error {
       return result
     }
   }
+#elseif canImport(QtGui)
+  /// The given image format was not supported.
+  case unsupportedImageFormat(AttachableImageFormat)
+
+  /// The image could not be written.
+  case imageWritingFailed(_ errorCode: CInt, _ errorString: String?)
+
+  /// The byte array containing the image could not be created after writing.
+  case byteArrayCreationFailed
 #endif
 }
 
@@ -86,6 +95,21 @@ extension ImageAttachmentError: CustomStringConvertible {
       return "Could not access the buffer containing the encoded image (HRESULT \(result))."
     case let .propertyBagWritingFailed(name, _):
       return "Could not set the property '\(name)' (HRESULT \(result))."
+    }
+#elseif canImport(QtGui)
+    switch self {
+    case .unsupportedImageFormat:
+      return "Could not convert the image to the specified format."
+    case let .imageWritingFailed(errorCode, errorString):
+      guard var errorString = errorString?[...] else {
+        return "Could not write the image (error code \(errorCode))."
+      }
+      if errorString.last == "." {
+        errorString = errorString.dropLast()
+      }
+      return "\(errorString) (error code \(errorCode))."
+    case .byteArrayCreationFailed:
+      return "Could not create a QByteArray object containing the image."
     }
 #else
     swt_unreachable()

@@ -160,6 +160,19 @@ extension AttachableImageFormat {
     }
   }
 
+  /// Get the preferred path extension for the given `CLSID` value.
+  ///
+  /// - Parameters:
+  ///   - clsid: The `CLSID` value representing the image format of interest.
+  ///
+  /// - Returns: The preferred path extension for `clsid`, or `nil` if WIC did
+  ///   not report one.
+  package static func preferredPathExtension(for clsid: CLSID) -> String? {
+    // Find the preferred path extension for the encoder with the given CLSID.
+    let encoderPathExtensionsByCLSID = (try? _encoderPathExtensionsByCLSID.get()) ?? [:]
+    return encoderPathExtensionsByCLSID[clsid]?.first
+  }
+
   /// Append the path extension preferred by WIC for the image format
   /// corresponding to the given `CLSID` value or the given filename.
   ///
@@ -178,8 +191,7 @@ extension AttachableImageFormat {
     }
 
     // Find the preferred path extension for the encoder with the given CLSID.
-    let encoderPathExtensionsByCLSID = (try? _encoderPathExtensionsByCLSID.get()) ?? [:]
-    if let ext = encoderPathExtensionsByCLSID[clsid]?.first {
+    if let ext = preferredPathExtension(for: clsid) {
       return "\(preferredName).\(ext)"
     }
 

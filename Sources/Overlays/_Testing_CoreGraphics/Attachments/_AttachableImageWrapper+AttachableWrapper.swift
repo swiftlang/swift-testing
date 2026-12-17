@@ -29,7 +29,7 @@ extension _AttachableImageWrapper: Attachable, AttachableWrapper where Image: At
   ///   concrete image type.
   ///
   /// This function is not part of the public interface of the testing library.
-  private func _imageFormat(forPreferredName preferredName: String) -> AttachableImageFormat {
+  package func imageFormat(forPreferredName preferredName: String) -> AttachableImageFormat {
     if let imageFormat, case let contentType = imageFormat.contentType, contentType != .image {
       // The developer explicitly specified a type.
       return imageFormat
@@ -55,7 +55,7 @@ extension _AttachableImageWrapper: Attachable, AttachableWrapper where Image: At
   ///   @Available(Xcode, introduced: 26.4)
   /// }
   public func withUnsafeBytes<R>(for attachment: borrowing Attachment<_AttachableImageWrapper>, _ body: (UnsafeRawBufferPointer) throws(any Error) -> R) throws(any Error) -> R {
-    let imageFormat = _imageFormat(forPreferredName: attachment.preferredName)
+    let imageFormat = imageFormat(forPreferredName: attachment.preferredName)
     return try wrappedValue.withUnsafeBytes(as: imageFormat, body)
   }
 
@@ -64,7 +64,7 @@ extension _AttachableImageWrapper: Attachable, AttachableWrapper where Image: At
   ///   @Available(Xcode, introduced: 26.4)
   /// }
   public borrowing func preferredName(for attachment: borrowing Attachment<_AttachableImageWrapper>, basedOn suggestedName: String) -> String {
-    let imageFormat = _imageFormat(forPreferredName: suggestedName)
+    let imageFormat = imageFormat(forPreferredName: suggestedName)
     return (suggestedName as NSString).appendingPathExtension(for: imageFormat.contentType)
   }
 }

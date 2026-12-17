@@ -30,6 +30,10 @@ import _Testing_CoreImage
 import CoreTransferable
 @_spi(Experimental) import _Testing_CoreTransferable
 #endif
+#if canImport(QtGui) && canImport(_Testing_QtGui)
+import QtGui
+import _Testing_QtGui
+#endif
 #if canImport(UIKit) && canImport(_Testing_UIKit)
 import UIKit
 import _Testing_UIKit
@@ -1031,6 +1035,32 @@ extension AttachmentTests {
 
       let jpgjpegFilename = AttachableImageFormat.appendPathExtension(for: jpegCLSID, to: "example.jpg")
       #expect(jpgjpegFilename == "example.jpg")
+    }
+#endif
+
+#if canImport(QtGui) && canImport(_Testing_QtGui)
+    func qimage() -> QImage {
+      let result = QImage(32, 32, QImage.Format_RGB32)
+
+      for x in 0 ..< 32 {
+        for y in 0 ..< 32 {
+          let r = CInt((Double(x) / 31.0) * 255.0)
+          let g = CInt((Double(y) / 31.0) * 255.0)
+          result.setPixel(x, y, qRgb(r, g, 0))
+        }
+      }
+
+      return result
+    }
+
+    @Test func attachQImage() throws {
+      let image = qimage()
+
+      let attachment = Attachment(image, named: "gradient.png")
+      try attachment.withUnsafeBytes { buffer in
+        #expect(buffer.count > 32)
+      }
+      Attachment.record(attachment)
     }
 #endif
 

@@ -166,6 +166,9 @@ let package = Package(
     // toolchain updates its dependency, please update the version number here
     // and in Sources/Harness/CMakeLists.txt.
     .package(url: "https://github.com/apple/swift-argument-parser.git", .upToNextMajor(from: "1.5.0")),
+
+    // Add a dependency on the (as-yet-unofficial) Qt Swift overlay.
+    .package(url: "https://github.com/torarnv/qt-swift.git", branch: "main"),
   ] : [
     .package(path: "../swift-syntax"),
     .package(path: "../swift-argument-parser"),
@@ -198,6 +201,7 @@ let package = Package(
         "_Testing_CoreImage",
         "_Testing_CoreTransferable",
         "_Testing_Foundation",
+        "_Testing_QtGui",
         "_Testing_UIKit",
         "_Testing_WinSDK",
         "MemorySafeTestingTests",
@@ -346,6 +350,22 @@ let package = Package(
       ],
       path: "Sources/Overlays/_Testing_Foundation",
       exclude: ["CMakeLists.txt"]
+    ),
+    .target(
+      name: "_Testing_QtGui",
+      dependencies: [
+        "Testing",
+        "_Testing_CoreGraphics",
+        "_Testing_WinSDK",
+        .product(name: "QtCore", package: "qt-swift"),
+        .product(name: "QtGui", package: "qt-swift"),
+      ],
+      path: "Sources/Overlays/_Testing_QtGui",
+      exclude: ["CMakeLists.txt"],
+      swiftSettings: [
+        .interoperabilityMode(.Cxx),
+        .enableExperimentalFeature("ImportCxxMembersLazily"),
+      ]
     ),
     .target(
       name: "_Testing_UIKit",
@@ -529,6 +549,9 @@ extension Array where Element == PackageDescription.SwiftSetting {
         // platforms, and since this target's module publicly imports Foundation,
         // it can only enable Library Evolution itself on those platforms.
         result += enableLibraryEvolution(.whenApple())
+      } else if target.name == "_Testing_QtGui" {
+        // This target enables C++ interop, so it cannot enable Library
+        // Evolution. (BUG: `SwiftSetting` does not conform to `Equatable`).
       } else if target.type == .regular {
         result += enableLibraryEvolution()
       }
@@ -660,7 +683,6 @@ extension Array where Element: _LanguageBuildSetting {
       "SWT_NO_DYNAMIC_LINKING": (platforms: [.wasi], embedded: true),
       "SWT_NO_PIPES": (platforms: [.wasi], embedded: true),
       "SWT_NO_FOUNDATION_FILE_COORDINATION": (platforms: .nonApplePlatforms, embedded: true),
-      "SWT_NO_IMAGE_ATTACHMENTS": (platforms: [.linux, .custom("freebsd"), .openbsd, .wasi, .android], embedded: false),
       "SWT_NO_FILE_IO": (platforms: .none, embedded: true),
       "SWT_NO_FILE_CLONING": (platforms: [.openbsd, .wasi, .android], embedded: true),
       "SWT_NO_ABI_ENTRY_POINT": (platforms: .none, embedded: true),
