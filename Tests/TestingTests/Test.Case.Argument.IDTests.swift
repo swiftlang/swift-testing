@@ -21,7 +21,7 @@ struct Test_Case_Argument_IDTests {
     ) { _ in }
     let testCases = try #require(test.testCases)
     let testCase = try #require(testCases.first { _ in true })
-    let arguments = try #require(testCase.arguments)
+    let arguments = testCase.arguments
     #expect(arguments.count == 1)
     let argument = try #require(arguments.first)
     #expect(argument.id.bytes == SHA256.hash("123".utf8))
@@ -36,7 +36,7 @@ struct Test_Case_Argument_IDTests {
     ) { _ in }
     let testCases = try #require(test.testCases)
     let testCase = try #require(testCases.first { _ in true })
-    let arguments = try #require(testCase.arguments)
+    let arguments = testCase.arguments
     #expect(arguments.count == 1)
     let argument = try #require(arguments.first)
     try JSON.withEncoding(of: CustomArgumentWrapper(rawValue: argumentValue)) { data in
@@ -52,7 +52,7 @@ struct Test_Case_Argument_IDTests {
     ) { _ in }
     let testCases = try #require(test.testCases)
     let testCase = try #require(testCases.first { _ in true })
-    let arguments = try #require(testCase.arguments)
+    let arguments = testCase.arguments
     #expect(arguments.count == 1)
     let argument = try #require(arguments.first)
     #expect(argument.id.bytes == SHA256.hash(#""abc""#.utf8))
@@ -66,7 +66,7 @@ struct Test_Case_Argument_IDTests {
     ) { _ in }
     let testCases = try #require(test.testCases)
     let testCase = try #require(testCases.first { _ in true })
-    let arguments = try #require(testCase.arguments)
+    let arguments = testCase.arguments
     #expect(arguments.count == 1)
     let argument = try #require(arguments.first)
     #expect(argument.id.bytes == SHA256.hash(#""abc""#.utf8))

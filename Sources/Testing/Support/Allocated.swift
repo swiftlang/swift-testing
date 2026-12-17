@@ -34,4 +34,4 @@ final class Allocated<T> where T: ~Copyable {
   }
 }
 
-extension Allocated: Sendable where T: Sendable & ~Copyable {}
+extension Allocated: @unchecked Sendable where T: Sendable & ~Copyable {}

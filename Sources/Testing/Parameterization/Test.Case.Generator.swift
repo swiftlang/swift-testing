@@ -120,12 +120,46 @@ extension Test.Case.Generator {
     argumentList: consuming Test.Case.Argument.List<InlineArray<count, E>, E>,
     parameters: [Test.Parameter],
     testFunction: nonisolated(nonsending) @escaping @Sendable (borrowing E) async throws -> Void
-  ) where S == Range<Int>, E: Sendable & ~Copyable {
+  ) where S == Range<Int>, E: Sendable & Copyable {
     let argumentList = consume argumentList
     self.init(_sequence: 0 ..< argumentList.wrappedValue.count) { i in
       let values = argumentList.makeArgumentValues(argumentList.wrappedValue[i])
       return Test.Case(values: values, parameters: parameters) {
         try await testFunction(argumentList.wrappedValue[i])
+      }
+    }
+  }
+
+  /// Initialize an instance of this type that iterates over the specified
+  /// inline array of argument values.
+  ///
+  /// - Parameters:
+  ///   - argumentList: An argument list representing the set of argument values
+  ///     for which test cases should be generated.
+  ///   - parameters: The parameters of the test function for which test cases
+  ///     should be generated.
+  ///   - testFunction: The test function to which each generated test case
+  ///     passes an argument value from `argumentList`.
+  @available(_inlineArrayAPI, *)
+  init<let count: Int, E>(
+    argumentList: consuming Test.Case.Argument.List<InlineArray<count, E>, E>,
+    parameters: [Test.Parameter],
+    testFunction: nonisolated(nonsending) @escaping @Sendable (borrowing E) async throws -> Void
+  ) where S == Range<Int>, E: Sendable & ~Copyable {
+    let argumentValues = argumentList.wrappedValue.consumingMap { element in
+      // Move each element of the inline array into a Test.Case.Argument.Value
+      // wrapper that takes ownership thereof.
+      //
+      // NOTE: Since the values are non-copyable, they cannot be tuple elements.
+      // The number of arguments is therefore always 1.
+      Test.Case.Argument.Value(element)
+    }
+    let argumentList = Test.Case.Argument.List(argumentValues) { [$0] }
+
+    self.init(_sequence: 0 ..< argumentList.wrappedValue.count) { i in
+      let values = argumentList.makeArgumentValues(argumentList.wrappedValue[i])
+      return Test.Case(values: values, parameters: parameters) {
+        try await testFunction(argumentList.wrappedValue[i][wrappedValueAs: E.self]!)
       }
     }
   }
