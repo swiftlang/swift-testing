@@ -85,9 +85,9 @@ struct TestCaseSelectionTests {
     }
 
     let selectedTestCase = try #require(fixtureTest.testCases?.first { testCase in
-      guard let arguments = testCase.arguments,
-            let firstArg = arguments.first?.value as? String,
-            let secondArg = arguments.last?.value as? Int
+      let arguments = testCase.arguments
+      guard let firstArg = arguments.first?.value(as: String.self),
+            let secondArg = arguments.last?.value(as: Int.self)
       else {
         return false
       }

@@ -8,10 +8,12 @@
 // See https://swift.org/CONTRIBUTORS.txt for Swift project authors
 //
 
+private import _TestingInternals
+
 extension Test.Case {
   /// A type representing an argument passed to a parameter of a parameterized
   /// test function.
-  @_spi(Experimental) @_spi(ForToolsIntegrationOnly)
+  @_spi(Experimental)
   public struct Argument: Sendable {
     /// A type representing the stable, unique identifier of a parameterized
     /// test argument.
@@ -25,123 +27,70 @@ extension Test.Case {
       }
     }
 
-    /// A type representing an argument's value.
-    struct Value: Sendable {
-      /// An enumeration describing the different kinds of value that this type
-      /// can represent.
-      private enum _Kind: Sendable {
-        /// A copyable value with no custom test description.
-        ///
-        /// - Parameters:
-        ///   - value: The wrapped value.
-        case `default`(_ value: any Sendable)
+    /// This parameterized test argument's value.
+    var value: Value
 
-        /// A copyable value with a custom test description.
-        ///
-        /// - Parameters:
-        ///   - value: The wrapped value.
-        ///   - testDescription: A description of `value`.
-        indirect case withCustomTestDescription(_ value: any Sendable, testDescription: String)
-
-#if !hasFeature(Embedded)
-        /// A move-only value.
-        ///
-        /// - Parameters:
-        ///   - typeInfo: The type of the wrapped value.
-        ///
-        /// In the future, we may want to make this case store a yield-once
-        /// function so it can represent `~Copyable` values directly.
-        indirect case moveOnlyValue(_ typeInfo: TypeInfo)
-#else
-        /// A move-only value.
-        case moveOnlyValue
-#endif
-      }
-
-      /// The kind of value.
-      private var _kind: _Kind
-
-      /// The underlying argument value.
-      var wrappedValue: any Sendable {
-        switch _kind {
-        case let .default(value), let .withCustomTestDescription(value, _):
-          value
-        case .moveOnlyValue:
-          ()
-        }
-      }
-
-#if !hasFeature(Embedded)
-      /// The type of ``wrappedValue``.
-      ///
-      /// This property is necessary to support move-only values as they are
-      /// borrowed and cannot be stored directly in an instance of ``Value``.
-      var typeInfo: TypeInfo {
-        switch _kind {
-        case let .default(value), let .withCustomTestDescription(value, _):
-          TypeInfo(describingTypeOf: value)
-        case let .moveOnlyValue(typeInfo):
-          typeInfo
-        }
-      }
-#endif
-
-      init<W>(_ wrappedValue: W, testDescription: String? = nil) where W: Sendable {
-        if let testDescription {
-          _kind = .withCustomTestDescription(wrappedValue, testDescription: testDescription)
-        } else {
-          _kind = .default(wrappedValue)
-        }
-      }
-
-      init<W>(_ wrappedValue: borrowing W, testDescription: String? = nil) where W: Sendable & ~Copyable {
-#if !hasFeature(Embedded)
-        _kind = .moveOnlyValue(TypeInfo(describing: W.self))
-#else
-        _kind = .moveOnlyValue
-#endif
-      }
-
-      init<W>(_ wrappedValue: W, testDescription: String? = nil) where W: Sendable & CustomTestStringConvertible {
-        let testDescription = testDescription ?? String(describingForTest: wrappedValue)
-        _kind = .withCustomTestDescription(wrappedValue, testDescription: testDescription)
-      }
-
-      /// Construct an instance of this type representing a tuple of two other
-      /// other instances.
-      ///
-      /// - Parameters:
-      ///   - value1: The instance representing the first element of the tuple.
-      ///   - value2: The instance representing the second element of the tuple.
-      init(tupleOf value1: Self, _ value2: Self) {
-#if !hasFeature(Embedded)
-        func open<W1, W2>(_ wrappedValue1: W1, _ wrappedValue2: W2) -> (W1, W2) where W1: Sendable, W2: Sendable {
-          (wrappedValue1, wrappedValue2)
-        }
-        let wrappedValue = open(value1.wrappedValue, value2.wrappedValue)
-#else
-        let wrappedValue = (value1.wrappedValue, value2.wrappedValue)
-#endif
-        let testDescription = "(\(value1.testDescription), \(value2.testDescription))"
-        self.init(wrappedValue, testDescription: testDescription)
-      }
+    /// Get the value of this argument as an instance of the given type.
+    ///
+    /// - Parameters:
+    ///   - type: The expected type of this argument.
+    ///
+    /// - Returns: The value of this argument, cast to `type`, or `nil` if it
+    ///   was not an instance of (nor could otherwise be cast to) `type`.
+    public func value<T>(as type: T.Type) -> /* yield */ T? where T: Copyable {
+      value.wrappedValue(as: type)
     }
 
-    /// Storage for ``value``.
-    private var _value: Value
+#if hasFeature(Embedded)
+    public func value<T, U>(as type: (T, U).Type) -> /* yield */ (T, U)? where T: Copyable, U: Copyable {
+      value.wrappedValue(as: type)
+    }
+#endif
 
-    /// The value of this parameterized test argument.
-    public var value: any Sendable {
-      _value.wrappedValue
+    /// Get the value of this argument as an instance of the given type.
+    ///
+    /// - Parameters:
+    ///   - type: The expected type of this argument.
+    ///
+    /// - Returns: The value of this argument, cast to `type`, or `nil` if it
+    ///   was not an instance of (nor could otherwise be cast to) `type`.
+    @available(_castingWithNonCopyableGenerics, *)
+    @available(*, unavailable, message: "Support for yield-once functions has not been implemented in the compiler yet.")
+    public func value<T>(as type: T.Type) -> /* yield */ T? where T: ~Copyable {
+      swt_unreachable()
+    }
+
+    /// Get the value of this argument as an instance of the given type.
+    ///
+    /// - Parameters:
+    ///   - type: The expected type of this argument.
+    ///
+    /// - Returns: The value of this argument, cast to `type`, or `nil` if it
+    ///   was not an instance of (nor could otherwise be cast to) `type`.
+    ///
+    /// - Bug: This subscript should be a member function, ``value(as:)-19fhf``,
+    ///   but support for yield-once functions has not been implemented in the
+    ///   compiler yet.
+    @_spi(Experimental) // separate from Test.Case.Argument!
+    @available(_castingWithNonCopyableGenerics, *)
+    public subscript<T>(valueAs type: T.Type) -> T? where T: ~Copyable {
+      _read {
+        yield value[wrappedValueAs: type]
+      }
     }
 
     /// The type of this parameterized test argument's value.
     var typeInfo: TypeInfo {
 #if !hasFeature(Embedded)
-      _value.typeInfo
+      value.typeInfo
 #else
       parameter.typeInfo
 #endif
+    }
+
+    /// The type of this parameterized test argument's value.
+    public var type: any (Sendable & ~Copyable).Type {
+      value.type
     }
 
     /// The ID of this parameterized test argument.
@@ -153,14 +102,16 @@ extension Test.Case {
     /// ## See Also
     ///
     /// - ``CustomTestArgumentEncodable``
+    @_spi(ForToolsIntegrationOnly)
     public var id: ID
 
     /// The parameter of the test function to which this argument was passed.
+    @_spi(ForToolsIntegrationOnly)
     public var parameter: Test.Parameter
 
     init(id: ID, value: Value, parameter: Test.Parameter) {
       self.id = id
-      self._value = value
+      self.value = value
       self.parameter = parameter
     }
   }
@@ -192,7 +143,8 @@ extension Test.Case.Argument {
       // such attempts for previous values have failed.
       if isStable {
         do {
-          stableArgumentID = try .init(identifying: value.wrappedValue, parameter: parameter)
+          let wrappedValue = value.wrappedValue(as: (any Sendable).self) ?? ()
+          stableArgumentID = try .init(identifying: wrappedValue, parameter: parameter)
         } catch {
           // FIXME: Capture the error and propagate to the user, not as a test
           // failure but as an advisory warning. A missing stable argument ID
@@ -230,34 +182,15 @@ extension Test.Case.Argument.ID: Codable {}
 
 extension Test.Case.Argument.ID: Equatable, Hashable {}
 
-// MARK: - CustomTestStringConvertible
+// MARK: - CustomStringConvertible, CustomTestStringConvertible
 
-extension Test.Case.Argument: CustomTestStringConvertible {
-  public var testDescription: String {
-    String(describingForTest: _value)
+extension Test.Case.Argument: CustomStringConvertible, CustomTestStringConvertible {
+  public var description: String {
+    String(describingForTest: value)
   }
-}
 
-extension Test.Case.Argument.Value: CustomTestStringConvertible {
-  var testDescription: String {
-    switch _kind {
-    case let .default(value):
-#if !hasFeature(Embedded)
-      String(describingForTest: value)
-#else
-      UnavailableInEmbeddedSwift.testDescription
-#endif
-    case let .withCustomTestDescription(_, testDescription):
-      testDescription
-#if !hasFeature(Embedded)
-    case let .moveOnlyValue(typeInfo):
-      // TODO: extend CustomTestStringConvertible to ~Copyable
-      "(instance of \(typeInfo))"
-#else
-    case .moveOnlyValue:
-      UnavailableInEmbeddedSwift.testDescription
-#endif
-    }
+  public var testDescription: String {
+    String(describingForTest: value)
   }
 }
 
