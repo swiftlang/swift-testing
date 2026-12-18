@@ -485,6 +485,9 @@ public struct TestDeclarationMacro: TestDeclarationMacroProtocol {}
 /// with a container type conforming to ``Iterable`` (which can contain
 /// non-copyable elements).
 ///
+/// - Note: Currently, we only support ``InlineArray`` in our public interface,
+///   but this macro can be used with other ``Iterable`` types in the future.
+///
 /// This type is used to implement the `@Test` attribute macro. Do not use it
 /// directly.
 public struct NonCopyableTestDeclarationMacro: TestDeclarationMacroProtocol {}
