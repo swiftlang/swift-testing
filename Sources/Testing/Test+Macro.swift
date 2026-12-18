@@ -349,20 +349,20 @@ extension Test {
 
 // MARK: - @Test(arguments:) (move-only)
 
-/// Declare a test parameterized over a non-copyable sequence of values.
+/// Declare a test parameterized over an inline array.
 ///
 /// - Parameters:
 ///   - displayName: The customized display name of this test. If the value of
 ///     this argument is `nil`, the display name of the test is derived from the
 ///     associated function's name.
 ///   - traits: Zero or more traits to apply to this test.
-///   - container: A non-copyable sequence of values, such as an inline array,
-///     to pass to the associated test function.
+///   - inlineArray: An inline array to pass to the associated test function.
 ///
-/// You can prefix the expression you pass to `container` with `try` or `await`.
-/// The testing library evaluates the expression lazily only if it determines
-/// that the associated test will run. During testing, the testing library calls
-/// the associated test function once for each element in `container`.
+/// You can prefix the expression you pass to `inlineArray` with `try` or
+/// `await`. The testing library evaluates the expression lazily only if it
+/// determines that the associated test will run. During testing, the testing
+/// library calls the associated test function once for each element in
+/// `inlineArray`.
 ///
 /// @Comment {
 ///   This macro declaration is necessary to help the compiler disambiguate
@@ -377,25 +377,25 @@ extension Test {
 @available(_iterableAPI, *)
 @attached(peer)
 @_documentation(visibility: private)
-public macro Test<I>(
+public macro Test<let count: Int, E>(
   _ traits: any TestTrait...,
-  arguments container: consuming I
-) = #externalMacro(module: "TestingMacros", type: "NonCopyableTestDeclarationMacro") where I: Iterable & Sendable & ~Copyable, I.Element: Sendable & ~Copyable, I.BorrowingIterator == Span<I.Element>.BorrowingIterator
+  arguments inlineArray: consuming InlineArray<count, E>,
+) = #externalMacro(module: "TestingMacros", type: "NonCopyableTestDeclarationMacro") where E: Sendable & ~Copyable
 
-/// Declare a test parameterized over a non-copyable sequence of values.
+/// Declare a test parameterized over an inline array.
 ///
 /// - Parameters:
 ///   - displayName: The customized display name of this test. If the value of
 ///     this argument is `nil`, the display name of the test is derived from the
 ///     associated function's name.
 ///   - traits: Zero or more traits to apply to this test.
-///   - container: A non-copyable sequence of values, such as an inline array,
-///     to pass to the associated test function.
+///   - inlineArray: An inline array to pass to the associated test function.
 ///
-/// You can prefix the expression you pass to `container` with `try` or `await`.
-/// The testing library evaluates the expression lazily only if it determines
-/// that the associated test will run. During testing, the testing library calls
-/// the associated test function once for each element in `container`.
+/// You can prefix the expression you pass to `inlineArray` with `try` or
+/// `await`. The testing library evaluates the expression lazily only if it
+/// determines that the associated test will run. During testing, the testing
+/// library calls the associated test function once for each element in
+/// `inlineArray`.
 ///
 /// ## See Also
 ///
@@ -403,11 +403,11 @@ public macro Test<I>(
 @_spi(Experimental)
 @available(_iterableAPI, *)
 @attached(peer)
-public macro Test<I>(
+public macro Test<let count: Int, E>(
   _ displayName: _const String? = nil,
   _ traits: any TestTrait...,
-  arguments container: consuming I,
-) = #externalMacro(module: "TestingMacros", type: "NonCopyableTestDeclarationMacro") where I: Iterable & Sendable & ~Copyable, I.Element: Sendable & ~Copyable, I.BorrowingIterator == Span<I.Element>.BorrowingIterator
+  arguments inlineArray: consuming InlineArray<count, E>,
+) = #externalMacro(module: "TestingMacros", type: "NonCopyableTestDeclarationMacro") where E: Sendable & ~Copyable
 
 @_spi(Experimental)
 extension Test {
@@ -429,17 +429,46 @@ extension Test {
   ///
   /// - Warning: This function is used to implement the `@Test` macro. Do not
   ///   call it directly.
-  public static func __function<S, I>(
+  public static func __function<S, let count: Int, E>(
     named testFunctionName: String,
     in containingType: __TypeInfo<S>?,
     xcTestCompatibleSelector: __XCTestCompatibleSelector?,
     displayName: String? = nil,
     traits: __TraitArray<any TestTrait>,
-    arguments container: @escaping @Sendable () async throws -> Test.Case.__ArgumentList<I, I.Element>,
+    arguments inlineArray: @escaping @Sendable () async throws -> Test.Case.__ArgumentList<InlineArray<count, E>, E>,
+    sourceBounds: __SourceBounds,
+    parameters paramTuples: [__Parameter],
+    testFunction: nonisolated(nonsending) @escaping @Sendable (borrowing E) async throws -> Void
+  ) -> Self where E: Sendable & Copyable {
+    let containingTypeInfo = containingType.map { TypeInfo($0, sourceBounds: sourceBounds) }
+    let parameters = paramTuples.lazy.map { $0 as Test.__NonCopyableParameter }.parameters
+    return Self(
+      name: testFunctionName,
+      displayName: displayName,
+      traits: traits,
+      sourceBounds: sourceBounds,
+      containingTypeInfo: containingTypeInfo,
+      xcTestCompatibleSelector: xcTestCompatibleSelector,
+      testCases: { Case.Generator(argumentList: try await inlineArray(), parameters: parameters, testFunction: testFunction) },
+      parameters: parameters
+    )
+  }
+
+  /// Create an instance of ``Test`` for a parameterized function.
+  ///
+  /// - Warning: This function is used to implement the `@Test` macro. Do not
+  ///   call it directly.
+  public static func __function<S, let count: Int, E>(
+    named testFunctionName: String,
+    in containingType: __TypeInfo<S>?,
+    xcTestCompatibleSelector: __XCTestCompatibleSelector?,
+    displayName: String? = nil,
+    traits: __TraitArray<any TestTrait>,
+    arguments inlineArray: @escaping @Sendable () async throws -> Test.Case.__ArgumentList<InlineArray<count, E>, E>,
     sourceBounds: __SourceBounds,
     parameters paramTuples: [__NonCopyableParameter],
-    testFunction: nonisolated(nonsending) @escaping @Sendable (borrowing I.Element) async throws -> Void
-  ) -> Self where S: ~Copyable & ~Escapable, I: Iterable & Sendable & ~Copyable, I.Element: Sendable & ~Copyable, I.BorrowingIterator == Span<I.Element>.BorrowingIterator {
+    testFunction: nonisolated(nonsending) @escaping @Sendable (borrowing E) async throws -> Void
+  ) -> Self where E: Sendable & ~Copyable {
     let containingTypeInfo = containingType.map { TypeInfo($0, sourceBounds: sourceBounds) }
     let parameters = paramTuples.parameters
     return Self(
@@ -449,7 +478,7 @@ extension Test {
       sourceBounds: sourceBounds,
       containingTypeInfo: containingTypeInfo,
       xcTestCompatibleSelector: xcTestCompatibleSelector,
-      testCases: { Case.Generator(argumentList: try await container(), parameters: parameters, testFunction: testFunction) },
+      testCases: { Case.Generator(argumentList: try await inlineArray(), parameters: parameters, testFunction: testFunction) },
       parameters: parameters
     )
   }

@@ -116,19 +116,16 @@ extension Test.Case.Generator {
   ///   - testFunction: The test function to which each generated test case
   ///     passes an argument value from `argumentList`.
   @available(_iterableAPI, *)
-  init<I>(
-    argumentList: consuming Test.Case.Argument.List<I, I.Element>,
+  init<let count: Int, E>(
+    argumentList: consuming Test.Case.Argument.List<InlineArray<count, E>, E>,
     parameters: [Test.Parameter],
-    testFunction: nonisolated(nonsending) @escaping @Sendable (borrowing I.Element) async throws -> Void
-  ) where S == Range<Int>, I: Iterable & Sendable & ~Copyable, I.Element: Sendable & ~Copyable, I.BorrowingIterator == Span<I.Element>.BorrowingIterator {
+    testFunction: nonisolated(nonsending) @escaping @Sendable (borrowing E) async throws -> Void
+  ) where S == Range<Int>, E: Sendable & ~Copyable {
     let argumentList = consume argumentList
-    var iterator = argumentList.wrappedValue.makeBorrowingIterator()
-    self.init(_sequence: 0 ..< iterator.nextSpan().count) { i in
-      var iterator = argumentList.wrappedValue.makeBorrowingIterator()
-      let values = argumentList.makeArgumentValues(iterator.nextSpan()[i])
+    self.init(_sequence: 0 ..< argumentList.wrappedValue.count) { i in
+      let values = argumentList.makeArgumentValues(argumentList.wrappedValue[i])
       return Test.Case(values: values, parameters: parameters) {
-        var iterator = argumentList.wrappedValue.makeBorrowingIterator()
-        try await testFunction(iterator.nextSpan()[i])
+        try await testFunction(argumentList.wrappedValue[i])
       }
     }
   }
