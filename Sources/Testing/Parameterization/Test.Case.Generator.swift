@@ -115,7 +115,7 @@ extension Test.Case.Generator {
   ///     should be generated.
   ///   - testFunction: The test function to which each generated test case
   ///     passes an argument value from `argumentList`.
-  @available(_iterableAPI, *)
+  @available(_inlineArrayAPI, *)
   init<let count: Int, E>(
     argumentList: consuming Test.Case.Argument.List<InlineArray<count, E>, E>,
     parameters: [Test.Parameter],
