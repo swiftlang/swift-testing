@@ -374,7 +374,7 @@ extension Test {
 ///
 /// - <doc:DefiningTests>
 @_spi(Experimental)
-@available(_iterableAPI, *)
+@available(_inlineArrayAPI, *)
 @attached(peer)
 @_documentation(visibility: private)
 public macro Test<let count: Int, E>(
@@ -401,7 +401,7 @@ public macro Test<let count: Int, E>(
 ///
 /// - <doc:DefiningTests>
 @_spi(Experimental)
-@available(_iterableAPI, *)
+@available(_inlineArrayAPI, *)
 @attached(peer)
 public macro Test<let count: Int, E>(
   _ displayName: _const String? = nil,
@@ -423,7 +423,7 @@ extension Test {
 }
 
 @_spi(Experimental)
-@available(_iterableAPI, *)
+@available(_inlineArrayAPI, *)
 extension Test {
   /// Create an instance of ``Test`` for a parameterized function.
   ///

@@ -105,7 +105,6 @@ add_library(Testing
   Support/Additions/SequenceAdditions.swift
   Support/Additions/StringAdditions.swift
   Support/Additions/TaskAdditions.swift
-  Support/Additions/UniqueArrayAdditions.swift
   Support/Additions/WinSDKAdditions.swift
   Support/Color/Color.swift
   Support/Color/Color+ANSIEscapeCodes.swift
