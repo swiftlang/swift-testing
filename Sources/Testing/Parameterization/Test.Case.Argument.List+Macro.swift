@@ -183,7 +183,7 @@ public func __makeArgumentList<S, K, V>(_ arguments: S, parameterCount: Int = 1)
 ///   it directly.
 @_spi(Experimental)
 @available(_iterableAPI, *)
-public func __makeArgumentList<I>(_ arguments: consuming I, parameterCount: Int = 1) -> Test.Case.__ArgumentList<I, I.Element> where I: Iterable & ~Copyable, I.Element: Copyable, I.BorrowingIterator == Span<I.Element>.BorrowingIterator {
+public func __makeArgumentList<let count: Int, E>(_ arguments: consuming InlineArray<count, E>, parameterCount: Int = 1) -> Test.Case.__ArgumentList<InlineArray<count, E>, E> where E: Copyable {
   Test.Case.__ArgumentList(arguments, parameterCount: parameterCount)
 }
 
@@ -202,7 +202,7 @@ public func __makeArgumentList<I>(_ arguments: consuming I, parameterCount: Int 
 ///   it directly.
 @_spi(Experimental)
 @available(_iterableAPI, *)
-public func __makeArgumentList<I>(_ arguments: consuming I, parameterCount: Int = 1) -> Test.Case.__ArgumentList<I, I.Element> where I: Iterable & ~Copyable, I.Element: ~Copyable, I.BorrowingIterator == Span<I.Element>.BorrowingIterator {
+public func __makeArgumentList<let count: Int, E>(_ arguments: consuming InlineArray<count, E>, parameterCount: Int = 1) -> Test.Case.__ArgumentList<InlineArray<count, E>, E> where E: ~Copyable {
   Test.Case.__ArgumentList(arguments) { [Test.Case.Argument.Value($0)] }
 }
 
@@ -245,7 +245,7 @@ public func __makeArgumentList<S, K, V>(_ arguments: S, parameterCount: Int = 1)
 
 @_spi(Experimental)
 @available(_iterableAPI, *)
-public func __makeArgumentList<I>(_ arguments: consuming I, parameterCount: Int = 1) -> Test.Case.__ArgumentList<I, I.Element> where I: Iterable & ~Copyable, I.Element: Copyable & CustomTestStringConvertible, I.BorrowingIterator == Span<I.Element>.BorrowingIterator {
+public func __makeArgumentList<let count: Int, E>(_ arguments: consuming InlineArray<count, E>, parameterCount: Int = 1) -> Test.Case.__ArgumentList<InlineArray<count, E>, E> where E: Copyable & CustomTestStringConvertible {
   Test.Case.__ArgumentList(arguments, parameterCount: parameterCount)
 }
 
