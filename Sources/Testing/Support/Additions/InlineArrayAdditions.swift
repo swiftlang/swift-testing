@@ -27,18 +27,27 @@ extension InlineArray where Element: ~Copyable {
     // Consume the inline array by moving it to unsafe memory, casting that
     // memory to the element type, and consuming each element individually. This
     // is only feasible because InlineArray's layout exactly matches that of its
-    // elements.
-    // TODO: adopt stdlib `InlineArray.consumingMap()` API if/when it is added.
-    let buffer = UnsafeMutableBufferPointer<InlineArray<count, Element>>.allocate(capacity: 1)
-    defer {
-      buffer.deallocate()
-    }
-    buffer.initializeElement(at: 0, to: self)
+    // elements. We move `self` into an optional first so the compiler is
+    // satisfied that we're not leaving it uninitialized in the closure.
+    var inlineArray: Self? = self
+    return try withUnsafeTemporaryAllocation(of: Self.self, capacity: 1) { buffer throws(E) in
+      unsafe buffer.initializeElement(at: 0, to: inlineArray.take()!)
 
-    return try buffer.withMemoryRebound(to: Element.self) { buffer throws(E) in
-      try InlineArray<count, T> { i throws(E) in
-        let element = buffer.moveElement(from: i)
-        return try transform(element)
+      // Map elements one by one. If one throws an error, manually deinitialize
+      // every element after it, then rethrow; the InlineArray initializer must
+      // deinitialize any previously-initialized elements.
+      return unsafe try buffer.withMemoryRebound(to: Element.self) { buffer throws(E) in
+        try InlineArray<count, T> { output throws(E) in
+          for i in 0 ..< buffer.count {
+            let element = unsafe buffer.moveElement(from: i)
+            do throws(E) {
+              try output.append(transform(element))
+            } catch {
+              unsafe buffer.extracting((i + 1)...).deinitialize()
+              throw error
+            }
+          }
+        }
       }
     }
   }
