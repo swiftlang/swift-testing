@@ -176,8 +176,7 @@ public func __makeArgumentList<S, K, V>(_ arguments: S, parameterCount: Int = 1)
 ///
 /// - Returns: An argument list.
 ///
-/// This overload is specialized for non-copyable containers (such as
-/// `InlineArray`) with `Copyable` elements.
+/// This overload is specialized for `InlineArray` with `Copyable` elements.
 ///
 /// - Warning: This function is used to implement the `@Test` macro. Do not use
 ///   it directly.
@@ -195,8 +194,8 @@ public func __makeArgumentList<let count: Int, E>(_ arguments: consuming InlineA
 ///
 /// - Returns: An argument list.
 ///
-/// This overload is specialized for non-copyable containers (such as
-/// `InlineArray`) and allows us to support move-only argument values.
+/// This overload is specialized for `InlineArray` with `Copyable` elements and
+/// allows us to support move-only argument values.
 ///
 /// - Warning: This function is used to implement the `@Test` macro. Do not use
 ///   it directly.
