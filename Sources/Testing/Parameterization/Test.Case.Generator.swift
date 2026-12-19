@@ -122,7 +122,7 @@ extension Test.Case.Generator {
     testFunction: nonisolated(nonsending) @escaping @Sendable (borrowing E) async throws -> Void
   ) where S == Range<Int>, E: Sendable & Copyable {
     let argumentList = consume argumentList
-    self.init(_sequence: 0 ..< argumentList.wrappedValue.count) { i in
+    self.init(_sequence: 0 ..< count) { i in
       let values = argumentList.makeArgumentValues(argumentList.wrappedValue[i])
       return Test.Case(values: values, parameters: parameters) {
         try await testFunction(argumentList.wrappedValue[i])
@@ -146,20 +146,19 @@ extension Test.Case.Generator {
     parameters: [Test.Parameter],
     testFunction: nonisolated(nonsending) @escaping @Sendable (borrowing E) async throws -> Void
   ) where S == Range<Int>, E: Sendable & ~Copyable {
-    let argumentValues = argumentList.wrappedValue.consumingMap { element in
-      // Move each element of the inline array into a Test.Case.Argument.Value
-      // wrapper that takes ownership thereof.
-      //
-      // NOTE: Since the values are non-copyable, they cannot be tuple elements.
-      // The number of arguments is therefore always 1.
-      Test.Case.Argument.Value(element)
-    }
-    let argumentList = Test.Case.Argument.List(argumentValues) { [$0] }
+    // Since the values are non-copyable, they cannot be tuple elements. The
+    // number of arguments is therefore always 1.
+    precondition(parameters.count == 1, "Unexpectedly had more than one parameter to a test function taking one non-copyable argument. \(fileABugMessage)")
 
-    self.init(_sequence: 0 ..< argumentList.wrappedValue.count) { i in
-      let values = argumentList.makeArgumentValues(argumentList.wrappedValue[i])
-      return Test.Case(values: values, parameters: parameters) {
-        try await testFunction(argumentList.wrappedValue[i][wrappedValueAs: E.self]!)
+    let elements = argumentList.wrappedValue.consumingMap { element in
+      // Move each element of the inline array into a heap-allocated wrapper
+      // that takes ownership thereof.
+      Allocated(element as E?)
+    }
+    self.init(_sequence: 0 ..< count) { i in
+      let element = elements[i]
+      return Test.Case(values: [Test.Case.Argument.Value { element }], parameters: parameters) {
+        try await testFunction(element.value!)
       }
     }
   }

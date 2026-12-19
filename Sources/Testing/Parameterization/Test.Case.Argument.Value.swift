@@ -24,10 +24,10 @@ extension Test.Case.Argument {
       /// The value is non-copyable.
       ///
       /// - Parameters:
-      ///   - allocatedValue: An instance of `Allocated` that owns the
-      ///     non-copyable wrapped value.
+      ///   - getAllocatedValue: A function that returns an instance of
+      ///   	`Allocated` that owns the non-copyable wrapped value.
       ///   - typeInfo: The type of the wrapped value.
-      indirect case nonCopyable(_ allocatedValue: any AnyObject & Sendable /* Allocated<T?> */, typeInfo: TypeInfo)
+      indirect case nonCopyable(_ getAllocatedValue: @Sendable () -> any AnyObject & Sendable /* Allocated<T?> */, typeInfo: TypeInfo)
     }
 
     /// The kind of value represented by this instance.
@@ -47,11 +47,11 @@ extension Test.Case.Argument {
     }
 
     @available(_castingWithNonCopyableGenerics, *)
-    init<T>(_ wrappedValue: consuming T, testDescription: String? = nil) where T: Sendable & ~Copyable {
+    init<T>(gettingValueWith getAllocatedValue: @escaping @Sendable () -> Allocated<T?>, testDescription: String? = nil) where T: Sendable & ~Copyable {
 #if !hasFeature(Embedded)
-      _kind = .nonCopyable(Allocated<T?>(wrappedValue), typeInfo: TypeInfo(describing: T.self))
+      _kind = .nonCopyable(getAllocatedValue, typeInfo: TypeInfo(describing: T.self))
 #else
-      _kind = .nonCopyable(Allocated<T?>(wrappedValue), typeInfo: .unavailableInEmbeddedSwift)
+      _kind = .nonCopyable(getAllocatedValue, typeInfo: .unavailableInEmbeddedSwift)
 #endif
       self._testDescription = testDescription
     }
@@ -150,10 +150,10 @@ extension Test.Case.Argument.Value {
         // available in Embedded Swift.
         break
 #endif
-      case let .nonCopyable(allocatedValue, _):
+      case let .nonCopyable(getAllocatedValue, _):
         // If a type is non-copyable, it must match exactly or we cannot perform
         // the cast.
-        if let allocatedValue = allocatedValue as? Allocated<T?> {
+        if let allocatedValue = getAllocatedValue() as? Allocated<T?> {
           yield allocatedValue.value
           return
         }
