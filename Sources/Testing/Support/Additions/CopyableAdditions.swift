@@ -116,11 +116,7 @@ func makeExistential<T>(_ type: T.Type) -> Any.Type? where T: ~Copyable & ~Escap
 func reinterpretCast<T, U>(_ value: consuming T, to type: U.Type) -> U? where T: ~Copyable, U: ~Copyable {
   var value: T? = value
   return withUnsafeMutablePointer(to: &value) { value in
-#if !hasFeature(Embedded)
-    let value = unsafe value as? UnsafeMutablePointer<U?>
-#else
     let value = unsafe (value as Any) as? UnsafeMutablePointer<U?>
-#endif
     guard let value else {
       return nil
     }

@@ -90,7 +90,7 @@ extension Test.Case {
 
     /// The type of this parameterized test argument's value.
     public var type: any (Sendable & ~Copyable).Type {
-      value.typeOfWrappedValue
+      value.type
     }
 
     /// The ID of this parameterized test argument.
