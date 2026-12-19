@@ -73,5 +73,11 @@ extension UIImage: AttachableAsImage, AttachableAsCGImage {
   public func withUnsafeBytes<R>(as imageFormat: AttachableImageFormat, _ body: (UnsafeRawBufferPointer) throws(any Error) -> R) throws(any Error) -> R {
     try withUnsafeBytesImpl(as: imageFormat, body)
   }
+
+  @available(_spanAPI, *)
+  @_lifetime(borrow self)
+    public borrowing func span(as imageFormat: AttachableImageFormat) throws(any Error) -> AttachableSpan {
+    try spanImpl(as: imageFormat)
+  }
 }
 #endif

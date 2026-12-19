@@ -88,6 +88,12 @@ extension _AttachableURLWrapper: AttachableWrapper {
     try data.withUnsafeBytes(body)
   }
 
+  @available(_spanAPI, *)
+  @_lifetime(borrow self)
+  public borrowing func span(for attachment: borrowing Attachment<Self>) -> AttachableSpan {
+    return AttachableSpan(viewing: data)
+  }
+
   public borrowing func preferredName(for attachment: borrowing Attachment<Self>, basedOn suggestedName: String) -> String {
     // What extension should we have on the filename so that it has the same
     // type as the original file (or, in the case of a compressed directory, is

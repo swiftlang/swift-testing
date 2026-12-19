@@ -191,23 +191,21 @@ testing library selects the format to use based on the preferred name you pass.
 ### Attach other values
 
 If you have a value that needs a custom encoded representation when you save it
-as an attachment, implement ``Attachable/withUnsafeBytes(for:_:)``. The
-implementation of this function calls its `body` argument and passes the encoded
-representation of `self` or, if a failure occurs, throws an error representing
-that failure.
+as an attachment, implement ``Attachable/span(for:)``. The implementation of
+this function either returns an instance of ``AttachableSpan`` viewing an
+encoded representation of `self` or, if a failure occurs, throws an error
+representing that failure.
 
 ```swift
 struct SalesReport { ... }
 
 extension SalesReport: Attachable {
-  borrowing func withUnsafeBytes<R>(
-    for attachment: borrowing Attachment<Self>,
-    _ body: (UnsafeRawBufferPointer) throws -> R
-  ) throws -> R {
+  @_lifetime(borrow self)
+  borrowing func span(for
+    for attachment: borrowing Attachment<Self>
+  ) throws(CSVConversionError) -> AttachableSpan {
     let bytes = try salesReport.convertToCSV() // might fail to convert to CSV
-    return try bytes.withUnsafeBytes { buffer in // rethrows errors from `body`
-      try body(buffer)
-    }
+    return AttachableSpan(viewing: bytes)
   }
 }
 ```
@@ -280,6 +278,7 @@ after your tests finish running:
 
 - ``Attachment``
 - ``Attachable``
+- ``AttachableSpan``
 - ``AttachableWrapper``
 
 ### Attaching encodable values to tests

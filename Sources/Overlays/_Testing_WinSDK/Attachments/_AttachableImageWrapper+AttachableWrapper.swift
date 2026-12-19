@@ -51,6 +51,13 @@ extension _AttachableImageWrapper: Attachable, AttachableWrapper where Image: At
     return try wrappedValue.withUnsafeBytes(as: imageFormat, body)
   }
 
+  @available(_spanAPI, *)
+  @_lifetime(borrow self)
+  public borrowing func span(for attachment: borrowing Attachment<_AttachableImageWrapper>) throws(Image.AttachableSpanFailure) -> AttachableSpan {
+    let imageFormat = _imageFormat(forPreferredName: attachment.preferredName)
+    return try span(as: imageFormat)
+  }
+
   /// @Metadata {
   ///   @Available(Swift, introduced: 6.3)
   ///   @Available(Xcode, introduced: 26.4)

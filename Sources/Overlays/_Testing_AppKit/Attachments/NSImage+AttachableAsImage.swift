@@ -65,6 +65,12 @@ extension NSImage: AttachableAsImage, AttachableAsCGImage {
     try withUnsafeBytesImpl(as: imageFormat, body)
   }
 
+  @available(_spanAPI, *)
+  @_lifetime(borrow self)
+  public borrowing func span(as imageFormat: AttachableImageFormat) throws(any Error) -> AttachableSpan {
+    try spanImpl(as: imageFormat)
+  }
+
   public func _copyAttachableValue() -> Self {
     // If this image is of an NSImage subclass, we cannot reliably make a deep
     // copy of it because we don't know what its `init(data:)` implementation

@@ -25,10 +25,20 @@ public import Foundation
 /// }
 @available(swift, deprecated: 100000.0, message: "Use 'Attachment.init(encoding:as:named:sourceLocation:)' instead.")
 extension Attachable where Self: Encodable & NSSecureCoding {
+  @available(swift, deprecated: 100000.0)
   @_documentation(visibility: private)
   public func withUnsafeBytes<R>(for attachment: borrowing Attachment<Self>, _ body: (UnsafeRawBufferPointer) throws(any Error) -> R) throws(any Error) -> R {
-    let attachment = try Attachment(encoding: attachment.attachableValue, as: nil as AttachableEncodingFormat?, named: attachment.preferredName, sourceLocation: attachment.sourceLocation)
+    let attachment = try Attachment(encoding: self, as: nil as AttachableEncodingFormat?, named: attachment.preferredName, sourceLocation: attachment.sourceLocation)
     return try attachment.withUnsafeBytes(body)
+  }
+
+  @available(_spanAPI, *)
+  @_documentation(visibility: private)
+  @_lifetime(immortal)
+  public borrowing func span(for attachment: borrowing Attachment<Self>) throws(any Error) -> AttachableSpan {
+    let attachment = try Attachment(encoding: copy self, as: nil as AttachableEncodingFormat?, named: attachment.preferredName, sourceLocation: attachment.sourceLocation)
+    let wrapper = attachment.attachableValue as _AttachableEncodableWrapper
+    return try wrapper.span(for: attachment)
   }
 }
 #endif

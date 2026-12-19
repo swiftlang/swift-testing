@@ -38,6 +38,7 @@ add_library(Testing
   Attachments/Images/ImageAttachmentError.swift
   Attachments/Attachable.swift
   Attachments/AttachableEncodingFormat.swift
+  Attachments/AttachableSpan.swift
   Attachments/AttachableWrapper.swift
   Attachments/Attachment.swift
   Events/Clock.swift
