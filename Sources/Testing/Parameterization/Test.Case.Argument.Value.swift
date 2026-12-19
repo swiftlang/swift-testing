@@ -102,10 +102,17 @@ extension Test.Case.Argument.Value {
 #if !hasFeature(Embedded)
   /// The type of this instance's wrapped value.
   var typeInfo: TypeInfo {
-    if case let .nonCopyable(_, typeInfo) = _kind {
+    switch _kind {
+    case let .copyable(value):
+      return TypeInfo(describingTypeOf: value)
+    case let .tuple(wrappedValue1, wrappedValue2):
+      func open<W1, W2>(_ wrappedValue1: W1, _ wrappedValue2: W2) -> TypeInfo where W1: Sendable, W2: Sendable {
+        TypeInfo(describing: (W1, W2).self)
+      }
+      return open(wrappedValue1, wrappedValue2)
+    case let .nonCopyable(_, typeInfo: typeInfo):
       return typeInfo
     }
-    return TypeInfo(describingTypeOf: type)
   }
 #endif
 
@@ -116,7 +123,7 @@ extension Test.Case.Argument.Value {
       return Swift.type(of: value)
     case let .tuple(wrappedValue1, wrappedValue2):
 #if !hasFeature(Embedded)
-      func open<W1, W2>(_ wrappedValue1: W1, _ wrappedValue2: W2) -> any (Sendable & ~Copyable).Type where W1: Sendable, W2: Sendable {
+      func open<W1, W2>(_ wrappedValue1: W1, _ wrappedValue2: W2) -> WrappedType where W1: Sendable, W2: Sendable {
         (W1, W2).self
       }
       return open(wrappedValue1, wrappedValue2)
