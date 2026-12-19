@@ -342,6 +342,12 @@ extension StaticString: CustomTestStringConvertible {
     String(describing: self)
   }
 }
+
+extension Character: CustomTestStringConvertible {
+  public var testDescription: String {
+    String(self).testDescription
+  }
+}
 #endif
 
 #if !hasFeature(Embedded)

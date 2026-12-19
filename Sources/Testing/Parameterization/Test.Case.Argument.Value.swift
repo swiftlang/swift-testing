@@ -124,13 +124,35 @@ extension Test.Case.Argument.Value {
     case let .copyable(wrappedValue):
       return wrappedValue as? T
     case let .tuple(wrappedValue1, wrappedValue2):
+#if !hasFeature(Embedded)
       return (wrappedValue1, wrappedValue2) as? T
+#else
+      return reinterpretCast((wrappedValue1, wrappedValue2), to: T.self)
+#endif
     case .nonCopyable:
       // If the underlying value is non-copyable, it cannot be an instance of a
       // copyable type.
       return nil
     }
   }
+
+#if hasFeature(Embedded)
+  func wrappedValue<T, U>(as type: (T, U).Type) -> /* yield */ (T, U)? where T: Copyable, U: Copyable {
+    switch _kind {
+    case let .copyable(wrappedValue):
+      return wrappedValue as? (T, U)
+    case let .tuple(wrappedValue1, wrappedValue2):
+      guard let wrappedValue1 = wrappedValue1 as? T, let wrappedValue2 = wrappedValue2 as? U else {
+        return nil
+      }
+      return (wrappedValue1, wrappedValue2)
+    case .nonCopyable:
+      // If the underlying value is non-copyable, it cannot be an instance of a
+      // copyable type.
+      return nil
+    }
+  }
+#endif
 
   /// Get the underlying argument value as an instance of the given type.
   ///

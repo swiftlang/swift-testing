@@ -41,6 +41,12 @@ extension Test.Case {
       value.wrappedValue(as: type)
     }
 
+#if hasFeature(Embedded)
+    public func value<T, U>(as type: (T, U).Type) -> /* yield */ (T, U)? where T: Copyable, U: Copyable {
+      value.wrappedValue(as: type)
+    }
+#endif
+
     /// Get the value of this argument as an instance of the given type.
     ///
     /// - Parameters:

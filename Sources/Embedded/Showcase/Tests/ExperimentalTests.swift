@@ -36,4 +36,13 @@ extension Trait where Self == EvenNumberTrait {
   func `Test.Case.Argument filtering`(i: Int) {
     #expect(i.isMultiple(of: 2))
   }
+
+  @available(_inlineArrayAPI, *)
+  @Test(arguments: 1 ... 5, "abcdef")
+  func `2-tuple arguments`(i: (Int, Character)) throws {
+    let argument = try #require(Test.Case.current?.arguments.first)
+    let value = try #require(argument.value(as: (Int, Character).self))
+    #expect(value.0 < 6)
+    #expect(value.1.isLowercase)
+  }
 }
