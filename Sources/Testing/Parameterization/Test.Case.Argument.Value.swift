@@ -46,7 +46,7 @@ extension Test.Case.Argument {
       ///   - allocatedValue: An instance of `Allocated` that owns the
       ///     non-copyable wrapped value.
       ///   - typeInfo: Unused.
-      indirect case nonCopyable(_ allocatedValue: any AnyObject & Sendable /* Allocated<T?> */, typeInfo: Void)
+      indirect case nonCopyable(_ allocatedValue: any AnyObject & Sendable /* Allocated<T?> */, typeInfo: Void = ())
 #endif
     }
 
@@ -82,7 +82,7 @@ extension Test.Case.Argument {
 #if !hasFeature(Embedded)
       _kind = .nonCopyable(allocatedValue, typeInfo: TypeInfo(describing: T.self))
 #else
-      _kind = .nonCopyable(allocatedValue, typeInfo: ())
+      _kind = .nonCopyable(allocatedValue)
       _type = T.self
 #endif
       _testDescription = testDescription
