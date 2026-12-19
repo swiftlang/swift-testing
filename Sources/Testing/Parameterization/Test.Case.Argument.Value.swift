@@ -45,24 +45,35 @@ extension Test.Case.Argument {
       /// - Parameters:
       ///   - allocatedValue: An instance of `Allocated` that owns the
       ///     non-copyable wrapped value.
-      ///   - type: The type of the wrapped value.
-      indirect case nonCopyable(_ allocatedValue: any AnyObject & Sendable /* Allocated<T?> */, type: WrappedType)
+      ///   - typeInfo: Unused.
+      indirect case nonCopyable(_ allocatedValue: any AnyObject & Sendable /* Allocated<T?> */, typeInfo: Void)
 #endif
     }
 
     /// The kind of value represented by this instance.
     private let _kind: _Kind
 
+#if hasFeature(Embedded)
+    /// The type of the wrapped value.
+    var _type: WrappedType
+#endif
+
     /// Storage for ``testDescription``.
     let _testDescription: String?
 
     init<T>(_ wrappedValue: T, testDescription: String? = nil) where T: Sendable & Copyable {
       _kind = .copyable(wrappedValue)
-      self._testDescription = testDescription
+#if hasFeature(Embedded)
+      _type = T.self
+#endif
+      _testDescription = testDescription
     }
 
     init<T>(_ wrappedValue: T, testDescription: String? = nil) where T: Sendable & Copyable & CustomTestStringConvertible {
       _kind = .copyable(wrappedValue)
+#if hasFeature(Embedded)
+      _type = T.self
+#endif
       _testDescription = testDescription ?? String(describingForTest: wrappedValue)
     }
 
@@ -71,9 +82,10 @@ extension Test.Case.Argument {
 #if !hasFeature(Embedded)
       _kind = .nonCopyable(allocatedValue, typeInfo: TypeInfo(describing: T.self))
 #else
-      _kind = .nonCopyable(allocatedValue, type: T.self)
+      _kind = .nonCopyable(allocatedValue, typeInfo: ())
+      _type = T.self
 #endif
-      self._testDescription = testDescription
+      _testDescription = testDescription
     }
 
     /// Construct an instance of this type representing a tuple of two other
@@ -91,6 +103,11 @@ extension Test.Case.Argument {
         preconditionFailure("Attempted to create a tuple containing a non-copyable element. \(fileABugMessage)")
       }
       _kind = .tuple(wrappedValue1, wrappedValue2)
+#if hasFeature(Embedded)
+      // We cannot dynamically compose a new metatype from two other metatypes
+      // in Embedded Swift.
+      _type = (any Sendable, any Sendable).self
+#endif
       _testDescription = "(\(value1.testDescription), \(value2.testDescription))"
     }
   }
@@ -103,14 +120,14 @@ extension Test.Case.Argument.Value {
   /// The type of this instance's wrapped value.
   var typeInfo: TypeInfo {
     switch _kind {
-    case let .copyable(value):
-      return TypeInfo(describingTypeOf: value)
+    case let .copyable(wrappedValue):
+      return TypeInfo(describingTypeOf: wrappedValue)
     case let .tuple(wrappedValue1, wrappedValue2):
       func open<W1, W2>(_ wrappedValue1: W1, _ wrappedValue2: W2) -> TypeInfo where W1: Sendable, W2: Sendable {
         TypeInfo(describing: (W1, W2).self)
       }
       return open(wrappedValue1, wrappedValue2)
-    case let .nonCopyable(_, typeInfo: typeInfo):
+    case let .nonCopyable(_, typeInfo):
       return typeInfo
     }
   }
@@ -118,31 +135,16 @@ extension Test.Case.Argument.Value {
 
   /// The type of this instance's wrapped value.
   var type: WrappedType {
-    switch _kind {
-    case let .copyable(value):
-      return Swift.type(of: value)
-    case let .tuple(wrappedValue1, wrappedValue2):
 #if !hasFeature(Embedded)
-      func open<W1, W2>(_ wrappedValue1: W1, _ wrappedValue2: W2) -> WrappedType where W1: Sendable, W2: Sendable {
-        (W1, W2).self
-      }
-      return open(wrappedValue1, wrappedValue2)
-#else
-      return (any Sendable, any Sendable).self
-#endif
-#if !hasFeature(Embedded)
-    case let .nonCopyable(_, typeInfo):
-      if let type = typeInfo.type {
-        // We know this type conforms to Sendable, so perform a bit cast to
-        // satisfy the compiler.
-        return unsafeBitCast(type, to: WrappedType.self)
-      }
-      return WrappedType.self
-#else
-    case let .nonCopyable(_, type):
-      return type
-#endif
+    if let type = typeInfo.type {
+      // We know this type conforms to Sendable, so perform a bit cast to
+      // satisfy the compiler.
+      return unsafeBitCast(type, to: WrappedType.self)
     }
+    return WrappedType.self
+#else
+    return _type
+#endif
   }
 }
 

@@ -44,5 +44,8 @@ extension Trait where Self == EvenNumberTrait {
     let value = try #require(argument.value(as: (Int, Character).self))
     #expect(value.0 < 6)
     #expect(value.1.isLowercase)
+
+    let untypedValue = argument.value(as: (any Sendable, any Sendable).self)
+    #expect((untypedValue != nil) as Bool)
   }
 }
