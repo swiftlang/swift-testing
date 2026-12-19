@@ -123,9 +123,10 @@ extension Test.Case.Generator {
   ) where S == Range<Int>, E: Sendable & Copyable {
     let argumentList = consume argumentList
     self.init(_sequence: 0 ..< count) { i in
-      let values = argumentList.makeArgumentValues(argumentList.wrappedValue[i])
+      let element = argumentList.wrappedValue[i]
+      let values = argumentList.makeArgumentValues(element)
       return Test.Case(values: values, parameters: parameters) {
-        try await testFunction(argumentList.wrappedValue[i])
+        try await testFunction(element)
       }
     }
   }
