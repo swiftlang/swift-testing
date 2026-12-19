@@ -120,12 +120,46 @@ extension Test.Case.Generator {
     argumentList: consuming Test.Case.Argument.List<InlineArray<count, E>, E>,
     parameters: [Test.Parameter],
     testFunction: nonisolated(nonsending) @escaping @Sendable (borrowing E) async throws -> Void
-  ) where S == Range<Int>, E: Sendable & ~Copyable {
+  ) where S == Range<Int>, E: Sendable & Copyable {
     let argumentList = consume argumentList
-    self.init(_sequence: 0 ..< argumentList.wrappedValue.count) { i in
-      let values = argumentList.makeArgumentValues(argumentList.wrappedValue[i])
+    self.init(_sequence: 0 ..< count) { i in
+      let element = argumentList.wrappedValue[i]
+      let values = argumentList.makeArgumentValues(element)
       return Test.Case(values: values, parameters: parameters) {
-        try await testFunction(argumentList.wrappedValue[i])
+        try await testFunction(element)
+      }
+    }
+  }
+
+  /// Initialize an instance of this type that iterates over the specified
+  /// inline array of argument values.
+  ///
+  /// - Parameters:
+  ///   - argumentList: An argument list representing the set of argument values
+  ///     for which test cases should be generated.
+  ///   - parameters: The parameters of the test function for which test cases
+  ///     should be generated.
+  ///   - testFunction: The test function to which each generated test case
+  ///     passes an argument value from `argumentList`.
+  @available(_inlineArrayAPI, *)
+  init<let count: Int, E>(
+    argumentList: consuming Test.Case.Argument.List<InlineArray<count, E>, E>,
+    parameters: [Test.Parameter],
+    testFunction: nonisolated(nonsending) @escaping @Sendable (borrowing E) async throws -> Void
+  ) where S == Range<Int>, E: Sendable & ~Copyable {
+    // Since the values are non-copyable, they cannot be tuple elements. The
+    // number of arguments is therefore always 1.
+    precondition(parameters.count == 1, "Unexpectedly had more than one parameter to a test function taking one non-copyable argument. \(fileABugMessage)")
+
+    let elements = argumentList.wrappedValue.consumingMap { element in
+      // Move each element of the inline array into a heap-allocated wrapper
+      // that takes ownership thereof.
+      Allocated(element as E?)
+    }
+    self.init(_sequence: 0 ..< count) { i in
+      let element = elements[i]
+      return Test.Case(values: [Test.Case.Argument.Value(element)], parameters: parameters) {
+        try await testFunction(element.value!)
       }
     }
   }

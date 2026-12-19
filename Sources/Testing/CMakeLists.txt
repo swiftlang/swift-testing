@@ -69,6 +69,7 @@ add_library(Testing
   Parameterization/Test.Case.Argument.swift
   Parameterization/Test.Case.Argument.List.swift
   Parameterization/Test.Case.Argument.List+Macro.swift
+  Parameterization/Test.Case.Argument.Value.swift
   Parameterization/Test.Case.Generator.swift
   Parameterization/Test.Case.ID.swift
   Parameterization/Test.Case.swift
@@ -99,6 +100,7 @@ add_library(Testing
   Support/Additions/CommandLineAdditions.swift
   Support/Additions/CopyableAdditions.swift
   Support/Additions/ErrorAdditions.swift
+  Support/Additions/InlineArrayAdditions.swift
   Support/Additions/MutexAdditions.swift
   Support/Additions/NumericAdditions.swift
   Support/Additions/ResultAdditions.swift

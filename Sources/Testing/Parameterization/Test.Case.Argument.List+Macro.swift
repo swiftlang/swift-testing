@@ -8,6 +8,8 @@
 // See https://swift.org/CONTRIBUTORS.txt for Swift project authors
 //
 
+private import _TestingInternals
+
 extension Test.Case {
   /// A type representing a sequence of arguments passed to a test function.
   ///
@@ -202,7 +204,9 @@ public func __makeArgumentList<let count: Int, E>(_ arguments: consuming InlineA
 @_spi(Experimental)
 @available(_inlineArrayAPI, *)
 public func __makeArgumentList<let count: Int, E>(_ arguments: consuming InlineArray<count, E>, parameterCount: Int = 1) -> Test.Case.__ArgumentList<InlineArray<count, E>, E> where E: ~Copyable {
-  Test.Case.__ArgumentList(arguments) { [Test.Case.Argument.Value($0)] }
+  Test.Case.__ArgumentList(arguments) { _ in
+    fatalError("Attempted to get non-copyable argument values by borrowing them instead of consuming them. \(fileABugMessage)")
+  }
 }
 
 #if hasFeature(Embedded)

@@ -21,7 +21,7 @@ struct Test_CaseTests {
 
   @Test func singleStableArgument() throws {
     let testCase = Test.Case(
-      values: [.init(1)],
+      values: [Test.Case.Argument.Value(1)],
       parameters: [Test.Parameter(index: 0, firstName: "x", type: Int.self)],
       body: {}
     )
@@ -30,7 +30,7 @@ struct Test_CaseTests {
 
   @Test func twoStableArguments() throws {
     let testCase = Test.Case(
-      values: [.init(1), .init("a")],
+      values: [Test.Case.Argument.Value(1), Test.Case.Argument.Value("a")],
       parameters: [
         Test.Parameter(index: 0, firstName: "x", type: Int.self),
         Test.Parameter(index: 1, firstName: "y", type: String.self),
@@ -43,7 +43,7 @@ struct Test_CaseTests {
   @Test("Two arguments: one non-stable, followed by one stable")
   func nonStableAndStableArgument() throws {
     let testCase = Test.Case(
-      values: [.init(NonCodable()), .init(IssueRecordingEncodable())],
+      values: [Test.Case.Argument.Value(NonCodable()), Test.Case.Argument.Value(IssueRecordingEncodable())],
       parameters: [
         Test.Parameter(index: 0, firstName: "x", type: NonCodable.self),
         Test.Parameter(index: 1, firstName: "y", type: IssueRecordingEncodable.self),

@@ -23,7 +23,7 @@ struct Test_Case_ArgumentTests {
       try #require(arguments.count == 1)
 
       let argument = arguments[0]
-      #expect(argument.value as? String == "value")
+      #expect(argument.value(as: String.self) == "value")
       #expect(argument.parameter.index == 0)
       #expect(argument.parameter.firstName == "x")
     }
@@ -43,13 +43,13 @@ struct Test_Case_ArgumentTests {
 
       do {
         let argument = arguments[0]
-        #expect(argument.value as? String == "value")
+        #expect(argument.value(as: String.self) == "value")
         #expect(argument.parameter.index == 0)
         #expect(argument.parameter.firstName == "x")
       }
       do {
         let argument = arguments[1]
-        #expect(argument.value as? Int == 123)
+        #expect(argument.value(as: Int.self) == 123)
         #expect(argument.parameter.index == 1)
         #expect(argument.parameter.firstName == "y")
       }
@@ -69,7 +69,7 @@ struct Test_Case_ArgumentTests {
       try #require(arguments.count == 1)
 
       let argument = arguments[0]
-      #expect(argument.value as? (String) == ("value"))
+      #expect(argument.value(as: String.self) == ("value"))
       #expect(argument.parameter.index == 0)
       #expect(argument.parameter.firstName == "x")
     }
@@ -88,7 +88,7 @@ struct Test_Case_ArgumentTests {
       try #require(arguments.count == 1)
 
       let argument = arguments[0]
-      let value = try #require(argument.value as? (String, Int))
+      let value = try #require(argument.value(as: (String, Int).self))
       #expect(value.0 == "value")
       #expect(value.1 == 123)
       #expect(argument.parameter.index == 0)
@@ -110,13 +110,13 @@ struct Test_Case_ArgumentTests {
 
       do {
         let argument = arguments[0]
-        #expect(argument.value as? String == "value")
+        #expect(argument.value(as: String.self) == "value")
         #expect(argument.parameter.index == 0)
         #expect(argument.parameter.firstName == "x")
       }
       do {
         let argument = arguments[1]
-        #expect(argument.value as? Int == 123)
+        #expect(argument.value(as: Int.self) == 123)
         #expect(argument.parameter.index == 1)
         #expect(argument.parameter.firstName == "y")
       }
@@ -136,7 +136,7 @@ struct Test_Case_ArgumentTests {
       try #require(arguments.count == 1)
 
       let argument = arguments[0]
-      let value = try #require(argument.value as? (String, Int))
+      let value = try #require(argument.value(as: (String, Int).self))
       #expect(value.0 == "value")
       #expect(value.1 == 123)
       #expect(argument.parameter.index == 0)

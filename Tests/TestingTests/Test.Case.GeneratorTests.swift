@@ -32,7 +32,13 @@ struct Test_Case_GeneratorTests {
   @Test(arguments: [1], "a") func `Cartesian product generates a single Test.Case.Argument.Value`(_ xy: (Int, Character)) throws {
     let arguments = try #require(Test.Case.current?.arguments)
     try #require(arguments.count == 1)
-    let value = try #require(arguments[0].value as? (Int, Character))
+    print(arguments[0].type)
+#if !hasFeature(Embedded)
+    #expect((arguments[0].type == (Int, Character).self) as Bool)
+#else
+    #expect((arguments[0].type == (any Sendable, any Sendable).self) as Bool)
+#endif
+    let value = try #require(arguments[0].value(as: (Int, Character).self))
     #expect(value == xy)
   }
 }
