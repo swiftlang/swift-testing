@@ -158,7 +158,7 @@ extension Test.Case.Generator {
     }
     self.init(_sequence: 0 ..< count) { i in
       let element = elements[i]
-      return Test.Case(values: [Test.Case.Argument.Value { element }], parameters: parameters) {
+      return Test.Case(values: [Test.Case.Argument.Value(element)], parameters: parameters) {
         try await testFunction(element.value!)
       }
     }

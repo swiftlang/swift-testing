@@ -31,10 +31,10 @@ extension Test.Case.Argument {
       /// The value is non-copyable.
       ///
       /// - Parameters:
-      ///   - getAllocatedValue: A function that returns an instance of
-      ///   	`Allocated` that owns the non-copyable wrapped value.
+      ///   - allocatedValue: An instance of `Allocated` that owns the
+      ///     non-copyable wrapped value.
       ///   - type: The type of the wrapped value.
-      indirect case nonCopyable(_ getAllocatedValue: @Sendable () -> any AnyObject & Sendable /* Allocated<T?> */, type: any (Sendable & ~Copyable).Type)
+      indirect case nonCopyable(_ allocatedValue: any AnyObject & Sendable /* Allocated<T?> */, type: any (Sendable & ~Copyable).Type)
     }
 
     /// The kind of value represented by this instance.
@@ -54,8 +54,8 @@ extension Test.Case.Argument {
     }
 
     @available(_castingWithNonCopyableGenerics, *)
-    init<T>(gettingValueWith getAllocatedValue: @escaping @Sendable () -> Allocated<T?>, testDescription: String? = nil) where T: Sendable & ~Copyable {
-      _kind = .nonCopyable(getAllocatedValue, type: T.self)
+    init<T>(_ allocatedValue: Allocated<T?>, testDescription: String? = nil) where T: Sendable & ~Copyable {
+      _kind = .nonCopyable(allocatedValue, type: T.self)
       self._testDescription = testDescription
     }
 
@@ -180,10 +180,10 @@ extension Test.Case.Argument.Value {
         // available in Embedded Swift.
         break
 #endif
-      case let .nonCopyable(getAllocatedValue, _):
+      case let .nonCopyable(allocatedValue, _):
         // If a type is non-copyable, it must match exactly or we cannot perform
         // the cast.
-        if let allocatedValue = getAllocatedValue() as? Allocated<T?> {
+        if let allocatedValue = allocatedValue as? Allocated<T?> {
           yield allocatedValue.value
           return
         }
