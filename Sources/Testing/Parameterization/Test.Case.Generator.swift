@@ -97,7 +97,7 @@ extension Test.Case.Generator {
     self.init(_sequence: cartesianProduct(argumentList1.wrappedValue, argumentList2.wrappedValue)) { element in
       var values = argumentList1.makeArgumentValues(element.0) + argumentList2.makeArgumentValues(element.1)
       if parameterCount == 1 && values.count == 2 {
-        values = [Test.Case.Argument.Value(tupleOf: values[0], values[1])]
+        values = [Test.Case.Argument.Value(tupleOf: values[0], values[1], type: (C1.Element, C2.Element).self)]
       }
       return Test.Case(values: values, parameters: parameters) {
         try await testFunction(element)

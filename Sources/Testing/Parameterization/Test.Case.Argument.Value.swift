@@ -51,15 +51,15 @@ extension Test.Case.Argument {
     }
 
     /// The kind of value represented by this instance.
-    private let _kind: _Kind
+    private var _kind: _Kind
 
 #if hasFeature(Embedded)
     /// The type of the wrapped value.
-    var _type: WrappedType
+    private var _type: WrappedType
 #endif
 
     /// Storage for ``testDescription``.
-    let _testDescription: String?
+    private var _testDescription: String?
 
     init<T>(_ wrappedValue: T, testDescription: String? = nil) where T: Sendable & Copyable {
       _kind = .copyable(wrappedValue)
@@ -97,16 +97,18 @@ extension Test.Case.Argument {
     ///
     /// - Precondition: The values represented by `value1` and `value2` both
     ///   conform to `Copyable`.
-    init(tupleOf value1: Value, _ value2: Value) {
-      guard let wrappedValue1 = value1.wrappedValue(as: (any Sendable).self),
-            let wrappedValue2 = value2.wrappedValue(as: (any Sendable).self) else {
-        preconditionFailure("Attempted to create a tuple containing a non-copyable element. \(fileABugMessage)")
+    init<T, U>(tupleOf value1: Value, _ value2: Value, type: (T, U).Type) where T: Sendable & Copyable, U: Sendable & Copyable {
+      guard let wrappedValue1 = value1.wrappedValue(as: T.self),
+            let wrappedValue2 = value2.wrappedValue(as: U.self) else {
+#if !hasFeature(Embedded)
+        preconditionFailure("Attempted to create a tuple containing an element of an unexpected type (expected '(\(T.self), \(U.self)', got '(\(value1.type), \(value2.type))'). \(fileABugMessage)")
+#else
+        preconditionFailure("Attempted to create a tuple containing an element of an unexpected type. \(fileABugMessage)")
+#endif
       }
       _kind = .tuple(wrappedValue1, wrappedValue2)
 #if hasFeature(Embedded)
-      // We cannot dynamically compose a new metatype from two other metatypes
-      // in Embedded Swift.
-      _type = (any Sendable, any Sendable).self
+      _type = (T, U).self
 #endif
       _testDescription = "(\(value1.testDescription), \(value2.testDescription))"
     }
@@ -123,8 +125,8 @@ extension Test.Case.Argument.Value {
     case let .copyable(wrappedValue):
       return TypeInfo(describingTypeOf: wrappedValue)
     case let .tuple(wrappedValue1, wrappedValue2):
-      func open<W1, W2>(_ wrappedValue1: W1, _ wrappedValue2: W2) -> TypeInfo where W1: Sendable, W2: Sendable {
-        TypeInfo(describing: (W1, W2).self)
+      func open<T, U>(_ wrappedValue1: T, _ wrappedValue2: U) -> TypeInfo where T: Sendable, U: Sendable {
+        TypeInfo(describing: (T, U).self)
       }
       return open(wrappedValue1, wrappedValue2)
     case let .nonCopyable(_, typeInfo):
