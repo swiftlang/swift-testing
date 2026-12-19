@@ -170,12 +170,9 @@ extension Test.Case.Argument.Value {
 #else
       return reinterpretCast((wrappedValue1, wrappedValue2), to: T.self)
 #endif
-    case let .nonCopyable(allocatedValue, _):
-      // If a value is stored as non-copyable, it must match exactly or we
-      // cannot perform the cast.
-      if let allocatedValue = allocatedValue as? Allocated<T?> {
-        return allocatedValue.value
-      }
+    case .nonCopyable:
+      // If the underlying value is non-copyable, it cannot be an instance of a
+      // copyable type.
       return nil
     }
   }
@@ -191,11 +188,8 @@ extension Test.Case.Argument.Value {
       }
       return (wrappedValue1, wrappedValue2)
     case .nonCopyable:
-      // If a value is stored as non-copyable, it must match exactly or we
-      // cannot perform the cast.
-      if let allocatedValue = allocatedValue as? Allocated<(T, U)?> {
-        return allocatedValue.value
-      }
+      // If the underlying value is non-copyable, it cannot be an instance of a
+      // copyable type.
       return nil
     }
   }
