@@ -21,13 +21,20 @@ extension Test.Case.Argument {
       ///   - wrappedValue: The represented value.
       case copyable(_ wrappedValue: any Sendable)
 
+      /// The value is a 2-tuple of copyable values.
+      ///
+      /// - Parameters:
+      ///   - wrappedValue1: The first element of the tuple.
+      ///   - wrappedValue2: The second element of the tuple.
+      indirect case tuple(_ wrappedValue1: any Sendable, _ wrappedValue2: any Sendable)
+
       /// The value is non-copyable.
       ///
       /// - Parameters:
       ///   - getAllocatedValue: A function that returns an instance of
       ///   	`Allocated` that owns the non-copyable wrapped value.
-      ///   - typeInfo: The type of the wrapped value.
-      indirect case nonCopyable(_ getAllocatedValue: @Sendable () -> any AnyObject & Sendable /* Allocated<T?> */, typeInfo: TypeInfo)
+      ///   - type: The type of the wrapped value.
+      indirect case nonCopyable(_ getAllocatedValue: @Sendable () -> any AnyObject & Sendable /* Allocated<T?> */, type: any (Sendable & ~Copyable).Type)
     }
 
     /// The kind of value represented by this instance.
@@ -48,11 +55,7 @@ extension Test.Case.Argument {
 
     @available(_castingWithNonCopyableGenerics, *)
     init<T>(gettingValueWith getAllocatedValue: @escaping @Sendable () -> Allocated<T?>, testDescription: String? = nil) where T: Sendable & ~Copyable {
-#if !hasFeature(Embedded)
-      _kind = .nonCopyable(getAllocatedValue, typeInfo: TypeInfo(describing: T.self))
-#else
-      _kind = .nonCopyable(getAllocatedValue, typeInfo: .unavailableInEmbeddedSwift)
-#endif
+      _kind = .nonCopyable(getAllocatedValue, type: T.self)
       self._testDescription = testDescription
     }
 
@@ -70,38 +73,41 @@ extension Test.Case.Argument {
             let wrappedValue2 = value2.wrappedValue(as: (any Sendable).self) else {
         preconditionFailure("Attempted to create a tuple containing a non-copyable element. \(fileABugMessage)")
       }
-#if !hasFeature(Embedded)
-      func open<W1, W2>(_ wrappedValue1: W1, _ wrappedValue2: W2) -> (W1, W2) where W1: Sendable, W2: Sendable {
-        (wrappedValue1, wrappedValue2)
-      }
-      let wrappedValue = open(wrappedValue1, wrappedValue2)
-#else
-      let wrappedValue = (wrappedValue1, wrappedValue2)
-#endif
-      let testDescription = "(\(value1.testDescription), \(value2.testDescription))"
-      self.init(wrappedValue, testDescription: testDescription)
+      _kind = .tuple(wrappedValue1, wrappedValue2)
+      _testDescription = "(\(value1.testDescription), \(value2.testDescription))"
     }
   }
 }
 
 // MARK: -
 
-#if !hasFeature(Embedded)
 extension Test.Case.Argument.Value {
+#if !hasFeature(Embedded)
   /// The type of this instance's wrapped value.
-  ///
-  /// This property is necessary to support move-only values as their types are
-  /// obscured behind `Allocated` and are difficult to recover directly.
   var typeInfo: TypeInfo {
+    TypeInfo(describing: typeOfWrappedValue)
+  }
+#endif
+
+  /// The type of this instance's wrapped value.
+  var typeOfWrappedValue: any (Sendable & ~Copyable).Type {
     switch _kind {
     case let .copyable(value):
-      TypeInfo(describingTypeOf: value)
-    case let .nonCopyable(_, typeInfo):
-      typeInfo
+      return type(of: value)
+    case let .tuple(wrappedValue1, wrappedValue2):
+#if !hasFeature(Embedded)
+      func open<W1, W2>(_ wrappedValue1: W1, _ wrappedValue2: W2) -> any (Sendable & ~Copyable).Type where W1: Sendable, W2: Sendable {
+        (W1, W2).self
+      }
+      return open(wrappedValue1, wrappedValue2)
+#else
+      return (any Sendable, any Sendable).self
+#endif
+    case let .nonCopyable(_, type):
+      return type
     }
   }
 }
-#endif
 
 // MARK: -
 
@@ -117,6 +123,8 @@ extension Test.Case.Argument.Value {
     switch _kind {
     case let .copyable(wrappedValue):
       return wrappedValue as? T
+    case let .tuple(wrappedValue1, wrappedValue2):
+      return (wrappedValue1, wrappedValue2) as? T
     case .nonCopyable:
       // If the underlying value is non-copyable, it cannot be an instance of a
       // copyable type.
@@ -135,7 +143,7 @@ extension Test.Case.Argument.Value {
   subscript<T>(wrappedValueAs type: T.Type) -> T? where T: ~Copyable {
     _read {
       switch _kind {
-      case .copyable:
+      case .copyable, .tuple:
 #if !hasFeature(Embedded)
         // If the value and expected type are both copyable, try to pass the
         // value through the runtime's full conditional casting logic.
@@ -175,7 +183,7 @@ extension Test.Case.Argument.Value: CustomTestStringConvertible {
     switch _kind {
     case let .copyable(wrappedValue):
       return String(describingForTest: wrappedValue)
-    case .nonCopyable:
+    case .tuple, .nonCopyable:
       // TODO: extend CustomTestStringConvertible to ~Copyable
       return "(instance of \(typeInfo))"
     }

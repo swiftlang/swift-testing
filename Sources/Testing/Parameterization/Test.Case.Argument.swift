@@ -27,8 +27,8 @@ extension Test.Case {
       }
     }
 
-    /// Storage for ``value``.
-    private var _value: Value
+    /// This parameterized test argument's value.
+    var value: Value
 
     /// Get the value of this argument as an instance of the given type.
     ///
@@ -38,7 +38,7 @@ extension Test.Case {
     /// - Returns: The value of this argument, cast to `type`, or `nil` if it
     ///   was not an instance of (nor could otherwise be cast to) `type`.
     public func value<T>(as type: T.Type) -> /* yield */ T? where T: Copyable {
-      _value.wrappedValue(as: type)
+      value.wrappedValue(as: type)
     }
 
     /// Get the value of this argument as an instance of the given type.
@@ -69,17 +69,22 @@ extension Test.Case {
     @available(_castingWithNonCopyableGenerics, *)
     public subscript<T>(valueAs type: T.Type) -> T? where T: ~Copyable {
       _read {
-        yield _value[wrappedValueAs: type]
+        yield value[wrappedValueAs: type]
       }
     }
 
     /// The type of this parameterized test argument's value.
     var typeInfo: TypeInfo {
 #if !hasFeature(Embedded)
-      _value.typeInfo
+      value.typeInfo
 #else
       parameter.typeInfo
 #endif
+    }
+
+    /// The type of this parameterized test argument's value.
+    public var type: any (Sendable & ~Copyable).Type {
+      value.typeOfWrappedValue
     }
 
     /// The ID of this parameterized test argument.
@@ -100,7 +105,7 @@ extension Test.Case {
 
     init(id: ID, value: Value, parameter: Test.Parameter) {
       self.id = id
-      self._value = value
+      self.value = value
       self.parameter = parameter
     }
   }
@@ -175,11 +180,11 @@ extension Test.Case.Argument.ID: Equatable, Hashable {}
 
 extension Test.Case.Argument: CustomStringConvertible, CustomTestStringConvertible {
   public var description: String {
-    String(describingForTest: _value)
+    String(describingForTest: value)
   }
 
   public var testDescription: String {
-    String(describingForTest: _value)
+    String(describingForTest: value)
   }
 }
 

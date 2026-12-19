@@ -45,7 +45,7 @@ struct `InlineArray Argument Tests` {
 #if !hasFeature(Embedded)
       #expect(argument.typeInfo == TypeInfo(describing: MoveOnlyArgumentValue.self))
 #endif
-
+      #expect((argument.type == MoveOnlyArgumentValue.self) as Bool)
       switch argument[valueAs: MoveOnlyArgumentValue.self] {
       case let .some(argumentValue):
         #expect((argumentValue.x == 123) as Bool)
