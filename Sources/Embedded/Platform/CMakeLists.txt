@@ -9,3 +9,4 @@
 add_subdirectory(PicoSDK)
 add_subdirectory(POSIX)
 add_subdirectory(WASI)
+add_subdirectory(Zephyr)

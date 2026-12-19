@@ -16,7 +16,7 @@
 #endif
 
 int main(
-#if __has_include("pico/stdlib.h")
+#if defined(__ZEPHYR__) || __has_include("pico/stdlib.h")
   void
 #elif defined(__wasi__)
   int argc, char *argv[]
@@ -27,7 +27,7 @@ int main(
 #if !SWT_EMBEDDED
   fputs("This target is intended for Embedded Swift only.\n", stderr);
   return EXIT_FAILURE;
-#elif __has_include("pico/stdlib.h")
+#elif defined(__ZEPHYR__) || __has_include("pico/stdlib.h")
   swift_testing_embeddedMain(0, 0, 0);
 #elif defined(__wasi__)
   swift_testing_embeddedMain(argc, argv, 0);

@@ -144,6 +144,11 @@ let package = Package(
           type: .static,
           targets: ["EmbeddedPlatformPicoSDK+Testing"]
         ),
+        .library(
+          name: "EmbeddedPlatformZephyr+Testing",
+          type: .static,
+          targets: ["EmbeddedPlatformZephyr+Testing"]
+        ),
       ]
     }
 
@@ -282,6 +287,7 @@ let package = Package(
         "POSIX",
         "WASI",
         "PicoSDK",
+        "Zephyr",
         "EmbeddedPlatformPOSIX+WASI.swift",
       ]
     ),
@@ -300,6 +306,11 @@ let package = Package(
     .target(
       name: "EmbeddedPlatformPicoSDK+Testing",
       path: "Sources/Embedded/Platform/PicoSDK",
+      exclude: ["CMakeLists.txt"]
+    ),
+    .target(
+      name: "EmbeddedPlatformZephyr+Testing",
+      path: "Sources/Embedded/Platform/Zephyr",
       exclude: ["CMakeLists.txt"]
     ),
 
