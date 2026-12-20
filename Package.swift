@@ -259,7 +259,8 @@ let package = Package(
       dependencies: [
         "EmbeddedPlatform+Testing",
       ],
-      exclude: ["CMakeLists.txt"]
+      exclude: ["CMakeLists.txt"],
+      swiftSettings: [.strictMemorySafety()]
     ),
     .target(
       name: "_TestDiscovery",
@@ -408,7 +409,8 @@ let package = Package(
         .target(name: "EmbeddedPlatformPOSIX+Testing", condition: .when(platforms: [.linux, .custom("freebsd"), .openbsd, .android])),
         .target(name: "EmbeddedPlatformWASI+Testing", condition: .when(platforms: [.wasi])),
       ],
-      path: "Sources/Embedded/Showcase/Main"
+      path: "Sources/Embedded/Showcase/Main",
+      swiftSettings: [.strictMemorySafety()]
     ),
     .target(
       name: "EmbeddedShowcaseTests",
