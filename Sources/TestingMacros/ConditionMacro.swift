@@ -602,7 +602,8 @@ extension ExitTestConditionMacro {
     for macro: some FreestandingMacroExpansionSyntax,
     in context: some MacroExpansionContext
   ) -> ExprSyntax {
-    withUnsafeTemporaryAllocation(of: UInt64.self, capacity: 4) { exitTestID in
+    withTemporaryAllocation(of: UInt64.self, capacity: 4) { exitTestID in
+      exitTestID.append(repeating: 0, count: exitTestID.capacity)
       if let sourceLocation = context.location(of: macro, at: .afterLeadingTrivia, filePathMode: .fileID),
          let fileID = sourceLocation.file.as(StringLiteralExprSyntax.self)?.representedLiteralValue,
          let line = sourceLocation.line.as(IntegerLiteralExprSyntax.self)?.representedLiteralValue,
@@ -610,14 +611,18 @@ extension ExitTestConditionMacro {
         // Hash the entire source location and store the entire hash in the
         // resulting ID.
         let stringValue = "\(fileID):\(line):\(column)"
-        exitTestID.withMemoryRebound(to: UInt8.self) { exitTestID in
-          _ = exitTestID.initialize(from: SHA256.hash(stringValue.utf8))
+
+        let sha256 = SHA256.hash(stringValue.utf8)
+        var span = exitTestID.mutableSpan
+        var bytes = span.mutableBytes
+        for i in 0 ..< min(bytes.byteCount, sha256.count) {
+          bytes[i] = sha256[i]
         }
       } else {
         // This branch is dead code in production, but is used when we expand a
         // macro in our own unit tests because the macro expansion context does
         // not have real source location information.
-        for i in 0 ..< exitTestID.count {
+        for i in 0 ..< exitTestID.capacity {
           exitTestID[i] = .random(in: 0 ... .max)
         }
       }
@@ -625,8 +630,8 @@ extension ExitTestConditionMacro {
       // Return a tuple of integer literals (which is what the runtime __store()
       // function is expecting.)
       let tupleExpr = TupleExprSyntax {
-        for uint64 in exitTestID {
-          LabeledExprSyntax(expression: IntegerLiteralExprSyntax(uint64, radix: .hex))
+        for i in exitTestID.indices {
+          LabeledExprSyntax(expression: IntegerLiteralExprSyntax(exitTestID[i], radix: .hex))
         }
       }
       return ExprSyntax(tupleExpr)

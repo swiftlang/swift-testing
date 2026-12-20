@@ -37,6 +37,10 @@ enum SHA256 {
     0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2
   ]
 
+  public static var digestByteCount: Int {
+    _digestLength / 8
+  }
+
   public static func hash(_ bytes: some Sequence<UInt8>) -> [UInt8] {
     var input = Array(bytes)
 
@@ -75,17 +79,17 @@ enum SHA256 {
       let base = block.startIndex
       for t in 0..<16 {
         let index = base + t * 4
-        W[t]  = UInt32(block[index + 0]) << 24
-        W[t] |= UInt32(block[index + 1]) << 16
-        W[t] |= UInt32(block[index + 2]) << 8
-        W[t] |= UInt32(block[index + 3])
+        unsafe W[t]  = UInt32(block[index + 0]) << 24
+        unsafe W[t] |= UInt32(block[index + 1]) << 16
+        unsafe W[t] |= UInt32(block[index + 2]) << 8
+        unsafe W[t] |= UInt32(block[index + 3])
       }
 
       // Extend to 64 words.
       for t in 16..<64 {
-        let σ1 = W[t-2].rotateRight(by: 17) ^ W[t-2].rotateRight(by: 19) ^ (W[t-2] >> 10)
-        let σ0 = W[t-15].rotateRight(by: 7) ^ W[t-15].rotateRight(by: 18) ^ (W[t-15] >> 3)
-        W[t] = σ1 &+ W[t-7] &+ σ0 &+ W[t-16]
+        let σ1 = unsafe W[t-2].rotateRight(by: 17) ^ W[t-2].rotateRight(by: 19) ^ (W[t-2] >> 10)
+        let σ0 = unsafe W[t-15].rotateRight(by: 7) ^ W[t-15].rotateRight(by: 18) ^ (W[t-15] >> 3)
+        unsafe W[t] = σ1 &+ W[t-7] &+ σ0 &+ W[t-16]
       }
 
       var a = hash[0]
@@ -101,7 +105,7 @@ enum SHA256 {
       for t in 0..<_konstants.count {
         let Σ1 = e.rotateRight(by: 6) ^ e.rotateRight(by: 11) ^ e.rotateRight(by: 25)
         let ch = (e & f) ^ (~e & g)
-        let t1 = h &+ Σ1 &+ ch &+ _konstants[t] &+ W[t]
+        let t1 = unsafe h &+ Σ1 &+ ch &+ _konstants[t] &+ W[t]
 
         let Σ0 = a.rotateRight(by: 2) ^ a.rotateRight(by: 13) ^ a.rotateRight(by: 22)
         let maj = (a & b) ^ (a & c) ^ (b & c)
@@ -159,7 +163,7 @@ extension UInt64 {
   /// Converts the 64 bit integer into an array of single byte integers.
   fileprivate func toByteArray() -> [UInt8] {
     var value = self.littleEndian
-    return withUnsafeBytes(of: &value, Array.init)
+    return unsafe withUnsafeBytes(of: &value, Array.init)
   }
 }
 

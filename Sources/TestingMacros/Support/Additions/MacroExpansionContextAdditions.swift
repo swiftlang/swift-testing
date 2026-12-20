@@ -83,7 +83,7 @@ extension MacroExpansionContext {
       .map(\.textWithoutBackticks)
       .joined()
     let hashValue = SHA256.hash(identifierCharacters.utf8).withUnsafeBytes { sha256 in
-      sha256.loadUnaligned(as: UInt64.self)
+      unsafe sha256.loadUnaligned(as: UInt64.self)
     }
     let suffix = String(hashValue, radix: 16, uppercase: false)
 

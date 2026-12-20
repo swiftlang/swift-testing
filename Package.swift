@@ -247,6 +247,8 @@ let package = Package(
         // but as an additional guard against accidental misuse, this specifies
         // the unit test target as the only allowable client.
         .unsafeFlags(["-Xfrontend", "-allowable-client", "-Xfrontend", "TestingMacrosTests"]),
+
+        .strictMemorySafety(),
       ]
     ),
 
@@ -429,7 +431,8 @@ package.targets.append(contentsOf: [
     dependencies: [
       "Testing",
       "TestingMacros",
-    ]
+    ],
+    swiftSettings: [.strictMemorySafety()]
   )
 ])
 #endif
