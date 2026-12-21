@@ -19,7 +19,7 @@ extension HICON__: _AttachableByAddressAsIWICBitmapSource {
     var bitmap: UnsafeMutablePointer<IWICBitmap>?
     let rCreate = unsafe factory.pointee.lpVtbl.pointee.CreateBitmapFromHICON(factory, imageAddress, &bitmap)
     guard rCreate == S_OK, let bitmap = unsafe bitmap else {
-      throw ImageAttachmentError.comObjectCreationFailed(unsafe IWICBitmap.self, rCreate)
+      throw ImageAttachmentError.comObjectCreationFailed(IWICBitmap.self, rCreate)
     }
     return unsafe try bitmap.cast(to: IWICBitmapSource.self)
   }
