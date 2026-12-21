@@ -97,7 +97,7 @@ extension CommandLine {
 #endif
       }
 
-      // Trim any trailing NUL characters.
+      // WORKAROUND: https://github.com/swiftlang/swift/pull/95769      
       if let endIndex = executablePathCString.lastIndex(where: { $0 != 0 }) {
         executablePathCString = executablePathCString[...endIndex]
       }
