@@ -753,7 +753,7 @@ extension ExitTest {
     }
 #elseif os(Windows)
     return fileHandle.withUnsafeWindowsHANDLE { handle in
-      handle.flatMap { String(describing: UInt(bitPattern: $0)) }
+      unsafe handle.flatMap { String(describing: UInt(bitPattern: $0)) }
     }
 #else
 #warning("Platform-specific implementation missing: additional file descriptors unavailable")
