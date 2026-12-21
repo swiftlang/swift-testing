@@ -163,7 +163,7 @@ internal import _TestingInternals
         guard let file = unsafe file, result == 0 else {
           throw CError(rawValue: result)
         }
-        return file
+        return unsafe file
       }
     }
 #else
@@ -370,11 +370,11 @@ internal import _TestingInternals
     let fd = _open_osfhandle(Int(bitPattern: handle), flags)
     guard fd >= 0 else {
       let errorCode = swt_errno()
-      _ = CloseHandle(handle)
+      _ = unsafe CloseHandle(handle)
       throw CError(rawValue: errorCode)
     }
 
-    try self.init(unsafePOSIXFileDescriptor: fd, options: options)
+    unsafe try self.init(unsafePOSIXFileDescriptor: fd, options: options)
   }
 
   /// Call a function and pass the underlying Windows file handle to it.
@@ -402,11 +402,11 @@ internal import _TestingInternals
       guard let fd else {
         return try body(nil)
       }
-      var handle = HANDLE(bitPattern: _get_osfhandle(fd))
-      if handle == INVALID_HANDLE_VALUE || handle == .init(bitPattern: -2) {
-        handle = nil
+      var handle = unsafe HANDLE(bitPattern: _get_osfhandle(fd))
+      if unsafe handle == INVALID_HANDLE_VALUE || handle == .init(bitPattern: -2) {
+        unsafe handle = nil
       }
-      return try body(handle)
+      return unsafe try body(handle)
     }
   }
 #endif
@@ -498,8 +498,8 @@ extension FileHandle {
 #elseif os(Windows)
     withUnsafeWindowsHANDLE { handle in
       var liSize = LARGE_INTEGER(QuadPart: 0)
-      if let handle, unsafe GetFileSizeEx(handle, &liSize) {
-        size = Int(exactly: liSize.QuadPart)
+      if let handle = unsafe handle, unsafe GetFileSizeEx(handle, &liSize) {
+        size = Int(exactly: unsafe liSize.QuadPart)
       }
     }
 #endif
@@ -835,7 +835,7 @@ extension FileHandle {
         return false
       }
       var screenBufferInfo = CONSOLE_SCREEN_BUFFER_INFO()
-      return GetConsoleScreenBufferInfo(handle, &screenBufferInfo)
+      return unsafe GetConsoleScreenBufferInfo(handle, &screenBufferInfo)
     }
 #else
 #warning("Platform-specific implementation missing: cannot tell if a file is a TTY")
@@ -990,7 +990,7 @@ let rootDirectoryPath: String = {
   // contains the system Windows directory. For an explanation of the difference
   // between the Windows directory and the _system_ Windows directory, see
   // https://devblogs.microsoft.com/oldnewthing/20140723-00/?p=423 .
-  let count = unsafe GetSystemWindowsDirectoryW(nil, 0)
+  let count = GetSystemWindowsDirectoryW(nil, 0)
   if count > 0 {
     withUnsafeTemporaryAllocation(of: CWideChar.self, capacity: Int(count) + 1) { buffer in
       _ = unsafe GetSystemWindowsDirectoryW(buffer.baseAddress!, UINT(buffer.count))
