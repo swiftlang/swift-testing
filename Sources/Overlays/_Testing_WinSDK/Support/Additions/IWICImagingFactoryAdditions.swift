@@ -19,17 +19,17 @@ extension IWICImagingFactory {
   ///
   /// - Throws: Any error that occurred while creating the object.
   static func create() throws(ImageAttachmentError) -> UnsafeMutablePointer<Self> {
-    try withUnsafePointer(to: CLSID_WICImagingFactory) { CLSID_WICImagingFactory throws(ImageAttachmentError) in
-      try withUnsafePointer(to: IID_IWICImagingFactory) { IID_IWICImagingFactory throws(ImageAttachmentError) in
+    unsafe try withUnsafePointer(to: CLSID_WICImagingFactory) { CLSID_WICImagingFactory throws(ImageAttachmentError) in
+      unsafe try withUnsafePointer(to: IID_IWICImagingFactory) { IID_IWICImagingFactory throws(ImageAttachmentError) in
         var factory: UnsafeMutableRawPointer?
-        let rCreate = CoCreateInstance(
+        let rCreate = unsafe CoCreateInstance(
           CLSID_WICImagingFactory,
           nil,
           DWORD(CLSCTX_INPROC_SERVER.rawValue),
           IID_IWICImagingFactory,
           &factory
         )
-        guard rCreate == S_OK, let factory = factory?.assumingMemoryBound(to: Self.self) else {
+        guard rCreate == S_OK, let factory = unsafe factory?.assumingMemoryBound(to: Self.self) else {
           throw ImageAttachmentError.comObjectCreationFailed(Self.self, rCreate)
         }
         return factory

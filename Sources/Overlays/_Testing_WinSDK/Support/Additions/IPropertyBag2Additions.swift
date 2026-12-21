@@ -21,15 +21,15 @@ extension UnsafeMutablePointer<IPropertyBag2> {
   /// - Throws: If any error occurred writing the property.
   func write(_ value: Float, named propertyName: String) throws(ImageAttachmentError) {
     let rWrite = propertyName.withCString(encodedAs: UTF16.self) { propertyName in
-      var option = PROPBAG2()
-      option.pstrName = .init(mutating: propertyName)
+      var option = unsafe PROPBAG2()
+      unsafe option.pstrName = .init(mutating: propertyName)
 
       return withUnsafeTemporaryAllocation(of: VARIANT.self, capacity: 1) { variant in
-        let variant = variant.baseAddress!
-        VariantInit(variant)
-        variant.pointee.vt = .init(VT_R4.rawValue)
-        variant.pointee.fltVal = value
-        return self.pointee.lpVtbl.pointee.Write(self, 1, &option, variant)
+        let variant = unsafe variant.baseAddress!
+        unsafe VariantInit(variant)
+        unsafe variant.pointee.vt = .init(VT_R4.rawValue)
+        unsafe variant.pointee.fltVal = value
+        return unsafe self.pointee.lpVtbl.pointee.Write(self, 1, &option, variant)
       }
     }
     guard rWrite == S_OK else {
