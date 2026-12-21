@@ -33,7 +33,9 @@ extension HMODULE {
   ///   unloaded while you are iterating over it. To minimize the risk, do not
   ///   discard the sequence until iteration is complete. Modules containing
   ///   Swift code can never be safely unloaded.
+  @diagnose(StrictMemorySafety, as: ignored) // WORKAROUND: https://github.com/swiftlang/swift/issues/95742
   package static var all: some Sequence<HMODULE> {
+    @diagnose(StrictMemorySafety, as: error) // WORKAROUND: https://github.com/swiftlang/swift/issues/95742
     let result = unsafe sequence(state: _AllState()) { state in
       if let snapshot = unsafe state.snapshot {
         // We have already iterated over the first module. Return the next one.
@@ -59,8 +61,7 @@ extension HMODULE {
       return nil
     }
 
-    // WORKAROUND: https://github.com/swiftlang/swift/issues/95742
-    return unsafe AnySequence(result)
+    return unsafe result
   }
 
   /// Get the NT header corresponding to this module.
