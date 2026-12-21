@@ -26,8 +26,7 @@ internal import Synchronization
 ///
 /// - ``Allocated``
 /// - ``Atomic``
-@diagnose(StrictMemorySafety, as: ignored)
-struct Mutex<Value>: Sendable, ~Copyable where Value: ~Copyable {
+@safe struct Mutex<Value>: Sendable, ~Copyable where Value: ~Copyable {
   /// The underlying lock type.
   private typealias _Lock = os_unfair_lock_s
 
@@ -36,61 +35,61 @@ struct Mutex<Value>: Sendable, ~Copyable where Value: ~Copyable {
 
   /// The offset of `_lockAddress` from `_baseAddress`.
   private static var _lockOffset: Int {
-    let p = UnsafeRawPointer(bitPattern: MemoryLayout<Value>.stride)!
-    return Int(bitPattern: p.alignedUp(for: _Lock.self))
+    let p = unsafe UnsafeRawPointer(bitPattern: MemoryLayout<Value>.stride)!
+    return Int(bitPattern: unsafe p.alignedUp(for: _Lock.self))
   }
 
   /// Storage for the underlying lock.
   private var _lockAddress: UnsafeMutablePointer<_Lock> {
-    (_baseAddress + Self._lockOffset).assumingMemoryBound(to: _Lock.self)
+    unsafe (_baseAddress + Self._lockOffset).assumingMemoryBound(to: _Lock.self)
   }
 
   /// Storage for the value this instance guards.
   private var _valueAddress: UnsafeMutablePointer<Value> {
-    _baseAddress.assumingMemoryBound(to: Value.self)
+    unsafe _baseAddress.assumingMemoryBound(to: Value.self)
   }
 
 
   init(_ initialValue: consuming sending Value) {
-    _baseAddress = .allocate(
+    unsafe _baseAddress = .allocate(
       byteCount: Self._lockOffset + MemoryLayout<_Lock>.stride,
       alignment: max(MemoryLayout<Value>.alignment, MemoryLayout<_Lock>.alignment)
     )
 
-    _lockAddress.initialize(to: .init())
-    _valueAddress.initialize(to: initialValue)
+    unsafe _lockAddress.initialize(to: .init())
+    unsafe _valueAddress.initialize(to: initialValue)
   }
 
   deinit {
-    _valueAddress.deinitialize(count: 1)
-    _lockAddress.deinitialize(count: 1)
-    _baseAddress.deallocate()
+    unsafe _valueAddress.deinitialize(count: 1)
+    unsafe _lockAddress.deinitialize(count: 1)
+    unsafe _baseAddress.deallocate()
   }
 
   /// Acquire the lock.
   ///
   /// See ``Synchronization/Mutex/withLock(_:)`` for more details.
   borrowing func withLock<R, E>(_ body: (inout sending Value) throws(E) -> sending R) throws(E) -> sending R where R: ~Copyable {
-    let lock = _lockAddress
-    os_unfair_lock_lock(lock)
+    let lock = unsafe _lockAddress
+    unsafe os_unfair_lock_lock(lock)
     defer {
-      os_unfair_lock_unlock(lock)
+      unsafe os_unfair_lock_unlock(lock)
     }
-    return try body(&_valueAddress.pointee)
+    return unsafe try body(&_valueAddress.pointee)
   }
 
   /// Acquire the lock if available.
   ///
   /// See ``Synchronization/Mutex/withLockIfAvailable(_:)`` for more details.
   borrowing func withLockIfAvailable<R, E>(_ body: (inout sending Value) throws(E) -> sending R) throws(E) -> sending R? where R: ~Copyable {
-    let lock = _lockAddress
-    guard os_unfair_lock_trylock(lock) else {
+    let lock = unsafe _lockAddress
+    guard unsafe os_unfair_lock_trylock(lock) else {
       return nil
     }
     defer {
-      os_unfair_lock_unlock(lock)
+      unsafe os_unfair_lock_unlock(lock)
     }
-    return try body(&_valueAddress.pointee)
+    return unsafe try body(&_valueAddress.pointee)
   }
 }
 #elseif !canImport(Synchronization)
