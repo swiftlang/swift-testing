@@ -89,7 +89,7 @@ extension CommandLine {
       }
 
 #else
-      guard var executablePathCString else {
+      guard var executablePathCString = executablePathCString?[...] else {
 #if os(Windows)
         throw Win32Error(rawValue: GetLastError())
 #else
@@ -97,8 +97,10 @@ extension CommandLine {
 #endif
       }
 
-      // Trim the trailing newline character.
-      executablePathCString.removeLast()
+      // Trim any trailing NUL characters.
+      if let endIndex = executablePathCString.lastIndex(where: { $0 != 0 }) {
+        executablePathCString = executablePathCString[...endIndex]
+      }
 
       guard let result = String(validating: executablePathCString.span, as: FPEncoding.self) else {
         throw SystemError(description: "Could not decode the current executable's path as \(FPEncoding.self).")
