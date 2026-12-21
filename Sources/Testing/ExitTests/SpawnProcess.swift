@@ -493,6 +493,7 @@ private func _escapeCommandLine(_ arguments: [String]) -> String {
 /// This function is a convenience that spawns the given process and waits for
 /// it to terminate. It is primarily for use by other targets in this package
 /// such as its cross-import overlays.
+@diagnose(StrictMemorySafety, as: ignored)
 package nonisolated(nonsending) func spawnExecutableAtPathAndWait(
   _ executablePath: String,
   arguments: [String] = [],
