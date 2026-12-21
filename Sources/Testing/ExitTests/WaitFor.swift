@@ -242,7 +242,7 @@ private let _createWaitThread: Void = {
 ///
 /// On Apple platforms, the libdispatch-based implementation above is more
 /// efficient because it does not need to permanently reserve a thread.
-nonisolated(nonsending) func wait(for pid: consuming ProcessID) async throws(any Error) -> ExitStatus {
+nonisolated(nonsending) func wait(for processID: consuming ProcessID) async throws(any Error) -> ExitStatus {
   let pid = (consume processID).rawValue
 
   // Ensure the waiter thread is running.
@@ -280,7 +280,7 @@ nonisolated(nonsending) func wait(for pid: consuming ProcessID) async throws(any
 /// wait for `processID`, suspends the calling task until the waiter's callback
 /// is called, then calls `GetExitCodeProcess()`.
 nonisolated(nonsending) func wait(for processID: consuming ProcessID) async throws(any Error) -> ExitStatus {
-  let processHandle = (consume processID).rawValue
+  let processHandle = unsafe (consume processID).rawValue
   defer {
     _ = unsafe CloseHandle(processHandle)
   }

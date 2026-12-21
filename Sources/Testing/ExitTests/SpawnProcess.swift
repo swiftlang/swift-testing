@@ -43,7 +43,14 @@ internal import _TestingInternals
   ///   closures yet. Once we have call-once closures and `TaskGroup` adopts
   ///   them, we can remove this function.
   @unsafe borrowing func unsafeCopy() -> Self {
+#if os(anyAppleOS) || os(Linux) || os(FreeBSD) || os(OpenBSD)
     Self(rawValue: rawValue)
+#elseif os(Windows)
+    unsafe Self(rawValue: rawValue)
+#else
+#warning("Platform-specific implementation missing: process IDs unavailable")
+    swt_unreachable()
+#endif
   }
 }
 
@@ -320,7 +327,7 @@ func spawnExecutable(
     }
     unsafe inheritedHandles = inheritedHandles.filter { unsafe $0 != nil }
 
-    return try inheritedHandles.withUnsafeMutableBufferPointer { inheritedHandles in
+    return try inheritedHandles.mutableSpan.withUnsafeMutableBufferPointer { inheritedHandles in
       _ = unsafe UpdateProcThreadAttribute(
         startupInfo.pointee.lpAttributeList,
         0,
@@ -364,7 +371,7 @@ func spawnExecutable(
       // the debugger has a chance to attach to the child.
       flags |= DWORD(CREATE_SUSPENDED)
 
-      return try environ.withCString(encodedAs: UTF16.self) { environ in
+      let processHandle = unsafe try environ.withCString(encodedAs: UTF16.self) { environ in
         unsafe try workingDirectoryPath.withCString(encodedAs: UTF16.self) { workingDirectoryPath in
           var processInfo = unsafe PROCESS_INFORMATION()
 
@@ -389,9 +396,10 @@ func spawnExecutable(
           }
 
           _ = unsafe CloseHandle(processInfo.hThread)
-          return ProcessID(rawValue: unsafe processInfo.hProcess!)
+          return unsafe processInfo.hProcess!
         }
       }
+      return ProcessID(rawValue: unsafe processHandle)
     }
   }
 #else
@@ -416,7 +424,10 @@ func spawnExecutable(
 ///
 /// - Throws: Whatever is thrown while creating the startup info structure or
 ///   its attribute list, or whatever is thrown by `body`.
-private func _withStartupInfoEx<R, E>(attributeCount: Int = 0, _ body: (UnsafeMutablePointer<STARTUPINFOEXW>) throws(E) -> R) throws(any Error) -> R {
+private func _withStartupInfoEx<R, E>(
+  attributeCount: Int = 0,
+  _ body: (UnsafeMutablePointer<STARTUPINFOEXW>) throws(E) -> R
+) throws(any Error) -> R where R: ~Copyable {
   // Initialize the startup info structure.
   var startupInfo = unsafe STARTUPINFOEXW()
   unsafe startupInfo.StartupInfo.cb = DWORD(MemoryLayout.size(ofValue: startupInfo))
@@ -433,7 +444,7 @@ private func _withStartupInfoEx<R, E>(attributeCount: Int = 0, _ body: (UnsafeMu
   var attributeListByteCount = SIZE_T(0)
   _ = unsafe InitializeProcThreadAttributeList(nil, DWORD(attributeCount), 0, &attributeListByteCount)
   return try withUnsafeTemporaryAllocation(byteCount: Int(attributeListByteCount), alignment: 16) { attributeList in
-    let attributeList = unsafe LPPROC_THREAD_ATTRIBUTE_LIST(attributeList.baseAddress!)
+    let attributeList = LPPROC_THREAD_ATTRIBUTE_LIST(attributeList.baseAddress!)
     guard unsafe InitializeProcThreadAttributeList(attributeList, DWORD(attributeCount), 0, &attributeListByteCount) else {
       throw Win32Error(rawValue: GetLastError())
     }
