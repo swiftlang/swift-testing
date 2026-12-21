@@ -61,8 +61,8 @@ private func _blockAndWait(for pid: consuming pid_t) throws(any Error) -> ExitSt
 /// - Note: The open-source implementation of libdispatch available on Linux
 ///   and other platforms does not support `DispatchSourceProcess`. Those
 ///   platforms use an alternate implementation below.
-@unsafe nonisolated(nonsending) func wait(for pid: consuming pid_t) async throws(any Error) -> ExitStatus {
-  let pid = consume pid
+nonisolated(nonsending) func wait(for processID: consuming ProcessID) async throws(any Error) -> ExitStatus {
+  let pid = (consume processID).rawValue
 
   let source = DispatchSource.makeProcessSource(identifier: pid, eventMask: .exit)
   defer {
@@ -80,7 +80,10 @@ private func _blockAndWait(for pid: consuming pid_t) throws(any Error) -> ExitSt
 }
 #elseif os(anyAppleOS) || os(Linux) || os(FreeBSD) || os(OpenBSD)
 /// A mapping of awaited child PIDs to their corresponding Swift continuations.
+///
+/// - Note: `pthread_mutex_t` is not consistently `unsafe` on all platforms.
 private nonisolated(unsafe) let _childProcessContinuations = {
+  @diagnose(StrictMemorySafety, as: ignored)
   let result = ManagedBuffer<[pid_t: CheckedContinuation<ExitStatus, any Error>], pthread_mutex_t>.create(
     minimumCapacity: 1,
     makingHeaderWith: { _ in [:] }
@@ -90,7 +93,7 @@ private nonisolated(unsafe) let _childProcessContinuations = {
     _ = unsafe pthread_mutex_init(lock, nil)
   }
 
-  return result
+  return unsafe __requiringUnsafe(result)
 }()
 
 /// Access the value in `_childProcessContinuations` while guarded by its lock.
@@ -137,8 +140,8 @@ private nonisolated(unsafe) let _waitThreadNoChildrenCondition = {
 /// This function declaration is provided because `pthread_setname_np()` is
 /// only declared if `_GNU_SOURCE` is set, but setting it causes build errors
 /// due to conflicts with Swift's Glibc module.
-private let _pthread_setname_np = symbol(named: "pthread_setname_np").map {
-  castCFunction(at: $0, to: (@convention(c) (pthread_t, UnsafePointer<CChar>) -> CInt).self)
+private let _pthread_setname_np = unsafe symbol(named: "pthread_setname_np").map {
+  unsafe castCFunction(at: $0, to: (@convention(c) (pthread_t, UnsafePointer<CChar>) -> CInt).self)
 }
 #endif
 
@@ -187,7 +190,7 @@ private let _createWaitThread: Void = {
 #if os(anyAppleOS) || os(FreeBSD) || os(OpenBSD)
   var thread: pthread_t?
 #else
-  var thread = unsafe pthread_t()
+  var thread = pthread_t()
 #endif
   _ = unsafe pthread_create(
     &thread,
@@ -239,8 +242,8 @@ private let _createWaitThread: Void = {
 ///
 /// On Apple platforms, the libdispatch-based implementation above is more
 /// efficient because it does not need to permanently reserve a thread.
-@unsafe nonisolated(nonsending) func wait(for pid: consuming pid_t) async throws(any Error) -> ExitStatus {
-  let pid = consume pid
+nonisolated(nonsending) func wait(for pid: consuming ProcessID) async throws(any Error) -> ExitStatus {
+  let pid = (consume processID).rawValue
 
   // Ensure the waiter thread is running.
   _createWaitThread
@@ -265,19 +268,19 @@ private let _createWaitThread: Void = {
 /// pool.
 ///
 /// - Parameters:
-///   - processHandle: A Windows handle representing the process to wait for.
-///     This handle is closed before the function returns.
+///   - processID: A value representing the process to wait for. This handle is
+///   	closed before the function returns.
 ///
-/// - Returns: The exit condition of `processHandle`.
+/// - Returns: The exit condition of `processID`.
 ///
 /// - Throws: Any error encountered calling `RegisterWaitForSingleObject()` or
 ///   `GetExitCodeProcess()`.
 ///
 /// This implementation of `wait(for:)` calls `RegisterWaitForSingleObject()` to
-/// wait for `processHandle`, suspends the calling task until the waiter's
-/// callback is called, then calls `GetExitCodeProcess()`.
-@unsafe nonisolated(nonsending) func wait(for processHandle: consuming HANDLE) async throws(any Error) -> ExitStatus {
-  let processHandle = unsafe consume processHandle
+/// wait for `processID`, suspends the calling task until the waiter's callback
+/// is called, then calls `GetExitCodeProcess()`.
+nonisolated(nonsending) func wait(for processID: consuming ProcessID) async throws(any Error) -> ExitStatus {
+  let processHandle = (consume processID).rawValue
   defer {
     _ = unsafe CloseHandle(processHandle)
   }
@@ -320,6 +323,6 @@ private let _createWaitThread: Void = {
 }
 #else
 #warning("Platform-specific implementation missing: cannot wait for child processes to exit")
-@unsafe nonisolated(nonsending) func wait(for processID: consuming Never) async throws(any Error) -> ExitStatus {}
+nonisolated(nonsending) func wait(for processID: consuming ProcessID) async throws(any Error) -> ExitStatus {}
 #endif
 #endif
