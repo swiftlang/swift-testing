@@ -110,7 +110,6 @@ extension ABI.EncodedAttachment: Codable {
 }
 #endif
 
-@diagnose(StrictMemorySafety, as: ignored)
 extension ABI.EncodedAttachment: JSON.Encodable {
   func jsonValue(in context: borrowing JSON.EncodingContext) -> JSON.Value {
     var result = [String: JSON.Value]()
@@ -119,7 +118,7 @@ extension ABI.EncodedAttachment: JSON.Encodable {
 #if !SWT_NO_FOUNDATION
       // If possible, encode this structure as Base64 data.
       let data = if let baseAddress = bytes.baseAddress {
-        Data(bytesNoCopy: .init(mutating: baseAddress), count: bytes.count, deallocator: .none)
+        unsafe Data(bytesNoCopy: .init(mutating: baseAddress), count: bytes.count, deallocator: .none)
       } else {
         Data()
       }
@@ -165,7 +164,6 @@ extension ABI.EncodedAttachment: JSON.Encodable {
 
 // MARK: - Attachable
 
-@diagnose(StrictMemorySafety, as: ignored)
 extension ABI.EncodedAttachment: Attachable {
   public var estimatedAttachmentByteCount: Int? {
     switch kind {
@@ -194,7 +192,7 @@ extension ABI.EncodedAttachment: Attachable {
       let fileHandle = try FileHandle(forReadingAtPath: path)
       let bytes = try fileHandle.readToEnd()
 #endif
-      return try bytes.withUnsafeBytes(body)
+      return unsafe try bytes.withUnsafeBytes(body)
 #else
       // Cannot read the attachment from disk on this platform.
       throw BytesUnavailableError()

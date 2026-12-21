@@ -363,10 +363,9 @@ private enum _MetadataKey: String, Sendable, CaseIterable {
 @c
 @usableFromInline
 @unsafe
-@diagnose(StrictMemorySafety, as: ignored)
 func _swift_testing_copyMetadataValue(_ key: UnsafePointer<CChar>, _ reserved: UInt) -> UnsafeMutablePointer<CChar>? {
   func copyJSON(for value: some JSON.Encodable) -> UnsafeMutablePointer<CChar>? {
-    try? JSON.withEncoding(of: value) { json in
+    unsafe try? JSON.withEncoding(of: value) { json in
       let json = Span<CChar>(viewing: json.bytes)
       return json.withUnsafeBufferPointer { json in
 #if !hasFeature(Embedded)
@@ -386,7 +385,7 @@ func _swift_testing_copyMetadataValue(_ key: UnsafePointer<CChar>, _ reserved: U
     }
   }
 
-  switch String(validatingCString: key).flatMap(_MetadataKey.init) {
+  switch unsafe String(validatingCString: key).flatMap(_MetadataKey.init) {
   case .minimumSupportedABIVersion:
     return unsafe copyJSON(for: ABI.v0.versionNumber)
   case .maximumSupportedABIVersion:
@@ -399,19 +398,17 @@ func _swift_testing_copyMetadataValue(_ key: UnsafePointer<CChar>, _ reserved: U
 // MARK: - Deprecated
 
 #if !SWT_NO_ABI_JSON_SCHEMA && !SWT_NO_CODABLE
-@diagnose(StrictMemorySafety, as: ignored)
 extension ABI {
   @available(*, deprecated, message: "Pass an instance of 'Span<UInt8>' instead of 'UnsafeRawBufferPointer'.")
   @unsafe public static func decodeEvent(fromRecordJSON recordJSON: UnsafeRawBufferPointer, in context: inout ABI.Context) -> (event: Event, context: Event.Context)? {
-    decodeEvent(fromRecordJSON: Span(viewing: recordJSON.bytes), in: &context)
+    unsafe decodeEvent(fromRecordJSON: Span(viewing: recordJSON.bytes), in: &context)
   }
 }
 
-@diagnose(StrictMemorySafety, as: ignored)
 extension ABI.Version {
   @available(*, deprecated, message: "Pass an instance of 'Span<UInt8>' instead of 'UnsafeRawBufferPointer'.")
   @unsafe public static func decodeEvent(fromRecordJSON recordJSON: UnsafeRawBufferPointer, in context: inout ABI.Context) -> (event: Event, context: Event.Context)? {
-    decodeEvent(fromRecordJSON: Span(viewing: recordJSON.bytes), in: &context)
+    unsafe decodeEvent(fromRecordJSON: Span(viewing: recordJSON.bytes), in: &context)
   }
 
   @available(*, deprecated, message: "Use 'encodingEventHandler(encodeAsJSONLines:forwardingTo:)' instead.")
@@ -421,7 +418,7 @@ extension ABI.Version {
   ) -> Event.Handler {
     encodingEventHandler(encodeAsJSONLines: encodeAsJSONLines) { recordJSON in
       recordJSON.withUnsafeBytes { recordJSON in
-        recordHandler(recordJSON)
+        unsafe recordHandler(recordJSON)
       }
     }
   }
