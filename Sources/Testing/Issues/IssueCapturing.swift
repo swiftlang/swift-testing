@@ -58,7 +58,7 @@ private func _recordError(
 /// correctly record issues.
 /// Test authors should consider using
 /// ``withKnownIssue(_:isIntermittent:sourceLocation:_:when:matching:)``.
-package func withIssueCapturing(
+public func captureIssues(
   _ body: () throws -> Void,
 ) -> [Issue] {
   let responder = CaptureIssuesResponder()
@@ -86,8 +86,8 @@ package func withIssueCapturing(
 /// correctly record issues.
 /// Test authors should consider using
 /// ``withKnownIssue(_:isIntermittent:sourceLocation:_:when:matching:)``.
-package func withIssueCapturing(
-  _ body: sending @isolated(any) () async throws -> Void,
+public nonisolated(nonsending) func captureIssues(
+  _ body: nonisolated(nonsending) () async throws -> Void,
 ) async -> [Issue] {
   let responder = CaptureIssuesResponder()
   await withIssueResponder(responder) {

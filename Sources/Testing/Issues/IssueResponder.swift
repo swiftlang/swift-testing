@@ -115,10 +115,10 @@ internal func withIssueResponder<Value, Responder>(
 ///
 /// - returns: Whatever is returned by `body`.
 /// - throws: Whatever is thrown by `body`.
-internal func withIssueResponder<Value, Responder>(
+internal nonisolated(nonsending) func withIssueResponder<Value, Responder>(
   _ issueResponder: Responder,
-  body: sending @isolated(any) () async throws -> sending Value
-) async rethrows -> sending Value where Responder: IssueResponder {
+  body: nonisolated(nonsending) () async throws -> Value
+) async rethrows -> Value where Responder: IssueResponder {
   try await IssueResponderLink.$current.withValue(
     IssueResponderLink(
       parent: IssueResponderLink.current,

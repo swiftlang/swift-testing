@@ -14,14 +14,14 @@ private import Synchronization
 #endif
 
 struct IssueCapturingTests {
-  @Test func `withIssueCapturing sync does not report issues`() async {
+  @Test func `captureIssues sync does not report issues`() async {
     let capturedIssues = Allocated(Mutex([Issue]()))
 
     let reportedIssues = await runTestAndRecordIssues {
-      let issues = withIssueCapturing {
+      let issues = captureIssues {
         Issue.record("")
       }
-      capturedIssues.value.withLock { $0 = issues }
+      capturedIssues.value.withLock { $0 =  issues }
     }
 
     #expect(reportedIssues.isEmpty)
@@ -33,13 +33,13 @@ struct IssueCapturingTests {
     }
   }
 
-  @Test func `withIssueCapturing async does not report issues`() async {
+  @Test func `captureIssues async does not report issues`() async {
     @Sendable func forceAsync() async {}
 
     let capturedIssues = Allocated(Mutex([Issue]()))
 
     let reportedIssues = await runTestAndRecordIssues {
-      let issues = await withIssueCapturing {
+      let issues = await captureIssues {
         Issue.record("")
         await forceAsync()
       }
@@ -55,11 +55,11 @@ struct IssueCapturingTests {
     }
   }
 
-  @Test func `nesting withKnownIssue inside withIssueCapturing, when an issue is recorded`() async {
+  @Test func `nesting withKnownIssue inside captureIssues, when an issue is recorded`() async {
     let capturedIssues = Mutex([Issue]())
 
     let reportedIssues = await runTestAndRecordIssues {
-      let issues = withIssueCapturing {
+      let issues = captureIssues {
         withKnownIssue("known issue scope") {
           Issue.record("Issue Comment")
         }
@@ -77,11 +77,11 @@ struct IssueCapturingTests {
     }
   }
 
-  @Test func `nesting withKnownIssue inside withIssueCapturing, when an issue is recorded, but not matched to the parent scope`() async {
+  @Test func `nesting withKnownIssue inside captureIssues, when an issue is recorded, but not matched to the parent scope`() async {
     let capturedIssues = Mutex([Issue]())
 
     let reportedIssues = await runTestAndRecordIssues {
-      let issues = withIssueCapturing {
+      let issues = captureIssues {
         withKnownIssue("known issue scope") {
           Issue.record("Issue Comment")
         } matching: { _ in false }
@@ -106,11 +106,11 @@ struct IssueCapturingTests {
     }
   }
 
-  @Test func `nesting withKnownIssue inside withIssueCapturing, when no issue is recorded`() async {
+  @Test func `nesting withKnownIssue inside captureIssues, when no issue is recorded`() async {
     let capturedIssues = Mutex([Issue]())
 
     let reportedIssues = await runTestAndRecordIssues {
-      let issues = withIssueCapturing {
+      let issues = captureIssues {
         withKnownIssue("known issue scope") {
         }
       }
@@ -128,12 +128,12 @@ struct IssueCapturingTests {
     }
   }
 
-  @Test func `nesting withIssueCapturing inside withKnownIssue`() async {
+  @Test func `nesting captureIssues inside withKnownIssue`() async {
     let capturedIssues = Mutex([Issue]())
 
     let reportedIssues = await runTestAndRecordIssues {
       withKnownIssue("known issue scope") {
-        let issues = withIssueCapturing {
+        let issues = captureIssues {
           Issue.record("Issue Comment")
         }
         capturedIssues.withLock { $0 = issues }

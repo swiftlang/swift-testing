@@ -9,6 +9,14 @@
 //
 
 extension Issue {
+  /// Record this issue to the testing Library.
+  ///
+  /// - Returns: The issue that was recorded (`self` or a modified copy of it.)
+  @discardableResult
+  public func record() -> Self {
+    self.record(configuration: nil)
+  }
+
   /// Record this issue by wrapping it in an ``Event`` and passing it to the
   /// current event handler.
   ///
@@ -18,8 +26,8 @@ extension Issue {
   ///
   /// - Returns: The issue that was recorded (`self` or a modified copy of it.)
   @discardableResult
-  package func record(
-    configuration: Configuration? = nil,
+  internal func record(
+    configuration: Configuration?,
   ) -> Self {
     // If this issue is a caught error that has a custom issue representation,
     // perform that customization now.
