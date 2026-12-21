@@ -30,6 +30,7 @@ protocol TestCancellable: Sendable {
 // MARK: - Tracking the current task
 
 /// A structure that is able to cancel a task.
+@diagnose(StrictMemorySafety, as: ignored)
 private struct _TaskCanceller: Sendable {
   /// The unsafe underlying reference to the associated task.
   private nonisolated(unsafe) var _unsafeCurrentTask: Allocated<Mutex<UnsafeCurrentTask?>>
@@ -146,6 +147,7 @@ extension TestCancellable {
 ///     is set and we need fallback handling.
 ///   - testAndTestCase: The test and test case to use when posting an event.
 ///   - skipInfo: Information about the cancellation event.
+@diagnose(StrictMemorySafety, as: ignored)
 private func _cancel<T>(_ cancellableValue: T?, for testAndTestCase: (Test?, Test.Case?), skipInfo: SkipInfo) where T: TestCancellable {
   if cancellableValue != nil, let taskCanceller = _currentTaskCancellers[ObjectIdentifier(T.self)] {
     // Try to cancel the task associated with `T`, if any. If we succeed, post a

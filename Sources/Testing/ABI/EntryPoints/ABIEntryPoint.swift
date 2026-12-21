@@ -15,6 +15,7 @@ private import _TestingInternals
 #error("Platform-specific misconfiguration: support for the ABI entry point function requires support for the ABI JSON schema")
 #endif
 
+@diagnose(StrictMemorySafety, as: ignored)
 extension ABI.v0 {
   /// The type of the entry point to the testing library used by tools that want
   /// to remain version-agnostic regarding the testing library.
@@ -52,6 +53,7 @@ extension ABI.v0 {
   public static var entryPoint: EntryPoint {
     return { configurationJSON, recordHandler in
 #if !SWT_NO_CODABLE
+      @diagnose(StrictMemorySafety, as: ignored)
       let args = try configurationJSON.map { configurationJSON in
         try JSON.decode(__CommandLineArguments_v0.self, from: Span(viewing: configurationJSON.bytes))
       }
@@ -87,6 +89,7 @@ extension ABI.v0 {
 ///   `swift_testing_` for binary compatibility reasons. Future ABI entry point
 ///   functions should use the `swift_testing_` prefix instead.
 @c(swt_abiv0_getEntryPoint)
+@diagnose(StrictMemorySafety, as: ignored)
 @usableFromInline func abiv0_getEntryPoint() -> UnsafeRawPointer {
   unsafeBitCast(ABI.v0.entryPoint, to: UnsafeRawPointer.self)
 }

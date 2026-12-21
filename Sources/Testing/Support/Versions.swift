@@ -19,6 +19,7 @@ private import SwiftShims
 /// an event writer.
 ///
 /// This value is not part of the public interface of the testing library.
+@diagnose(StrictMemorySafety, as: ignored)
 let operatingSystemVersion: String = {
 #if !SWT_NO_SYSCTL && os(anyAppleOS)
   let productVersion = sysctlbyname("kern.osproductversion", as: String.self) ?? ""
@@ -128,6 +129,7 @@ let simulatorVersion: String = {
 /// memory leak if the implementation heap-allocates it.
 ///
 /// For more information, see ``embeddedTargetInfo``.
+@diagnose(StrictMemorySafety, as: ignored)
 private nonisolated(unsafe) let _embeddedTargetInfoCString: UnsafePointer<CChar>? = {
   var result: UnsafePointer<CChar>?
   guard _swift_testing_getEmbeddedTargetInfo(&result) else {
@@ -143,6 +145,7 @@ private nonisolated(unsafe) let _embeddedTargetInfoCString: UnsafePointer<CChar>
 /// an event writer.
 ///
 /// This value is not part of the public interface of the testing library.
+@diagnose(StrictMemorySafety, as: ignored)
 var embeddedTargetInfo: String? {
   _embeddedTargetInfoCString.flatMap(String.init(validatingCString:))
 }
@@ -169,6 +172,7 @@ let apiLevel: String = {
 /// an event writer.
 ///
 /// This value is not part of the public interface of the testing library.
+@diagnose(StrictMemorySafety, as: ignored)
 let testingLibraryVersion: String = {
   var result = swt_getTestingLibraryVersion().flatMap(String.init(validatingCString:)) ?? "unknown"
 
@@ -193,6 +197,7 @@ let testingLibraryVersion: String = {
 /// Get the LLVM target triple used to build the testing library, if available.
 ///
 /// This value is not part of the public interface of the testing library.
+@diagnose(StrictMemorySafety, as: ignored)
 var targetTriple: String? {
   swt_getTargetTriple().flatMap(String.init(validatingCString:))
 }
@@ -235,6 +240,7 @@ var swiftCompilerVersion: VersionNumber {
 /// The (runtime, not compile-time) version of glibc in use on this system.
 ///
 /// This value is not part of the public interface of the testing library.
+@diagnose(StrictMemorySafety, as: ignored)
 let glibcVersion: VersionNumber? = {
   var major = CInt(0)
   var minor = CInt(0)
@@ -257,6 +263,7 @@ let glibcVersion: VersionNumber? = {
 ///   interpreted as UTF-8.
 ///
 /// This function is not part of the public interface of the testing library.
+@diagnose(StrictMemorySafety, as: ignored)
 func sysctlbyname(_ name: String, as _: String.Type) -> String? {
   name.withCString { name in
     var szValue = 0
@@ -281,6 +288,7 @@ func sysctlbyname(_ name: String, as _: String.Type) -> String? {
 ///
 /// - Returns: The value of the requested system property, or `nil` if it could
 ///   not be read or could not be converted to a string.
+@diagnose(StrictMemorySafety, as: ignored)
 func systemProperty(named name: String) -> String? {
   withUnsafeTemporaryAllocation(of: CChar.self, capacity: Int(PROP_VALUE_MAX)) { buffer in
     let length = __system_property_get(name, buffer.baseAddress!)

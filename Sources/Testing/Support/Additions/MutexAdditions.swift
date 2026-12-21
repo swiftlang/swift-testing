@@ -26,6 +26,7 @@ internal import Synchronization
 ///
 /// - ``Allocated``
 /// - ``Atomic``
+@diagnose(StrictMemorySafety, as: ignored)
 struct Mutex<Value>: Sendable, ~Copyable where Value: ~Copyable {
   /// The underlying lock type.
   private typealias _Lock = os_unfair_lock_s

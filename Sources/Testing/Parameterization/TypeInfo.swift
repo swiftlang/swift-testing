@@ -589,6 +589,7 @@ extension TypeInfo.EncodedForm: Codable {}
 /// This function serves to make code that casts C function pointers more
 /// self-documenting. In debug builds, it checks that `type` is a C function
 /// type. In release builds, it behaves the same as `unsafeBitCast(_:to:)`.
+@diagnose(StrictMemorySafety, as: ignored)
 func castCFunction<T>(at address: UnsafeRawPointer, to type: T.Type) -> T {
 #if DEBUG && !hasFeature(Embedded)
   if let mangledName = TypeInfo(describing: T.self).mangledName {
@@ -608,6 +609,7 @@ func castCFunction<T>(at address: UnsafeRawPointer, to type: T.Type) -> T {
 /// This function serves to make code that casts C function pointers more
 /// self-documenting. In debug builds, it checks that `function` is a C function
 /// pointer. In release builds, it behaves the same as `unsafeBitCast(_:to:)`.
+@diagnose(StrictMemorySafety, as: ignored)
 func castCFunction<T>(_ function: T, to _: UnsafeRawPointer.Type) -> UnsafeRawPointer {
 #if DEBUG && !hasFeature(Embedded)
   if let mangledName = TypeInfo(describing: T.self).mangledName {

@@ -19,6 +19,7 @@ private import Synchronization
 /// the Swift standard library.
 ///
 /// This type is declared for Embedded Swift targets to simplify calling code.
+@diagnose(StrictMemorySafety, as: ignored)
 enum CommandLine {
   /// An array that provides access to this program's command line arguments.
   ///
@@ -40,6 +41,7 @@ enum CommandLine {
 }
 #endif
 
+@diagnose(StrictMemorySafety, as: ignored)
 extension CommandLine {
 #if !hasFeature(Embedded) && !os(WASI) && !os(anyAppleOS)
 #if os(Windows)

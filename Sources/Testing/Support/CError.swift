@@ -62,6 +62,7 @@ package struct Win32Error: Error, RawRepresentable {
 ///
 /// - Returns: A Swift string equal to the result of `strerror()` from the C
 ///   standard library.
+@diagnose(StrictMemorySafety, as: ignored)
 func strerror(_ errorCode: CInt) -> String {
 #if !hasFeature(Embedded)
 #if os(Windows)
@@ -90,6 +91,7 @@ extension CError: CustomStringConvertible {
 }
 
 #if os(Windows)
+@diagnose(StrictMemorySafety, as: ignored)
 extension Win32Error: CustomStringConvertible {
   package var description: String {
     let (address, count) = withUnsafeTemporaryAllocation(of: LPWSTR?.self, capacity: 1) { buffer in

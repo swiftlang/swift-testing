@@ -257,10 +257,10 @@ extension _Pointer where Self: CustomTestStringConvertible {
   }
 }
 
-extension UnsafeRawPointer: CustomTestStringConvertible {}
-extension UnsafeMutableRawPointer: CustomTestStringConvertible {}
-extension UnsafePointer: CustomTestStringConvertible {}
-extension UnsafeMutablePointer: CustomTestStringConvertible {}
+extension UnsafeRawPointer: @unsafe CustomTestStringConvertible {}
+extension UnsafeMutableRawPointer: @unsafe CustomTestStringConvertible {}
+extension UnsafePointer: @unsafe CustomTestStringConvertible {}
+extension UnsafeMutablePointer: @unsafe CustomTestStringConvertible {}
 
 extension OpaquePointer: CustomTestStringConvertible {
   public var testDescription: String {
