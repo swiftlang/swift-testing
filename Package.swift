@@ -477,9 +477,7 @@ extension Array where Element == PackageDescription.SwiftSetting {
     var result = availabilityMacroSettings
 
     if !target.isTest {
-#if compiler(>=6.5)
       result.append(.treatWarning("StrictMemorySafety", as: .error))
-#endif
     }
 
     // treatWarning(..., as: .warning) cannot be used in packages which are
