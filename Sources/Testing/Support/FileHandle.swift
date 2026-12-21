@@ -27,8 +27,7 @@ internal import _TestingInternals
 /// platforms.
 ///
 /// This type is not part of the public interface of the testing library.
-@diagnose(StrictMemorySafety, as: ignored)
-struct FileHandle: ~Copyable, Sendable {
+@safe struct FileHandle: ~Copyable, Sendable {
   /// The underlying C file handle.
   private nonisolated(unsafe) var _fileHandle: SWT_FILEHandle
 
@@ -41,12 +40,12 @@ struct FileHandle: ~Copyable, Sendable {
 
   /// The C standard output stream.
   static var stdout: Self {
-    Self(unsafeCFILEHandle: swt_stdout(), closeWhenDone: false)
+    unsafe Self(unsafeCFILEHandle: swt_stdout(), closeWhenDone: false)
   }
 
   /// The C standard error stream.
   static var stderr: Self {
-    Self(unsafeCFILEHandle: swt_stderr(), closeWhenDone: false)
+    unsafe Self(unsafeCFILEHandle: swt_stderr(), closeWhenDone: false)
   }
 
   /// Options to apply when opening a file.
@@ -160,19 +159,19 @@ struct FileHandle: ~Copyable, Sendable {
     let fileHandle = try path.withCString(encodedAs: UTF16.self) { path throws(CError) in
       try options.stringValue.withCString(encodedAs: UTF16.self) { mode throws(CError) in
         var file: SWT_FILEHandle?
-        let result = _wfopen_s(&file, path, mode)
-        guard let file, result == 0 else {
+        let result = unsafe _wfopen_s(&file, path, mode)
+        guard let file = unsafe file, result == 0 else {
           throw CError(rawValue: result)
         }
         return file
       }
     }
 #else
-    guard let fileHandle = fopen(path, options.stringValue) else {
+    guard let fileHandle = unsafe fopen(path, options.stringValue) else {
       throw CError(rawValue: swt_errno())
     }
 #endif
-    self.init(unsafeCFILEHandle: fileHandle, closeWhenDone: true)
+    unsafe self.init(unsafeCFILEHandle: fileHandle, closeWhenDone: true)
   }
 
   /// Initialize an instance of this type to read from the given path.
@@ -216,8 +215,8 @@ struct FileHandle: ~Copyable, Sendable {
   ///   - closeWhenDone: Whether or not to close `fileHandle` when the resulting
   ///     instance is deinitialized. The caller is responsible for ensuring that
   ///     there are no other references to `fileHandle` when passing `true`.
-  init(unsafeCFILEHandle fileHandle: SWT_FILEHandle, closeWhenDone: Bool) {
-    _fileHandle = fileHandle
+  @unsafe init(unsafeCFILEHandle fileHandle: SWT_FILEHandle, closeWhenDone: Bool) {
+    unsafe _fileHandle = fileHandle
     _closeWhenDone = closeWhenDone
   }
 
@@ -233,23 +232,23 @@ struct FileHandle: ~Copyable, Sendable {
   ///
   /// The resulting file handle takes ownership of `fd` and closes it when it is
   /// deinitialized or if an error is thrown from this initializer.
-  init(unsafePOSIXFileDescriptor fd: consuming CInt, options: OpenOptions) throws(CError) {
+  @unsafe init(unsafePOSIXFileDescriptor fd: consuming CInt, options: OpenOptions) throws(CError) {
 #if os(Windows)
-    let fileHandle = _fdopen(fd, options.stringValue)
+    let fileHandle = unsafe _fdopen(fd, options.stringValue)
 #else
-    let fileHandle = fdopen(fd, options.stringValue)
+    let fileHandle = unsafe fdopen(fd, options.stringValue)
 #endif
-    guard let fileHandle else {
+    guard let fileHandle = unsafe fileHandle else {
       let errorCode = swt_errno()
       Self._close(fd)
       throw CError(rawValue: errorCode)
     }
-    self.init(unsafeCFILEHandle: fileHandle, closeWhenDone: true)
+    unsafe self.init(unsafeCFILEHandle: fileHandle, closeWhenDone: true)
   }
 
   deinit {
     if _closeWhenDone {
-      fclose(_fileHandle)
+      unsafe fclose(_fileHandle)
     }
   }
 
@@ -290,8 +289,15 @@ struct FileHandle: ~Copyable, Sendable {
   ///
   /// Use this function when calling C I/O interfaces such as `fputs()` on the
   /// underlying C file handle.
-  borrowing func withUnsafeCFILEHandle<R, E>(_ body: (borrowing SWT_FILEHandle) throws(E) -> R) throws(E) -> R {
-    try body(_fileHandle)
+  ///
+  /// @Comment {
+  ///   This function is considered memory-safe because its implementation
+  ///   performs no unsafe operations of its own, though it calls through to
+  ///   `body` which may or may not be safe, and which must not allow the file
+  ///   handle passed to it to escape.
+  /// }
+  @safe borrowing func withUnsafeCFILEHandle<R, E>(_ body: (borrowing SWT_FILEHandle) throws(E) -> R) throws(E) -> R {
+    unsafe try body(_fileHandle)
   }
 
   /// Call a function and pass the underlying POSIX file descriptor to it.
@@ -307,12 +313,19 @@ struct FileHandle: ~Copyable, Sendable {
   /// that require a file descriptor instead of the standard `FILE *`
   /// representation. If the file handle cannot be converted to a file
   /// descriptor, `nil` is passed to `body`.
-  borrowing func withUnsafePOSIXFileDescriptor<R, E>(_ body: (borrowing CInt?) throws(E) -> R) throws(E) -> R {
+  ///
+  /// @Comment {
+  ///   This function is considered memory-safe because its implementation
+  ///   performs no unsafe operations of its own, though it calls through to
+  ///   `body` which may or may not be safe, and which must not allow the file
+  ///   descriptor passed to it to escape.
+  /// }
+  @safe borrowing func withUnsafePOSIXFileDescriptor<R, E>(_ body: (borrowing CInt?) throws(E) -> R) throws(E) -> R {
     try withUnsafeCFILEHandle { handle throws(E) in
 #if os(anyAppleOS) || os(Linux) || os(FreeBSD) || os(OpenBSD) || os(Android) || os(WASI)
-      let fd = fileno(handle)
+      let fd = unsafe fileno(handle)
 #elseif os(Windows)
-      let fd = _fileno(handle)
+      let fd = unsafe _fileno(handle)
 #else
 #warning("Platform-specific implementation missing: cannot get file descriptor from a file handle")
       let fd: CInt = -1
@@ -338,7 +351,7 @@ struct FileHandle: ~Copyable, Sendable {
   ///
   /// The resulting file handle takes ownership of `handle` and closes it when
   /// it is deinitialized or if an error is thrown from this initializer.
-  init(unsafeWindowsHANDLE handle: consuming HANDLE, options: OpenOptions) throws(CError) {
+  @unsafe init(unsafeWindowsHANDLE handle: consuming HANDLE, options: OpenOptions) throws(CError) {
     var flags: CInt = _O_BINARY
     switch (options.contains(.readAccess), options.contains(.writeAccess)) {
     case (true, true):
@@ -377,7 +390,14 @@ struct FileHandle: ~Copyable, Sendable {
   /// that require the file's `HANDLE` representation instead of the standard
   /// `FILE *` representation. If the file handle cannot be converted to a
   /// Windows handle, `nil` is passed to `body`.
-  borrowing func withUnsafeWindowsHANDLE<R, E>(_ body: (borrowing HANDLE?) throws(E) -> R) throws(E) -> R {
+  ///
+  /// @Comment {
+  ///   This function is considered memory-safe because its implementation
+  ///   performs no unsafe operations of its own, though it calls through to
+  ///   `body` which may or may not be safe, and which must not allow the
+  ///   Windows handle passed to it to escape.
+  /// }
+  @safe borrowing func withUnsafeWindowsHANDLE<R, E>(_ body: (borrowing HANDLE?) throws(E) -> R) throws(E) -> R {
     try withUnsafePOSIXFileDescriptor { fd throws(E) in
       guard let fd else {
         return try body(nil)
@@ -407,14 +427,14 @@ struct FileHandle: ~Copyable, Sendable {
   borrowing func withLock<R, E>(_ body: () throws(E) -> R) throws(E) -> R {
     try withUnsafeCFILEHandle { handle throws(E) in
 #if os(anyAppleOS) || os(Linux) || os(FreeBSD) || os(OpenBSD) || os(Android)
-      flockfile(handle)
+      unsafe flockfile(handle)
       defer {
-        funlockfile(handle)
+        unsafe funlockfile(handle)
       }
 #elseif os(Windows)
-      _lock_file(handle)
+      unsafe _lock_file(handle)
       defer {
-        _unlock_file(handle)
+        unsafe _unlock_file(handle)
       }
 #elseif os(WASI)
       // No file locking on WASI yet.
@@ -449,13 +469,12 @@ struct FileHandle: ~Copyable, Sendable {
     guard isEINTR else {
       throw CError(rawValue: errorCode)
     }
-    withUnsafeCFILEHandle { clearerr($0) }
+    withUnsafeCFILEHandle { unsafe clearerr($0) }
   }
 }
 
 // MARK: - Reading
 
-@diagnose(StrictMemorySafety, as: ignored)
 extension FileHandle {
   /// Read to the end of the file handle.
   ///
@@ -472,14 +491,14 @@ extension FileHandle {
 #if os(anyAppleOS) || os(Linux) || os(FreeBSD) || os(OpenBSD) || os(Android) || os(WASI)
     withUnsafePOSIXFileDescriptor { fd in
       var s = stat()
-      if let fd, 0 == fstat(fd, &s) {
+      if let fd, unsafe 0 == fstat(fd, &s) {
         size = Int(exactly: s.st_size)
       }
     }
 #elseif os(Windows)
     withUnsafeWindowsHANDLE { handle in
       var liSize = LARGE_INTEGER(QuadPart: 0)
-      if let handle, GetFileSizeEx(handle, &liSize) {
+      if let handle, unsafe GetFileSizeEx(handle, &liSize) {
         size = Int(exactly: liSize.QuadPart)
       }
     }
@@ -490,17 +509,19 @@ extension FileHandle {
 
     try withLock { () throws(CError) in
       try withUnsafeCFILEHandle { file throws(CError) in
-        try withUnsafeTemporaryAllocation(of: UInt8.self, capacity: 1024) { buffer throws(CError) in
+        try withTemporaryAllocation(of: UInt8.self, capacity: 1024) { buffer throws(CError) in
           repeat {
-            let countRead = fread(buffer.baseAddress!, MemoryLayout<UInt8>.stride, buffer.count, file)
-            if 0 != ferror(file) {
+            let countRead = unsafe buffer.withUnsafeMutableBufferPointer { buffer, initializedCount in
+              initializedCount = unsafe fread(buffer.baseAddress!, MemoryLayout<UInt8>.stride, buffer.count, file)
+              return initializedCount
+            }
+            if unsafe 0 != ferror(file) {
               try _throwIfNeeded()
             }
             if countRead > 0 {
-              let endIndex = buffer.index(buffer.startIndex, offsetBy: countRead)
-              result.append(contentsOf: buffer[..<endIndex])
+              result.append(contentsOf: buffer.span)
             }
-          } while 0 == feof(file)
+          } while unsafe 0 == feof(file)
         }
       }
     }
@@ -530,22 +551,22 @@ extension FileHandle {
         // We're already holding the file's lock, so avoid locking for each
         // byte we read if the platform supports it.
 #if os(anyAppleOS) || os(Linux) || os(FreeBSD) || os(OpenBSD) || os(Android)
-        let fgetc = getc_unlocked
+        let fgetc = unsafe getc_unlocked
 #elseif os(Windows)
-        let fgetc = _fgetc_nolock
+        let fgetc = unsafe _fgetc_nolock
 #endif
 
         repeat {
-          if let byteRead = UInt8(exactly: fgetc(file)) {
+          if let byteRead = UInt8(exactly: unsafe fgetc(file)) {
             if try isTerminator(byteRead) {
               terminator = byteRead
             } else {
               bytesRead.append(byteRead)
             }
-          } else if 0 != ferror(file) {
+          } else if unsafe 0 != ferror(file) {
             try _throwIfNeeded()
           }
-        } while terminator == nil && 0 == feof(file)
+        } while terminator == nil && (unsafe 0 == feof(file))
       }
     }
 
@@ -555,7 +576,6 @@ extension FileHandle {
 
 // MARK: - Writing
 
-@diagnose(StrictMemorySafety, as: ignored)
 extension FileHandle {
   /// Write a sequence of bytes to this file handle.
   ///
@@ -572,23 +592,20 @@ extension FileHandle {
     try withUnsafeCFILEHandle { file throws(CError) in
       defer {
         if flushAfterward {
-          _ = fflush(file)
+          _ = unsafe fflush(file)
         }
       }
 
       try withLock { () throws(CError) in
-        try bytes.withUnsafeBufferPointer { bytes throws(CError) in
-          if var baseAddress = bytes.baseAddress {
-            var countRemaining = bytes.count
-            repeat {
-              let countWritten = fwrite(baseAddress, MemoryLayout<UInt8>.stride, countRemaining, file)
-              if countWritten < countRemaining {
-                try _throwIfNeeded()
-              }
-              baseAddress += countWritten
-              countRemaining -= countWritten
-            } while countRemaining > 0
+        var bytes = bytes
+        while bytes.count > 0 {
+          let countWritten = bytes.withUnsafeBufferPointer { bytes in
+            unsafe fwrite(bytes.baseAddress!, MemoryLayout<UInt8>.stride, bytes.count, file)
           }
+          if countWritten < bytes.count {
+            try _throwIfNeeded()
+          }
+          bytes = bytes.extracting(droppingFirst: countWritten)
         }
       }
     }
@@ -623,18 +640,18 @@ extension FileHandle {
     try withUnsafeCFILEHandle { file throws(CError) in
       defer {
         if flushAfterward {
-          _ = fflush(file)
+          _ = unsafe fflush(file)
         }
       }
 
       var byteWritten = false
-      repeat {
-        if EOF == fputc(CInt(byte), file) {
+      while !byteWritten {
+        if unsafe EOF == fputc(CInt(byte), file) {
           try _throwIfNeeded()
         } else {
           byteWritten = true
         }
-      } while !byteWritten
+      }
     }
   }
 
@@ -651,29 +668,20 @@ extension FileHandle {
   ///
   /// `string` is converted to a UTF-8 C string and written to this file handle.
   func write(_ string: String, flushAfterward: Bool = true) throws(CError) {
-    try withUnsafeCFILEHandle { file throws(CError) in
-      defer {
-        if flushAfterward {
-          _ = fflush(file)
-        }
-      }
-
 #if os(anyAppleOS)
-      var string = string
-      try string.withUTF8 { string throws(CError) in
-        try write(string.span, flushAfterward: flushAfterward)
-      }
-#else
-      try write(string.utf8Span.span, flushAfterward: flushAfterward)
-#endif
+    var string = string
+    try string.withUTF8 { string throws(CError) in
+      try write(unsafe string.span, flushAfterward: flushAfterward)
     }
+#else
+    try write(string.utf8Span.span, flushAfterward: flushAfterward)
+#endif
   }
 }
 
 #if !SWT_NO_PIPES
 // MARK: - Pipes
 
-@diagnose(StrictMemorySafety, as: ignored)
 extension FileHandle {
 #if (os(anyAppleOS) || os(Linux)) && !SWT_NO_DYNAMIC_LINKING
   /// Create a pipe with flags.
@@ -685,8 +693,8 @@ extension FileHandle {
   /// On Linux, this function declaration is provided because `pipe2()` is only
   /// declared if `_GNU_SOURCE` is set, but setting it causes build errors due
   /// to conflicts with Swift's Glibc module.
-  private static let _pipe2 = symbol(named: "pipe2").map {
-    castCFunction(at: $0, to: (@convention(c) (UnsafeMutablePointer<CInt>, CInt) -> CInt).self)
+  private static let _pipe2 = unsafe symbol(named: "pipe2").map {
+    unsafe castCFunction(at: $0, to: (@convention(c) (UnsafeMutablePointer<CInt>, CInt) -> CInt).self)
   }
 #endif
 
@@ -694,8 +702,8 @@ extension FileHandle {
   /// sets `FD_CLOEXEC`).
   ///
   /// - Parameters:
-  ///   - fds: A pointer to two integers. On successful return, initialized to two
-  ///     file descriptors (as per `pipe2()` and `pipe()`).
+  ///   - fds: An output span over two integers. On successful return,
+  ///   	initialized to two file descriptors (as per `pipe2()` and `pipe()`).
   ///
   /// - Returns: On success, `0`. On failure, any other value. Check `errno` for
   ///   more information about the failure that occurred.
@@ -703,27 +711,35 @@ extension FileHandle {
   /// This function abstracts away the platform-specific differences in
   /// availability for `pipe2()`. On Windows, it calls `_pipe()` and passes
   /// `_O_NOINHERIT` (Windows' equivalent of `O_CLOEXEC`).
-  private static func _pipeWithO_CLOEXEC(_ fds: UnsafeMutablePointer<CInt>) -> CInt {
+  private static func _pipeWithO_CLOEXEC(_ fds: inout OutputSpan<CInt>) -> CInt {
+    func call(_ fds: inout OutputSpan<CInt>, _ pipe: (UnsafeMutablePointer<CInt>) -> CInt) -> CInt {
+      unsafe fds.withUnsafeMutableBufferPointer { fds, initializedCount in
+        let result = unsafe pipe(fds.baseAddress!)
+        if result == 0 {
+          initializedCount = min(2, fds.count)
+        }
+        return result
+      }
+    }
 #if os(Windows)
-    return _pipe(fds, 0, _O_BINARY | _O_NOINHERIT)
+    return unsafe call(&fds) { unsafe _pipe($0, 0, _O_BINARY | _O_NOINHERIT) }
 #else
-    func simulatePipe2Call(_ fds: UnsafeMutablePointer<CInt>) -> CInt {
+    func simulatePipe2Call(_ fds: inout OutputSpan<CInt>) -> CInt {
       // pipe2() is not available. Use pipe() instead and simulate O_CLOEXEC to
       // the best of our ability.
-      let result = pipe(fds)
+      let result = unsafe call(&fds) { unsafe pipe($0) }
       guard result == 0 else {
         return result
       }
       do {
-        try setFD_CLOEXEC(true, onFileDescriptor: fds[0])
-        try setFD_CLOEXEC(true, onFileDescriptor: fds[1])
+        unsafe try setFD_CLOEXEC(true, onFileDescriptor: fds[0])
+        unsafe try setFD_CLOEXEC(true, onFileDescriptor: fds[1])
       } catch {
         // Failed to set FD_CLOEXEC on either end of the pipe. This failure is
         // unexpected and may in practice be unreachable.
         _close(fds[0])
-        fds[0] = -1
         _close(fds[1])
-        fds[1] = -1
+        fds.removeAll()
         return -1
       }
       return 0
@@ -731,17 +747,17 @@ extension FileHandle {
 
 #if os(anyAppleOS) || os(Linux)
 #if !SWT_NO_DYNAMIC_LINKING
-    if let _pipe2 {
-      return _pipe2(fds, O_CLOEXEC)
+    if let _pipe2 = unsafe _pipe2 {
+      return unsafe call(&fds) { unsafe _pipe2($0, O_CLOEXEC) }
     }
 #endif
-    return simulatePipe2Call(fds)
+    return simulatePipe2Call(&fds)
 #elseif os(FreeBSD) || os(OpenBSD) || os(Android)
     // These platforms implement pipe2() without constraints.
-    return pipe2(fds, O_CLOEXEC)
+    return unsafe call(&fds) { unsafe pipe2($0, O_CLOEXEC) }
 #else
 #warning("Platform-specific implementation missing: cannot call pipe2()")
-    return simulatePipe2Call(fds)
+    return simulatePipe2Call(&fds)
 #endif
 #endif
   }
@@ -766,8 +782,8 @@ extension FileHandle {
   /// processes (that is, `FD_CLOEXEC` is set on POSIX-like systems and
   /// `HANDLE_FLAG_INHERIT` is cleared on Windows.).
   static func makePipe(readEnd: inout FileHandle?, writeEnd: inout FileHandle?) throws(CError) {
-    var (fdReadEnd, fdWriteEnd) = try withUnsafeTemporaryAllocation(of: CInt.self, capacity: 2) { fds throws(CError) in
-      guard 0 == _pipeWithO_CLOEXEC(fds.baseAddress!) else {
+    var (fdReadEnd, fdWriteEnd) = try withTemporaryAllocation(of: CInt.self, capacity: 2) { fds throws(CError) in
+      guard 0 == _pipeWithO_CLOEXEC(&fds) else {
         throw CError(rawValue: swt_errno())
       }
       return (fds[0], fds[1])
@@ -777,15 +793,15 @@ extension FileHandle {
       Self._close(fdWriteEnd)
     }
 
-    do {
+    do throws(CError) {
       defer {
         fdReadEnd = -1
       }
-      try readEnd = FileHandle(unsafePOSIXFileDescriptor: fdReadEnd, options: .readAccess)
+      unsafe try readEnd = FileHandle(unsafePOSIXFileDescriptor: fdReadEnd, options: .readAccess)
       defer {
         fdWriteEnd = -1
       }
-      try writeEnd = FileHandle(unsafePOSIXFileDescriptor: fdWriteEnd, options: .writeAccess)
+      unsafe try writeEnd = FileHandle(unsafePOSIXFileDescriptor: fdWriteEnd, options: .writeAccess)
     } catch {
       // Don't leak file handles! Ensure we've cleared both pointers before
       // returning so the state is consistent in the caller.
@@ -800,7 +816,6 @@ extension FileHandle {
 
 // MARK: - Attributes
 
-@diagnose(StrictMemorySafety, as: ignored)
 extension FileHandle {
   /// Is this file handle a TTY or PTY?
   var isTTY: Bool {
@@ -816,7 +831,7 @@ extension FileHandle {
     // If there is a console buffer associated with the file handle, then it's a
     // console.
     return withUnsafeWindowsHANDLE { handle in
-      guard let handle else {
+      guard let handle = unsafe handle else {
         return false
       }
       var screenBufferInfo = CONSOLE_SCREEN_BUFFER_INFO()
@@ -837,14 +852,14 @@ extension FileHandle {
         return false
       }
       var statStruct = stat()
-      return (0 == fstat(fd, &statStruct) && swt_S_ISFIFO(mode_t(statStruct.st_mode)))
+      return (unsafe 0 == fstat(fd, &statStruct) && swt_S_ISFIFO(mode_t(statStruct.st_mode)))
     }
 #elseif os(Windows)
     return withUnsafeWindowsHANDLE { handle in
-      guard let handle else {
+      guard let handle = unsafe handle else {
         return false
       }
-      return FILE_TYPE_PIPE == GetFileType(handle)
+      return unsafe FILE_TYPE_PIPE == GetFileType(handle)
     }
 #else
 #warning("Platform-specific implementation missing: cannot tell if a file is a pipe")
@@ -864,15 +879,14 @@ extension FileHandle {
 ///
 /// - Returns: The full path to `pathComponent`, or `nil` if the resulting
 ///   string could not be created.
-@diagnose(StrictMemorySafety, as: ignored)
 func appendPathComponent(_ pathComponent: String, to path: String) -> String {
 #if os(Windows)
   path.withCString(encodedAs: UTF16.self) { path in
     pathComponent.withCString(encodedAs: UTF16.self) { pathComponent in
-      withUnsafeTemporaryAllocation(of: CWideChar.self, capacity: (wcslen(path) + wcslen(pathComponent)) * 2 + 1) { buffer in
-        _ = wcscpy_s(buffer.baseAddress, buffer.count, path)
-        _ = PathCchAppendEx(buffer.baseAddress, buffer.count, pathComponent, ULONG(PATHCCH_ALLOW_LONG_PATHS.rawValue))
-        return (String.decodeCString(buffer.baseAddress, as: UTF16.self)?.result)!
+      unsafe withUnsafeTemporaryAllocation(of: CWideChar.self, capacity: (wcslen(path) + wcslen(pathComponent)) * 2 + 1) { buffer in
+        _ = unsafe wcscpy_s(buffer.baseAddress, buffer.count, path)
+        _ = unsafe PathCchAppendEx(buffer.baseAddress, buffer.count, pathComponent, ULONG(PATHCCH_ALLOW_LONG_PATHS.rawValue))
+        return unsafe (String.decodeCString(buffer.baseAddress, as: UTF16.self)?.result)!
       }
     }
   }
@@ -887,14 +901,13 @@ func appendPathComponent(_ pathComponent: String, to path: String) -> String {
 ///   - path: The path to check.
 ///
 /// - Returns: Whether or not the path `path` exists on disk.
-@diagnose(StrictMemorySafety, as: ignored)
 func fileExists(atPath path: String) -> Bool {
 #if os(Windows)
   path.withCString(encodedAs: UTF16.self) { path in
-    PathFileExistsW(path)
+    unsafe PathFileExistsW(path)
   }
 #else
-  0 == access(path, F_OK)
+  unsafe 0 == access(path, F_OK)
 #endif
 }
 
@@ -907,25 +920,24 @@ func fileExists(atPath path: String) -> Bool {
 /// - Returns: A fully resolved copy of `path`. If `path` is already fully
 ///   resolved, the resulting string may differ slightly but refers to the same
 ///   file system object. If the path could not be resolved, returns `nil`.
-@diagnose(StrictMemorySafety, as: ignored)
 func canonicalizePath(_ path: String) -> String? {
 #if os(anyAppleOS) || os(Linux) || os(FreeBSD) || os(OpenBSD) || os(Android) || os(WASI)
   path.withCString { path in
-    if let resolvedCPath = realpath(path, nil) {
+    if let resolvedCPath = unsafe realpath(path, nil) {
       defer {
-        free(resolvedCPath)
+        unsafe free(resolvedCPath)
       }
-      return String(validatingCString: resolvedCPath)
+      return unsafe String(validatingCString: resolvedCPath)
     }
     return nil
   }
 #elseif os(Windows)
   path.withCString(encodedAs: UTF16.self) { path in
-    if let resolvedCPath = _wfullpath(nil, path, 0) {
+    if let resolvedCPath = unsafe _wfullpath(nil, path, 0) {
       defer {
-        free(resolvedCPath)
+        unsafe free(resolvedCPath)
       }
-      return String.decodeCString(resolvedCPath, as: UTF16.self)?.result
+      return unsafe String.decodeCString(resolvedCPath, as: UTF16.self)?.result
     }
     return nil
   }
@@ -943,7 +955,7 @@ func canonicalizePath(_ path: String) -> String? {
 ///   - fd: The file descriptor.
 ///
 /// - Throws: Any error that occurred while setting the flag.
-func setFD_CLOEXEC(_ flag: Bool, onFileDescriptor fd: CInt) throws(CError) {
+@unsafe func setFD_CLOEXEC(_ flag: Bool, onFileDescriptor fd: CInt) throws(CError) {
   switch swt_getfdflags(fd) {
   case -1:
     // An error occurred reading the flags for this file descriptor.
@@ -970,7 +982,6 @@ func setFD_CLOEXEC(_ flag: Bool, onFileDescriptor fd: CInt) throws(CError) {
 ///
 /// On Windows, this string is usually of the form `"C:\"`. On UNIX-like
 /// platforms, it is always equal to `"/"`.
-@diagnose(StrictMemorySafety, as: ignored)
 let rootDirectoryPath: String = {
 #if os(Windows)
   var result: String?
@@ -979,13 +990,13 @@ let rootDirectoryPath: String = {
   // contains the system Windows directory. For an explanation of the difference
   // between the Windows directory and the _system_ Windows directory, see
   // https://devblogs.microsoft.com/oldnewthing/20140723-00/?p=423 .
-  let count = GetSystemWindowsDirectoryW(nil, 0)
+  let count = unsafe GetSystemWindowsDirectoryW(nil, 0)
   if count > 0 {
     withUnsafeTemporaryAllocation(of: CWideChar.self, capacity: Int(count) + 1) { buffer in
-      _ = GetSystemWindowsDirectoryW(buffer.baseAddress!, UINT(buffer.count))
-      let rStrip = PathCchStripToRoot(buffer.baseAddress!, buffer.count)
+      _ = unsafe GetSystemWindowsDirectoryW(buffer.baseAddress!, UINT(buffer.count))
+      let rStrip = unsafe PathCchStripToRoot(buffer.baseAddress!, buffer.count)
       if rStrip == S_OK || rStrip == S_FALSE {
-        result = String.decodeCString(buffer.baseAddress!, as: UTF16.self)?.result
+        result = unsafe String.decodeCString(buffer.baseAddress!, as: UTF16.self)?.result
       }
     }
   }
