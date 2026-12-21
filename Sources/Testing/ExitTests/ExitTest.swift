@@ -1037,7 +1037,7 @@ extension ExitTest {
 
         // Await termination of the child process.
         taskGroup.addTask(name: decorateTaskName("exit test", withAction: "awaiting termination")) {
-          let exitStatus = unsafe try await wait(for: processID)
+          let exitStatus = try await wait(for: unsafe processID.unsafeCopy())
           return { $0.exitStatus = exitStatus }
         }
 

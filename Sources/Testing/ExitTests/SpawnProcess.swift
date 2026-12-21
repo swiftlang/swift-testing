@@ -20,14 +20,32 @@ internal import _TestingInternals
 
 /// A platform-specific value identifying a process running on the current
 /// system.
+@safe struct ProcessID: Sendable, ~Copyable {
 #if os(anyAppleOS) || os(Linux) || os(FreeBSD) || os(OpenBSD)
-typealias ProcessID = pid_t
+  var rawValue: pid_t
 #elseif os(Windows)
-typealias ProcessID = HANDLE
+  nonisolated(unsafe) var rawValue: HANDLE
 #else
 #warning("Platform-specific implementation missing: process IDs unavailable")
-typealias ProcessID = Never
+  var rawValue: Never
 #endif
+
+  /// Make a copy of this instance.
+  ///
+  /// - Returns: A copy of this instance.
+  ///
+  /// This function is unsafe because if the caller is not careful, it could
+  /// cause the system to consume the same process ID twice, introducing a PID
+  /// reuse bug.
+  ///
+  /// - Bug: This function is needed because `ExitTest` consumes process IDs
+  ///   asynchronously in a structured child task, and we don't have call-once
+  ///   closures yet. Once we have call-once closures and `TaskGroup` adopts
+  ///   them, we can remove this function.
+  @unsafe borrowing func unsafeCopy() -> Self {
+    Self(rawValue: rawValue)
+  }
+}
 
 #if os(Linux) && !SWT_NO_DYNAMIC_LINKING
 /// Close file descriptors above a given value when spawing a new process.
@@ -258,7 +276,7 @@ func spawnExecutable(
         _ = kill(pid, SIGCONT) // ignore-unacceptable-language
       }
 #endif
-      return pid
+      return ProcessID(rawValue: pid)
     }
   }
 #elseif os(Windows)
@@ -319,7 +337,7 @@ func spawnExecutable(
       // CreateProcessW() may modify the command line argument, so we must make
       // a mutable copy of it. (environ is also passed as a mutable raw pointer,
       // but it is not documented as actually being mutated.)
-      let commandLineCopy = unsafe commandLine.withCString(encodedAs: UTF16.self) { unsafe _wcsdup($0) }
+      let commandLineCopy = commandLine.withCString(encodedAs: UTF16.self) { unsafe _wcsdup($0) }
       defer {
         unsafe free(commandLineCopy)
       }
@@ -346,9 +364,9 @@ func spawnExecutable(
       // the debugger has a chance to attach to the child.
       flags |= DWORD(CREATE_SUSPENDED)
 
-      return unsafe try environ.withCString(encodedAs: UTF16.self) { environ in
+      return try environ.withCString(encodedAs: UTF16.self) { environ in
         unsafe try workingDirectoryPath.withCString(encodedAs: UTF16.self) { workingDirectoryPath in
-          var processInfo = PROCESS_INFORMATION()
+          var processInfo = unsafe PROCESS_INFORMATION()
 
           guard unsafe CreateProcessW(
             nil,
@@ -371,7 +389,7 @@ func spawnExecutable(
           }
 
           _ = unsafe CloseHandle(processInfo.hThread)
-          return unsafe processInfo.hProcess!
+          return ProcessID(rawValue: unsafe processInfo.hProcess!)
         }
       }
     }
@@ -496,6 +514,6 @@ package nonisolated(nonsending) func spawnExecutableAtPathAndWait(
   environment: [String: String] = [:]
 ) async throws(any Error) -> ExitStatus {
   let processID = try spawnExecutable(atPath: executablePath, arguments: arguments, environment: environment)
-  return unsafe try await wait(for: processID)
+  return try await wait(for: processID)
 }
 #endif
