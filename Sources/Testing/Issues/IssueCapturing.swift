@@ -57,7 +57,8 @@ private func _recordError(
 /// later analysis. This is particularly useful for verifying that test helpers
 /// correctly record issues.
 /// Test authors should consider using
-/// ``withKnownIssue(_:isIntermittent:sourceLocation:_:when:matching:)``.
+/// <doc:known-issues>, which guarantees that known issues are still recorded in
+/// the Testing library.
 public func captureIssues(
   _ body: () throws -> Void,
 ) -> [Issue] {
@@ -85,7 +86,8 @@ public func captureIssues(
 /// later analysis. This is particularly useful for verifying that test helpers
 /// correctly record issues.
 /// Test authors should consider using
-/// ``withKnownIssue(_:isIntermittent:sourceLocation:_:when:matching:)``.
+/// <doc:known-issues>, which guarantees that known issues are still recorded in
+/// the Testing library.
 public nonisolated(nonsending) func captureIssues(
   _ body: nonisolated(nonsending) () async throws -> Void,
 ) async -> [Issue] {
