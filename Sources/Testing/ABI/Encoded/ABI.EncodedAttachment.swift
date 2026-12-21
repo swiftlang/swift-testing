@@ -125,7 +125,7 @@ extension ABI.EncodedAttachment: JSON.Encodable {
       result["_bytes"] = data.base64EncodedString().jsonValue(in: context)
 #else
       // Otherwise, it's an array of integers.
-      result["_bytes"] = Array(bytes).jsonValue(in: context)
+      result["_bytes"] = unsafe Array(bytes).jsonValue(in: context)
 #endif
     }
 
