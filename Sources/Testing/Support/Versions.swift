@@ -129,13 +129,12 @@ let simulatorVersion: String = {
 /// memory leak if the implementation heap-allocates it.
 ///
 /// For more information, see ``embeddedTargetInfo``.
-@diagnose(StrictMemorySafety, as: ignored)
 private nonisolated(unsafe) let _embeddedTargetInfoCString: UnsafePointer<CChar>? = {
   var result: UnsafePointer<CChar>?
-  guard _swift_testing_getEmbeddedTargetInfo(&result) else {
+  guard unsafe _swift_testing_getEmbeddedTargetInfo(&result) else {
     return nil
   }
-  return result
+  return unsafe result
 }()
 
 /// A human-readable string describing the current Embedded Swift target.
@@ -145,9 +144,8 @@ private nonisolated(unsafe) let _embeddedTargetInfoCString: UnsafePointer<CChar>
 /// an event writer.
 ///
 /// This value is not part of the public interface of the testing library.
-@diagnose(StrictMemorySafety, as: ignored)
 var embeddedTargetInfo: String? {
-  _embeddedTargetInfoCString.flatMap(String.init(validatingCString:))
+  unsafe _embeddedTargetInfoCString.flatMap(String.init(validatingCString:))
 }
 #endif
 

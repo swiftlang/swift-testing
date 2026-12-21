@@ -67,6 +67,12 @@
 #define SWIFT_TESTING_SENDABLE
 #endif
 
+#if SWIFT_TESTING_COMPILER_HAS_ATTRIBUTE(__swift_attr__)
+#define SWIFT_TESTING_UNSAFE __attribute__((__swift_attr__("@unsafe")))
+#else
+#define SWIFT_TESTING_UNSAFE
+#endif
+
 #if SWIFT_TESTING_COMPILER_HAS_FEATURE(nullability)
 #define SWIFT_TESTING_NULLABLE _Nullable
 #define SWIFT_TESTING_NONNULL _Nonnull
@@ -153,7 +159,7 @@
 ///
 /// - Important: If not `nil`, `argv` and `envp` must remain valid for the
 ///   lifetime of the program.
-SWIFT_TESTING_EXTERN void swift_testing_embeddedMainWithCompletionHandler(int argc, char *SWIFT_TESTING_NONNULL argv[SWIFT_TESTING_NULLABLE], char *SWIFT_TESTING_NULLABLE envp[SWIFT_TESTING_NULLABLE], void *SWIFT_TESTING_NULLABLE context, void (* SWIFT_TESTING_NONNULL SWIFT_TESTING_SENDABLE completionHandler)(void *SWIFT_TESTING_NULLABLE context, int exitCode));
+SWIFT_TESTING_EXTERN SWIFT_TESTING_UNSAFE void swift_testing_embeddedMainWithCompletionHandler(int argc, char *SWIFT_TESTING_NONNULL argv[SWIFT_TESTING_NULLABLE], char *SWIFT_TESTING_NULLABLE envp[SWIFT_TESTING_NULLABLE], void *SWIFT_TESTING_NULLABLE context, void (* SWIFT_TESTING_NONNULL SWIFT_TESTING_SENDABLE completionHandler)(void *SWIFT_TESTING_NULLABLE context, int exitCode));
 
 /// Run tests in the current process according to the specified configuration.
 ///
@@ -198,7 +204,7 @@ SWIFT_TESTING_EXTERN void swift_testing_embeddedMainWithCompletionHandler(int ar
 ///
 /// - Important: If not `nil`, `argv` and `envp` must remain valid for the
 ///   lifetime of the program.
-SWIFT_TESTING_EXTERN SWIFT_TESTING_NORETURN void swift_testing_embeddedMain(int argc, char *SWIFT_TESTING_NONNULL argv[SWIFT_TESTING_NULLABLE], char *SWIFT_TESTING_NULLABLE envp[SWIFT_TESTING_NULLABLE]);
+SWIFT_TESTING_EXTERN SWIFT_TESTING_UNSAFE SWIFT_TESTING_NORETURN void swift_testing_embeddedMain(int argc, char *SWIFT_TESTING_NONNULL argv[SWIFT_TESTING_NULLABLE], char *SWIFT_TESTING_NULLABLE envp[SWIFT_TESTING_NULLABLE]);
 
 /// Cancel the currently-running test run started with `swift_testing_embeddedMain()`
 /// or `swift_testing_embeddedMainWithCompletionHandler()`.
