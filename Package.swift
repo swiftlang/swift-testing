@@ -476,6 +476,12 @@ extension Array where Element == PackageDescription.SwiftSetting {
   static func packageSettings(for target: PackageDescription.Target) -> Self {
     var result = availabilityMacroSettings
 
+    if !target.isTest {
+#if compiler(>=6.5)
+      result.append(.treatWarning("StrictMemorySafety", as: .error))
+#endif
+    }
+
     // treatWarning(..., as: .warning) cannot be used in packages which are
     // used as dependencies, since the package manager suppresses all warnings
     // for dependencies. (See: rdar://170562285)

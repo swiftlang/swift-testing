@@ -34,7 +34,7 @@ extension HMODULE {
   ///   discard the sequence until iteration is complete. Modules containing
   ///   Swift code can never be safely unloaded.
   package static var all: some Sequence<HMODULE> {
-    unsafe sequence(state: _AllState(), next: unsafe { state in
+    let result = unsafe sequence(state: _AllState()) { state in
       if let snapshot = unsafe state.snapshot {
         // We have already iterated over the first module. Return the next one.
         if unsafe Module32NextW(snapshot, &state.me) {
@@ -57,7 +57,8 @@ extension HMODULE {
 
       // Reached the end of the iteration.
       return nil
-    })
+    }
+    return unsafe result
   }
 
   /// Get the NT header corresponding to this module.
