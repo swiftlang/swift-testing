@@ -58,7 +58,8 @@ extension HMODULE {
       // Reached the end of the iteration.
       return nil
     }
-    return unsafe result
+    // WORKAROUND: https://github.com/swiftlang/swift/issues/95742
+    return AnySequence(result)
   }
 
   /// Get the NT header corresponding to this module.
