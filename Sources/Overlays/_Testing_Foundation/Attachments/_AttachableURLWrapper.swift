@@ -145,7 +145,7 @@ extension _AttachableURLWrapper: FileClonable {
       close(dstFD)
     }
 #if os(Linux)
-    let fileCloned = unsafe -1 != ioctl(dstFD, swt_FICLONE(), srcFD)
+    let fileCloned = -1 != ioctl(dstFD, swt_FICLONE(), srcFD)
 #elseif os(FreeBSD)
     var flags = CUnsignedInt(0)
     if Self._freeBSDVersion >= 1500000 {
