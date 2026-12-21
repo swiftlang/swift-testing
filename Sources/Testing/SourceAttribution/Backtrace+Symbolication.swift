@@ -13,7 +13,6 @@ private import _TestingInternals
 
 /// A type representing a backtrace or stack trace.
 @_spi(Experimental) @_spi(ForToolsIntegrationOnly)
-@diagnose(StrictMemorySafety, as: ignored)
 extension Backtrace {
   /// An enumeration describing the symbolication mode to use when handling
   /// events containing backtraces.
@@ -66,10 +65,10 @@ extension Backtrace {
 #if !SWT_NO_DYNAMIC_LINKING
 #if os(anyAppleOS)
     for (i, address) in addresses.enumerated() {
-      var info = Dl_info()
-      if 0 != dladdr(UnsafePointer(bitPattern: UInt(clamping: address)), &info) {
-        let offset = address - Address(clamping: UInt(bitPattern: info.dli_saddr))
-        let symbolName = info.dli_sname.flatMap(String.init(validatingCString:))
+      var info = unsafe Dl_info()
+      if unsafe 0 != dladdr(UnsafePointer(bitPattern: UInt(clamping: address)), &info) {
+        let offset = unsafe address - Address(clamping: UInt(bitPattern: info.dli_saddr))
+        let symbolName = unsafe info.dli_sname.flatMap(String.init(validatingCString:))
         result[i] = SymbolicatedAddress(address: address, offset: offset, symbolName: symbolName)
       }
     }
@@ -80,19 +79,19 @@ extension Backtrace {
     // parsing to be able to symbolicate Linux backtraces.
     // TODO: adopt the standard library's Backtrace on these platforms
 #elseif os(Windows)
-    _withDbgHelpLibrary { hProcess in
-      guard let hProcess else {
+    unsafe _withDbgHelpLibrary { hProcess in
+      guard let hProcess = unsafe hProcess else {
         return
       }
       for (i, address) in addresses.enumerated() {
-        withUnsafeTemporaryAllocation(of: SYMBOL_INFO_PACKAGEW.self, capacity: 1) { symbolInfo in
-          let symbolInfo = symbolInfo.baseAddress!
-          symbolInfo.pointee.si.SizeOfStruct = ULONG(MemoryLayout<SYMBOL_INFOW>.stride)
-          symbolInfo.pointee.si.MaxNameLen = ULONG(MAX_SYM_NAME)
+        unsafe withUnsafeTemporaryAllocation(of: SYMBOL_INFO_PACKAGEW.self, capacity: 1) { symbolInfo in
+          let symbolInfo = unsafe symbolInfo.baseAddress!
+          unsafe symbolInfo.pointee.si.SizeOfStruct = ULONG(MemoryLayout<SYMBOL_INFOW>.stride)
+          unsafe symbolInfo.pointee.si.MaxNameLen = ULONG(MAX_SYM_NAME)
           var displacement = DWORD64(0)
-          if SymFromAddrW(hProcess, DWORD64(clamping: address), &displacement, symbolInfo.pointer(to: \.si)!) {
-            let symbolName = String.decodeCString(symbolInfo.pointer(to: \.si.Name)!, as: UTF16.self)?.result
-            result[i] = SymbolicatedAddress(address: address, offset: displacement, symbolName: symbolName)
+          if unsafe SymFromAddrW(hProcess, DWORD64(clamping: address), &displacement, symbolInfo.pointer(to: \.si)!) {
+            let symbolName = unsafe String.decodeCString(symbolInfo.pointer(to: \.si.Name)!, as: UTF16.self)?.result
+            result[i] = unsafe SymbolicatedAddress(address: address, offset: displacement, symbolName: symbolName)
           }
         }
       }
@@ -144,16 +143,15 @@ extension Backtrace.SymbolicatedAddress: JSON.Encodable {
 /// - Returns: The demangled form of `mangledSymbolName` according to the
 ///   Swift standard library or the platform's C++ standard library, or `nil`
 ///   if the symbol name could not be demangled.
-@diagnose(StrictMemorySafety, as: ignored)
 private func _demangle(_ mangledSymbolName: String) -> String? {
   mangledSymbolName.withCString { mangledSymbolName in
-    guard let demangledSymbolName = swift_demangle(mangledSymbolName, strlen(mangledSymbolName), nil, nil, 0) else {
+    guard let demangledSymbolName = unsafe swift_demangle(mangledSymbolName, strlen(mangledSymbolName), nil, nil, 0) else {
       return nil
     }
     defer {
-      free(demangledSymbolName)
+      unsafe free(demangledSymbolName)
     }
-    return String(validatingCString: demangledSymbolName)
+    return unsafe String(validatingCString: demangledSymbolName)
   }
 }
 
@@ -169,14 +167,13 @@ private func _demangle(_ mangledSymbolName: String) -> String? {
 /// On Windows, the Debug Help library (DbgHelp.lib) is not thread-safe. All
 /// calls into it from the Swift runtime and stdlib should route through this
 /// function.
-@diagnose(StrictMemorySafety, as: ignored)
 private func _withDbgHelpLibrary(_ body: (HANDLE?) -> Void) {
   withoutActuallyEscaping(body) { body in
-    withUnsafePointer(to: body) { context in
-      _swift_win32_withDbgHelpLibrary({ hProcess, context in
-        let body = context!.load(as: ((HANDLE?) -> Void).self)
-        body(hProcess)
-      }, .init(mutating: context))
+    unsafe withUnsafePointer(to: body) { context in
+      unsafe _swift_win32_withDbgHelpLibrary({ hProcess, context in
+        let body = unsafe context!.load(as: ((HANDLE?) -> Void).self)
+        unsafe body(hProcess)
+      }, unsafe .init(mutating: context))
     }
   }
 }
