@@ -76,7 +76,7 @@ extension CommandLine {
           let rGetExecutablePath = unsafe output.withUnsafeMutableBufferPointer { buffer, initializedCount in
             let result = unsafe _NSGetExecutablePath(buffer.baseAddress, &bufferCount)
             if 0 == result {
-              initializedCount = unsafe strlen(buffer.baseAddress!) + 1
+              initializedCount = unsafe strlen(buffer.baseAddress!)
             }
             return result
           }
@@ -91,13 +91,17 @@ extension CommandLine {
       }
 
 #else
-      guard let executablePathCString else {
+      guard var executablePathCString else {
 #if os(Windows)
         throw Win32Error(rawValue: GetLastError())
 #else
         throw CError(rawValue: swt_errno())
 #endif
       }
+
+      // Trim the trailing newline character.
+      executablePathCString.removeLast()
+
       guard let result = String(validating: Span(viewing: executablePathCString.span.bytes), as: FPEncoding.self) else {
         throw SystemError(description: "Could not decode the current executable's path as \(FPEncoding.self).")
       }
