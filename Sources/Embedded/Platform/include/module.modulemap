@@ -8,4 +8,6 @@
 // See https://swift.org/CONTRIBUTORS.txt for Swift project authors
 //
 
-// This file intentionally left empty.
+module EmbeddedPlatform_Testing {
+  // Intentionally empty.
+}
