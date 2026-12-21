@@ -228,13 +228,13 @@ package enum Environment {
 #endif
     return unsafe _get(name, fromEnviron: Self.unsafeAddress)
 #elseif os(Windows)
-    name.withCString(encodedAs: UTF16.self) { name in
+    name.withCString(encodedAs: UTF16.self) { [swiftName = name] name in
       func getVariable(maxCount: Int) -> String? {
         withTemporaryAllocation(of: CWideChar.self, capacity: maxCount) { output in
           SetLastError(DWORD(ERROR_SUCCESS))
-          let count = output.withUnsafeMutableBufferPointer { buffer, initializedCount in
+          let count = unsafe output.withUnsafeMutableBufferPointer { buffer, initializedCount in
             let result = unsafe GetEnvironmentVariableW(name, buffer.baseAddress!, DWORD(buffer.count))
-            initializedCount = min(result, buffer.count)
+            initializedCount = min(Int(result), buffer.count)
             return result
           }
           if count == 0 {
@@ -247,7 +247,7 @@ package enum Environment {
               return nil
             case let errorCode:
               let error = Win32Error(rawValue: errorCode)
-              fatalError("Unexpected error when getting environment variable '\(name)': \(String(describingForTest: error)) (\(errorCode))")
+              fatalError("Unexpected error when getting environment variable '\(swiftName)': \(String(describingForTest: error)) (\(errorCode))")
             }
           } else if count > output.capacity {
             // Try again with the larger count.
