@@ -119,7 +119,6 @@ extension Test.Case.Argument.ID {
 }
 
 #if !SWT_NO_CODABLE
-@diagnose(StrictMemorySafety, as: ignored)
 extension Test.Case.Argument.ID {
   /// Encode the specified test argument value and store its encoded
   /// representation as an array of bytes suitable for storing in an instance of
@@ -136,7 +135,7 @@ extension Test.Case.Argument.ID {
   private static func _encode(_ value: some Encodable, parameter: Test.Parameter) throws -> [UInt8] {
     /// The encoded representation of an argument is the SHA256 hash of its Codable JSON representation.
     try JSON.withEncoding(of: value, userInfo: [._testParameterUserInfoKey: parameter]) { json in
-      json.withUnsafeBytes(SHA256.hash)
+      json.withUnsafeBytes { unsafe SHA256.hash($0) }
     }
   }
 }

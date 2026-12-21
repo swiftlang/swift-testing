@@ -19,7 +19,6 @@ private import Foundation
 #endif
 #endif
 
-@diagnose(StrictMemorySafety, as: ignored)
 enum JSON {
   /// String representations of non-finite floating-point values.
   static var positiveInfinityString: String {
@@ -181,7 +180,7 @@ enum JSON {
     return try jsonRepresentation.withUnsafeBytes { jsonRepresentation in
       try decoder.decode(
         type,
-        from: Data(
+        from: unsafe Data(
           bytesNoCopy: .init(mutating: jsonRepresentation.baseAddress!),
           count: byteCount,
           deallocator: .none
