@@ -19,7 +19,6 @@ private import Synchronization
 /// the Swift standard library.
 ///
 /// This type is declared for Embedded Swift targets to simplify calling code.
-@diagnose(StrictMemorySafety, as: ignored)
 enum CommandLine {
   /// An array that provides access to this program's command line arguments.
   ///
@@ -28,10 +27,10 @@ enum CommandLine {
   /// called, the value of this property is a placeholder array containing a
   /// single string representing the program name.
   static var arguments: [String] {
-    let argcArgv = _argcArgv.rawValue
-    if argcArgv.argc > 0, let argv = argcArgv.argv {
-      let result = (0 ..< Int(clamping: argcArgv.argc))
-        .compactMap { String(validatingCString: argv[$0]) }
+    let argcArgv = unsafe _argcArgv.rawValue
+    if unsafe argcArgv.argc > 0, let argv = unsafe argcArgv.argv {
+      let result = (0 ..< Int(clamping: unsafe argcArgv.argc))
+        .compactMap { unsafe String(validatingCString: argv[$0]) }
       if !result.isEmpty {
         return result
       }
@@ -41,7 +40,6 @@ enum CommandLine {
 }
 #endif
 
-@diagnose(StrictMemorySafety, as: ignored)
 extension CommandLine {
 #if !hasFeature(Embedded) && !os(WASI) && !os(anyAppleOS)
 #if os(Windows)
@@ -65,23 +63,33 @@ extension CommandLine {
       // path via the standard library.
       throw SystemError(description: "The current executable path is not available on this platform.")
 #elseif os(anyAppleOS)
-      var result: String?
 #if DEBUG
       var bufferCount = UInt32(1) // force looping
 #else
       var bufferCount = UInt32(PATH_MAX)
 #endif
-      while result == nil {
-        withUnsafeTemporaryAllocation(of: CChar.self, capacity: Int(bufferCount)) { buffer in
+      while true {
+        let result: String? = withTemporaryAllocation(of: CChar.self, capacity: Int(bufferCount)) { output in
           // _NSGetExecutablePath returns 0 on success and -1 if bufferCount is
           // too small. If that occurs, we'll return nil here and loop with the
           // new value of bufferCount.
-          if 0 == _NSGetExecutablePath(buffer.baseAddress, &bufferCount) {
-            result = String(cString: buffer.baseAddress!)
+          let rGetExecutablePath = unsafe output.withUnsafeMutableBufferPointer { buffer, initializedCount in
+            let result = unsafe _NSGetExecutablePath(buffer.baseAddress, &bufferCount)
+            if 0 == result {
+              initializedCount = unsafe strlen(buffer.baseAddress!) + 1
+            }
+            return result
           }
+          guard 0 == rGetExecutablePath else {
+            return nil
+          }
+          return String(decoding: Span(viewing: output.span.bytes), as: UTF8.self)
+        }
+        if let result {
+          return result
         }
       }
-      return result!
+
 #else
       guard let executablePathCString else {
 #if os(Windows)
@@ -90,14 +98,10 @@ extension CommandLine {
         throw CError(rawValue: swt_errno())
 #endif
       }
-      return try executablePathCString.withUnsafeBufferPointer { executablePathCString in
-        try executablePathCString.withMemoryRebound(to: FPEncoding.CodeUnit.self) { executablePathCString in
-          guard let result = String.decodeCString(executablePathCString.baseAddress!, as: FPEncoding.self)?.result else {
-            throw SystemError(description: "Could not decode the current executable's path as \(FPEncoding.self).")
-          }
-          return result
-        }
+      guard let result = String(validating: Span(viewing: executablePathCString.span.bytes), as: FPEncoding.self) else {
+        throw SystemError(description: "Could not decode the current executable's path as \(FPEncoding.self).")
       }
+      return result
 #endif
     }
   }
