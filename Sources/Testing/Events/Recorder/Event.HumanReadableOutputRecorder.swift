@@ -563,7 +563,7 @@ extension Event.HumanReadableOutputRecorder {
       ]
 
     case .testCaseEnded:
-      guard verbosity > 0, let test, let testCase, testCase.isParameterized else {
+      guard verbosity > 0, let testCase, testCase.isParameterized else {
         break
       }
       guard let arguments = testCase.arguments else {
@@ -579,7 +579,7 @@ extension Event.HumanReadableOutputRecorder {
       let (symbol, verbed): (Event.Symbol, String)
       if issues.errorIssueCount > 0 {
         (symbol, verbed) = (.fail, "failed")
-      } else if !test.isParameterized, let cancellationInfo = testData.cancellationInfo {
+      } else if let cancellationInfo = testData.cancellationInfo {
         if let comment = cancellationInfo.comment {
           cancellationComment = ": \"\(comment.rawValue)\""
         }
