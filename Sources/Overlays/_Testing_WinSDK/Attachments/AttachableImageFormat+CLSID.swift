@@ -34,7 +34,7 @@ extension AttachableImageFormat {
       &enumerator
     )
     guard rCreate == S_OK, let enumerator = unsafe enumerator else {
-      throw ImageAttachmentError.comObjectCreationFailed(unsafe IEnumUnknown.self, rCreate)
+      throw ImageAttachmentError.comObjectCreationFailed(IEnumUnknown.self, rCreate)
     }
     defer {
       _ = unsafe enumerator.pointee.lpVtbl.pointee.Release(enumerator)
@@ -54,11 +54,11 @@ extension AttachableImageFormat {
       }
 
       // Cast the enumerated object to the correct/expected type.
-      let info = unsafe try withUnsafePointer(to: IID_IWICBitmapEncoderInfo) { IID_IWICBitmapEncoderInfo in
+      let info = try withUnsafePointer(to: IID_IWICBitmapEncoderInfo) { IID_IWICBitmapEncoderInfo in
         var info: UnsafeMutableRawPointer?
         let rQuery = unsafe nextObject.pointee.lpVtbl.pointee.QueryInterface(nextObject, IID_IWICBitmapEncoderInfo, &info)
         guard rQuery == S_OK, let info = unsafe info else {
-          throw ImageAttachmentError.queryInterfaceFailed(unsafe IWICBitmapEncoderInfo.self, rQuery)
+          throw ImageAttachmentError.queryInterfaceFailed(IWICBitmapEncoderInfo.self, rQuery)
         }
         return unsafe info.assumingMemoryBound(to: IWICBitmapEncoderInfo.self)
       }

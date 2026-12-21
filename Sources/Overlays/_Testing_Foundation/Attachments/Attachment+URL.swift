@@ -116,8 +116,8 @@ private let _archiverName = "tar.exe"
 /// folder of the current system, which is not always located in `"C:\Windows."`
 ///
 /// If the path cannot be determined, the value of this property is `nil`.
-private let _archiverPath: String? = unsafe {
-  let bufferCount = unsafe GetSystemDirectoryW(nil, 0)
+private let _archiverPath: String? = {
+  let bufferCount = GetSystemDirectoryW(nil, 0)
   guard bufferCount > 0 else {
     return nil
   }

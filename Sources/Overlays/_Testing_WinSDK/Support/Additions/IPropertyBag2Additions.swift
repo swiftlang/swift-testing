@@ -25,7 +25,7 @@ extension UnsafeMutablePointer<IPropertyBag2> {
       unsafe option.pstrName = .init(mutating: propertyName)
 
       return withUnsafeTemporaryAllocation(of: VARIANT.self, capacity: 1) { variant in
-        let variant = unsafe variant.baseAddress!
+        let variant = variant.baseAddress!
         unsafe VariantInit(variant)
         unsafe variant.pointee.vt = .init(VT_R4.rawValue)
         unsafe variant.pointee.fltVal = value

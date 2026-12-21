@@ -64,11 +64,11 @@ extension UnsafeMutablePointer where Pointee: _IWICBitmapSourceProtocol {
         _ = unsafe self.pointee.lpVtbl.pointee.Release(self)
       }
 
-      return unsafe try withUnsafePointer(to: IID_IWICBitmapSource) { IID_IWICBitmapSource throws(ImageAttachmentError) in
+      return try withUnsafePointer(to: IID_IWICBitmapSource) { IID_IWICBitmapSource throws(ImageAttachmentError) in
         var bitmapSource: UnsafeMutableRawPointer?
         let rQuery = unsafe self.pointee.lpVtbl.pointee.QueryInterface(self, IID_IWICBitmapSource, &bitmapSource)
         guard rQuery == S_OK, let bitmapSource = unsafe bitmapSource else {
-          throw ImageAttachmentError.queryInterfaceFailed(unsafe IWICBitmapSource.self, rQuery)
+          throw ImageAttachmentError.queryInterfaceFailed(IWICBitmapSource.self, rQuery)
         }
         return unsafe bitmapSource.assumingMemoryBound(to: IWICBitmapSource.self)
       }

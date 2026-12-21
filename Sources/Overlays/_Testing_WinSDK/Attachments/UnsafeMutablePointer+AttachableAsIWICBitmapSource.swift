@@ -25,7 +25,7 @@ extension UnsafeMutablePointer: AttachableAsImage, AttachableAsIWICBitmapSource 
   ///   @Available(Xcode, introduced: 26.4)
   /// }
   public func withUnsafeBytes<R>(as imageFormat: AttachableImageFormat, _ body: (UnsafeRawBufferPointer) throws(any Error) -> R) throws(any Error) -> R {
-    try withUnsafeBytesImpl(as: imageFormat, body)
+    unsafe try withUnsafeBytesImpl(as: imageFormat, body)
   }
 
   public func _copyAttachableValue() -> Self {

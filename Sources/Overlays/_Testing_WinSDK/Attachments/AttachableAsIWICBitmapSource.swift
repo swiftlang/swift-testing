@@ -111,7 +111,7 @@ extension AttachableAsIWICBitmapSource {
     var stream: UnsafeMutablePointer<IStream>?
     let rCreateStream = unsafe CreateStreamOnHGlobal(nil, true, &stream)
     guard S_OK == rCreateStream, let stream = unsafe stream else {
-      throw ImageAttachmentError.comObjectCreationFailed(unsafe IStream.self, rCreateStream)
+      throw ImageAttachmentError.comObjectCreationFailed(IStream.self, rCreateStream)
     }
     defer {
       _ = unsafe stream.pointee.lpVtbl.pointee.Release(stream)
@@ -130,7 +130,7 @@ extension AttachableAsIWICBitmapSource {
     }
 
     // Create the encoder.
-    let encoder = unsafe try withUnsafePointer(to: IID_IWICBitmapEncoder) { IID_IWICBitmapEncoder in
+    let encoder = try withUnsafePointer(to: IID_IWICBitmapEncoder) { IID_IWICBitmapEncoder in
       var encoderCLSID = imageFormat.encoderCLSID
       var encoder: UnsafeMutableRawPointer?
       let rCreate = unsafe CoCreateInstance(
@@ -141,9 +141,9 @@ extension AttachableAsIWICBitmapSource {
         &encoder
       )
       guard rCreate == S_OK, let encoder = unsafe encoder?.assumingMemoryBound(to: IWICBitmapEncoder.self) else {
-        throw ImageAttachmentError.comObjectCreationFailed(unsafe IWICBitmapEncoder.self, rCreate)
+        throw ImageAttachmentError.comObjectCreationFailed(IWICBitmapEncoder.self, rCreate)
       }
-      return encoder
+      return unsafe encoder
     }
     defer {
       _ = unsafe encoder.pointee.lpVtbl.pointee.Release(encoder)
@@ -155,7 +155,7 @@ extension AttachableAsIWICBitmapSource {
     var propertyBag: UnsafeMutablePointer<IPropertyBag2>?
     let rCreateFrame = unsafe encoder.pointee.lpVtbl.pointee.CreateNewFrame(encoder, &frame, &propertyBag)
     guard rCreateFrame == S_OK, let frame = unsafe frame, let propertyBag = unsafe propertyBag else {
-      throw ImageAttachmentError.comObjectCreationFailed(unsafe IWICBitmapFrameEncode.self, rCreateFrame)
+      throw ImageAttachmentError.comObjectCreationFailed(IWICBitmapFrameEncode.self, rCreateFrame)
     }
     defer {
       _ = unsafe frame.pointee.lpVtbl.pointee.Release(frame)
