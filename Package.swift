@@ -211,10 +211,7 @@ let package = Package(
       dependencies: [
         "Testing",
       ],
-      swiftSettings: [
-        .enableUpcomingFeature("NonisolatedNonsendingByDefault"),
-        .strictMemorySafety(),
-      ]
+      swiftSettings: [.enableUpcomingFeature("NonisolatedNonsendingByDefault"),]
     ),
 
     // Use a plain `.target` instead of a `.testTarget` to avoid the unnecessary
@@ -250,8 +247,6 @@ let package = Package(
         // but as an additional guard against accidental misuse, this specifies
         // the unit test target as the only allowable client.
         .unsafeFlags(["-Xfrontend", "-allowable-client", "-Xfrontend", "TestingMacrosTests"]),
-
-        .strictMemorySafety(),
       ]
     ),
 
@@ -262,14 +257,12 @@ let package = Package(
       dependencies: [
         "EmbeddedPlatform+Testing",
       ],
-      exclude: ["CMakeLists.txt"],
-      swiftSettings: [.strictMemorySafety()]
+      exclude: ["CMakeLists.txt"]
     ),
     .target(
       name: "_TestDiscovery",
       dependencies: ["_TestingInternals",],
-      exclude: ["CMakeLists.txt"],
-      swiftSettings: [.strictMemorySafety(),]
+      exclude: ["CMakeLists.txt"]
     ),
     .target(
       // Build _TestingInterop for debugging/testing purposes only. It is
@@ -277,8 +270,7 @@ let package = Package(
       name: "_TestingInterop_DO_NOT_USE",
       dependencies: ["_TestingInternals",],
       path: "Sources/_TestingInterop",
-      exclude: ["CMakeLists.txt"],
-      swiftSettings: [.strictMemorySafety(),]
+      exclude: ["CMakeLists.txt"]
     ),
 
     // Embedded Swift platform abstraction layer implementations.
@@ -291,28 +283,24 @@ let package = Package(
         "WASI",
         "PicoSDK",
         "EmbeddedPlatformPOSIX+WASI.swift",
-      ],
-      swiftSettings: [.strictMemorySafety()]
+      ]
     ),
     .target(
       name: "EmbeddedPlatformPOSIX+Testing",
       dependencies: ["EmbeddedPlatform+Testing", "_TestingInternals",],
       path: "Sources/Embedded/Platform/POSIX",
-      exclude: ["CMakeLists.txt"],
-      swiftSettings: [.strictMemorySafety()]
+      exclude: ["CMakeLists.txt"]
     ),
     .target(
       name: "EmbeddedPlatformWASI+Testing",
       dependencies: ["EmbeddedPlatform+Testing", "_TestingInternals",],
       path: "Sources/Embedded/Platform/WASI",
-      exclude: ["CMakeLists.txt"],
-      swiftSettings: [.strictMemorySafety()]
+      exclude: ["CMakeLists.txt"]
     ),
     .target(
       name: "EmbeddedPlatformPicoSDK+Testing",
       path: "Sources/Embedded/Platform/PicoSDK",
-      exclude: ["CMakeLists.txt"],
-      swiftSettings: [.strictMemorySafety()]
+      exclude: ["CMakeLists.txt"]
     ),
 
     // Cross-import overlays (not supported by Swift Package Manager)
@@ -323,8 +311,7 @@ let package = Package(
         "_Testing_CoreGraphics",
       ],
       path: "Sources/Overlays/_Testing_AppKit",
-      exclude: ["CMakeLists.txt"],
-      swiftSettings: [.strictMemorySafety()]
+      exclude: ["CMakeLists.txt"]
     ),
     .target(
       name: "_Testing_CoreGraphics",
@@ -332,8 +319,7 @@ let package = Package(
         "Testing",
       ],
       path: "Sources/Overlays/_Testing_CoreGraphics",
-      exclude: ["CMakeLists.txt"],
-      swiftSettings: [.strictMemorySafety()]
+      exclude: ["CMakeLists.txt"]
     ),
     .target(
       name: "_Testing_CoreImage",
@@ -342,8 +328,7 @@ let package = Package(
         "_Testing_CoreGraphics",
       ],
       path: "Sources/Overlays/_Testing_CoreImage",
-      exclude: ["CMakeLists.txt"],
-      swiftSettings: [.strictMemorySafety()]
+      exclude: ["CMakeLists.txt"]
     ),
     .target(
       name: "_Testing_CoreTransferable",
@@ -351,8 +336,7 @@ let package = Package(
         "Testing",
       ],
       path: "Sources/Overlays/_Testing_CoreTransferable",
-      exclude: ["CMakeLists.txt"],
-      swiftSettings: [.strictMemorySafety()]
+      exclude: ["CMakeLists.txt"]
     ),
     .target(
       name: "_Testing_Foundation",
@@ -361,8 +345,7 @@ let package = Package(
         "Testing",
       ],
       path: "Sources/Overlays/_Testing_Foundation",
-      exclude: ["CMakeLists.txt"],
-      swiftSettings: [.strictMemorySafety()]
+      exclude: ["CMakeLists.txt"]
     ),
     .target(
       name: "_Testing_UIKit",
@@ -372,8 +355,7 @@ let package = Package(
         "_Testing_CoreImage",
       ],
       path: "Sources/Overlays/_Testing_UIKit",
-      exclude: ["CMakeLists.txt"],
-      swiftSettings: [.strictMemorySafety()]
+      exclude: ["CMakeLists.txt"]
     ),
     .target(
       name: "_Testing_WinSDK",
@@ -381,8 +363,7 @@ let package = Package(
         "Testing",
       ],
       path: "Sources/Overlays/_Testing_WinSDK",
-      exclude: ["CMakeLists.txt"],
-      swiftSettings: [.strictMemorySafety()]
+      exclude: ["CMakeLists.txt"]
     ),
 
     // Testing harness: a process that runs in between a host like SwiftPM and
@@ -393,8 +374,7 @@ let package = Package(
         "Testing",
         .product(name: "ArgumentParser", package: "swift-argument-parser"),
       ],
-      path: "Sources/Harness",
-      swiftSettings: [.strictMemorySafety()]
+      path: "Sources/Harness"
     ),
 
     // Utility targets: These are utilities intended for use when developing
@@ -403,8 +383,7 @@ let package = Package(
       name: "SymbolShowcase",
       dependencies: [
         "Testing",
-      ],
-      swiftSettings: [.strictMemorySafety()]
+      ]
     ),
     .executableTarget(
       name: "EmbeddedShowcase",
@@ -414,16 +393,14 @@ let package = Package(
         .target(name: "EmbeddedPlatformPOSIX+Testing", condition: .when(platforms: [.linux, .custom("freebsd"), .openbsd, .android])),
         .target(name: "EmbeddedPlatformWASI+Testing", condition: .when(platforms: [.wasi])),
       ],
-      path: "Sources/Embedded/Showcase/Main",
-      swiftSettings: [.strictMemorySafety()]
+      path: "Sources/Embedded/Showcase/Main"
     ),
     .target(
       name: "EmbeddedShowcaseTests",
       dependencies: [
         "Testing",
       ],
-      path: "Sources/Embedded/Showcase/Tests",
-      swiftSettings: [.strictMemorySafety()]
+      path: "Sources/Embedded/Showcase/Tests"
     )
   ],
 
@@ -438,8 +415,7 @@ package.targets.append(contentsOf: [
     dependencies: [
       "Testing",
       "TestingMacros",
-    ],
-    swiftSettings: [.strictMemorySafety()]
+    ]
   )
 ])
 #endif
@@ -498,6 +474,14 @@ extension Array where Element == PackageDescription.SwiftSetting {
   /// Analogous to project-level build settings in an Xcode project.
   static func packageSettings(for target: PackageDescription.Target) -> Self {
     var result = availabilityMacroSettings
+
+#if os(anyAppleOS) || compiler(>=6.5) // WORKAROUND: compiler crash on 6.4
+    // Enable Strict Memory Safety in all non-test targets.
+    if !target.isTest {
+      result.append(.strictMemorySafety())
+      result.append(.treatWarning("StrictMemorySafety", as: .error))
+    }
+#endif
 
     // treatWarning(..., as: .warning) cannot be used in packages which are
     // used as dependencies, since the package manager suppresses all warnings

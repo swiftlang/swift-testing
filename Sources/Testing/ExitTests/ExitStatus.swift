@@ -104,6 +104,7 @@ extension ExitStatus: Equatable {}
 /// relatively recently and may not be available on all targets. Checking
 /// `__GLIBC_PREREQ()` is insufficient because `_GNU_SOURCE` may not be defined
 /// at the point string.h is first included.
+@diagnose(StrictMemorySafety, as: ignored)
 private let _sigabbrev_np = symbol(named: "sigabbrev_np").map {
   castCFunction(at: $0, to: (@convention(c) (CInt) -> UnsafePointer<CChar>?).self)
 }
@@ -112,6 +113,7 @@ private let _sigabbrev_np = symbol(named: "sigabbrev_np").map {
 #if SWT_NO_PROCESS_SPAWNING
 @available(*, unavailable, message: "Exit tests are not available on this platform.")
 #endif
+@diagnose(StrictMemorySafety, as: ignored)
 extension ExitStatus: CustomStringConvertible {
   /// The name of the exit code or signal, if known.
   var name: String? {

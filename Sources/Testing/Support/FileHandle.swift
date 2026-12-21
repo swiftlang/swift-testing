@@ -27,6 +27,7 @@ internal import _TestingInternals
 /// platforms.
 ///
 /// This type is not part of the public interface of the testing library.
+@diagnose(StrictMemorySafety, as: ignored)
 struct FileHandle: ~Copyable, Sendable {
   /// The underlying C file handle.
   private nonisolated(unsafe) var _fileHandle: SWT_FILEHandle
@@ -454,6 +455,7 @@ struct FileHandle: ~Copyable, Sendable {
 
 // MARK: - Reading
 
+@diagnose(StrictMemorySafety, as: ignored)
 extension FileHandle {
   /// Read to the end of the file handle.
   ///
@@ -553,6 +555,7 @@ extension FileHandle {
 
 // MARK: - Writing
 
+@diagnose(StrictMemorySafety, as: ignored)
 extension FileHandle {
   /// Write a sequence of bytes to this file handle.
   ///
@@ -670,6 +673,7 @@ extension FileHandle {
 #if !SWT_NO_PIPES
 // MARK: - Pipes
 
+@diagnose(StrictMemorySafety, as: ignored)
 extension FileHandle {
 #if (os(anyAppleOS) || os(Linux)) && !SWT_NO_DYNAMIC_LINKING
   /// Create a pipe with flags.
@@ -796,6 +800,7 @@ extension FileHandle {
 
 // MARK: - Attributes
 
+@diagnose(StrictMemorySafety, as: ignored)
 extension FileHandle {
   /// Is this file handle a TTY or PTY?
   var isTTY: Bool {
@@ -859,6 +864,7 @@ extension FileHandle {
 ///
 /// - Returns: The full path to `pathComponent`, or `nil` if the resulting
 ///   string could not be created.
+@diagnose(StrictMemorySafety, as: ignored)
 func appendPathComponent(_ pathComponent: String, to path: String) -> String {
 #if os(Windows)
   path.withCString(encodedAs: UTF16.self) { path in
@@ -881,6 +887,7 @@ func appendPathComponent(_ pathComponent: String, to path: String) -> String {
 ///   - path: The path to check.
 ///
 /// - Returns: Whether or not the path `path` exists on disk.
+@diagnose(StrictMemorySafety, as: ignored)
 func fileExists(atPath path: String) -> Bool {
 #if os(Windows)
   path.withCString(encodedAs: UTF16.self) { path in
@@ -900,6 +907,7 @@ func fileExists(atPath path: String) -> Bool {
 /// - Returns: A fully resolved copy of `path`. If `path` is already fully
 ///   resolved, the resulting string may differ slightly but refers to the same
 ///   file system object. If the path could not be resolved, returns `nil`.
+@diagnose(StrictMemorySafety, as: ignored)
 func canonicalizePath(_ path: String) -> String? {
 #if os(anyAppleOS) || os(Linux) || os(FreeBSD) || os(OpenBSD) || os(Android) || os(WASI)
   path.withCString { path in
@@ -962,6 +970,7 @@ func setFD_CLOEXEC(_ flag: Bool, onFileDescriptor fd: CInt) throws(CError) {
 ///
 /// On Windows, this string is usually of the form `"C:\"`. On UNIX-like
 /// platforms, it is always equal to `"/"`.
+@diagnose(StrictMemorySafety, as: ignored)
 let rootDirectoryPath: String = {
 #if os(Windows)
   var result: String?

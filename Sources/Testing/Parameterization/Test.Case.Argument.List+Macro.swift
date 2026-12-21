@@ -58,6 +58,7 @@ extension Test.Case.__ArgumentList where S: ~Copyable, E: ~Copyable {
 /// - Warning: This function is used to implement the `@Test` macro. Do not use
 ///   it directly.
 @_disfavoredOverload
+@diagnose(StrictMemorySafety, as: ignored)
 public func __makeArgumentList<S>(_ arguments: S, parameterCount: Int = 1) -> Test.Case.__ArgumentList<S, S.Element> where S: Sequence {
   Test.Case.__ArgumentList(arguments) { element in
     if parameterCount > 1 {

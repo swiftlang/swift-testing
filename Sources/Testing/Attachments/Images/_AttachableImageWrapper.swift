@@ -12,6 +12,7 @@
 #if SWT_NO_IMAGE_ATTACHMENTS
 @available(*, unavailable, message: "Image attachments are not available on this platform.")
 #endif
+@diagnose(StrictMemorySafety, as: ignored)
 public final class _AttachableImageWrapper<Image>: Sendable where Image: AttachableAsImage {
   /// The underlying image.
   public nonisolated(unsafe) let wrappedValue: Image

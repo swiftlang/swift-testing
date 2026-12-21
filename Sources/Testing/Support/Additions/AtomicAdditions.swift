@@ -31,6 +31,7 @@ internal import Synchronization
 ///
 /// - ``Allocated``
 /// - ``Mutex``
+@diagnose(StrictMemorySafety, as: ignored)
 struct Atomic<Value>: ~Copyable {
   /// Storage for the underlying atomic value.
   private nonisolated(unsafe) var _address: UnsafeMutablePointer<Value>
@@ -58,6 +59,7 @@ extension Atomic: Sendable where Value: Sendable {}
 
 // MARK: - Atomic<Bool>
 
+@diagnose(StrictMemorySafety, as: ignored)
 extension Atomic where Value == Bool {
   func load(ordering: Ordering) -> Value {
     swt_atomicLoad(_address)
@@ -76,6 +78,7 @@ extension Atomic where Value == Bool {
 
 // MARK: - Atomic<CInt>
 
+@diagnose(StrictMemorySafety, as: ignored)
 extension Atomic where Value == CInt {
   func load(ordering: Ordering) -> Value {
     return swt_atomicLoad(_address)
@@ -94,6 +97,7 @@ extension Atomic where Value == CInt {
 
 // MARK: - Atomic<Int>
 
+@diagnose(StrictMemorySafety, as: ignored)
 extension Atomic where Value == Int {
   func load(ordering: Ordering) -> Value {
     swt_atomicLoad(_address)

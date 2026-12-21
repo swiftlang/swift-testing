@@ -119,6 +119,7 @@ extension Test.Case.Argument.ID {
 }
 
 #if !SWT_NO_CODABLE
+@diagnose(StrictMemorySafety, as: ignored)
 extension Test.Case.Argument.ID {
   /// Encode the specified test argument value and store its encoded
   /// representation as an array of bytes suitable for storing in an instance of

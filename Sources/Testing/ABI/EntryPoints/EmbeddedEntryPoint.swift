@@ -34,6 +34,7 @@ private let _task = Mutex<Task<Void, Never>?>(nil)
 @TaskLocal private var _inHeartbeat = false
 
 @c @implementation
+@diagnose(StrictMemorySafety, as: ignored)
 public func swift_testing_embeddedMainWithCompletionHandler(
   _ argc: CInt = 0,
   _ argv: UnsafeMutablePointer<UnsafeMutablePointer<CChar>>? = nil,
@@ -79,6 +80,7 @@ public func swift_testing_embeddedMainWithCompletionHandler(
 }
 
 @c @implementation
+@diagnose(StrictMemorySafety, as: ignored)
 public func swift_testing_embeddedMain(
   _ argc: CInt = 0,
   _ argv: UnsafeMutablePointer<UnsafeMutablePointer<CChar>>? = nil,
@@ -97,6 +99,7 @@ public func swift_testing_embeddedCancel() {
 
 // MARK: - Argument storage
 
+@diagnose(StrictMemorySafety, as: ignored)
 extension CommandLine {
   /// Storage for ``arguments``.
   ///
@@ -106,6 +109,7 @@ extension CommandLine {
 }
 
 #if !SWT_NO_ENVIRONMENT_VARIABLES
+@diagnose(StrictMemorySafety, as: ignored)
 extension Environment {
   /// Storage for ``unsafeAddress``.
   ///

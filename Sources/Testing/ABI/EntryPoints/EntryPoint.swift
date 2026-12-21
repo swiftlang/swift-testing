@@ -806,6 +806,7 @@ func eventHandlerForStreamingEvents(
 
 // MARK: - Command-line interface options
 
+@diagnose(StrictMemorySafety, as: ignored)
 extension Event.ConsoleOutputRecorder.Options {
   /// The set of options to use when writing to the current system's console.
   ///

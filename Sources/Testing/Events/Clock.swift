@@ -11,6 +11,7 @@
 private import _TestingInternals
 
 @_spi(Experimental) @_spi(ForToolsIntegrationOnly)
+@diagnose(StrictMemorySafety, as: ignored)
 extension Test {
   /// A clock used to track time when events occur during testing.
   ///

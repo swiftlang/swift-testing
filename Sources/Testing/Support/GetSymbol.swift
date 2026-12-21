@@ -32,10 +32,13 @@ typealias ImageAddress = Never
 /// defined on Linux when `_GNU_SOURCE` is defined, so it is not sufficient to
 /// declare a wrapper function in the internal module's Stubs.h file.
 #if os(anyAppleOS) || os(FreeBSD) || os(OpenBSD)
+@diagnose(StrictMemorySafety, as: ignored)
 private nonisolated(unsafe) let RTLD_DEFAULT = ImageAddress(bitPattern: -2)
 #elseif os(Android) && _pointerBitWidth(_32)
+@diagnose(StrictMemorySafety, as: ignored)
 private nonisolated(unsafe) let RTLD_DEFAULT = ImageAddress(bitPattern: UInt(0xFFFFFFFF))
 #elseif os(Linux) || os(Android)
+@diagnose(StrictMemorySafety, as: ignored)
 private nonisolated(unsafe) let RTLD_DEFAULT = ImageAddress(bitPattern: 0)
 #endif
 
@@ -61,6 +64,7 @@ private nonisolated(unsafe) let RTLD_DEFAULT = ImageAddress(bitPattern: 0)
 /// On Windows, there is no equivalent of `RTLD_DEFAULT`. It is simulated by
 /// calling `EnumProcessModules()` and iterating over the returned handles
 /// looking for one containing the given function.
+@diagnose(StrictMemorySafety, as: ignored)
 func symbol(in handle: ImageAddress? = nil, named symbolName: String) -> UnsafeRawPointer? {
 #if os(anyAppleOS) || os(Linux) || os(FreeBSD) || os(OpenBSD) || os(Android)
   dlsym(handle ?? RTLD_DEFAULT, symbolName).map(UnsafeRawPointer.init)

@@ -53,6 +53,7 @@ extension ABI.VersionNumber {
 
 // MARK: - CustomStringConvertible
 
+@diagnose(StrictMemorySafety, as: ignored)
 extension ABI.VersionNumber: CustomStringConvertible {
   /// A cache of previously-parsed version numbers.
   private static let _versionNumberCache = Mutex<[String: Self?]>()
@@ -276,6 +277,7 @@ extension ABI.VersionNumber: JSON.Encodable {
 // MARK: - Deprecated
 
 #if !SWT_NO_CODABLE
+@diagnose(StrictMemorySafety, as: ignored)
 extension ABI.VersionNumber {
 #if !SWT_NO_ABI_JSON_SCHEMA
   @available(*, deprecated, message: "Pass an instance of 'Span<UInt8>' instead of 'UnsafeRawBufferPointer'.")

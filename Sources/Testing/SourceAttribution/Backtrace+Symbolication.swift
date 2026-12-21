@@ -13,6 +13,7 @@ private import _TestingInternals
 
 /// A type representing a backtrace or stack trace.
 @_spi(Experimental) @_spi(ForToolsIntegrationOnly)
+@diagnose(StrictMemorySafety, as: ignored)
 extension Backtrace {
   /// An enumeration describing the symbolication mode to use when handling
   /// events containing backtraces.
@@ -143,6 +144,7 @@ extension Backtrace.SymbolicatedAddress: JSON.Encodable {
 /// - Returns: The demangled form of `mangledSymbolName` according to the
 ///   Swift standard library or the platform's C++ standard library, or `nil`
 ///   if the symbol name could not be demangled.
+@diagnose(StrictMemorySafety, as: ignored)
 private func _demangle(_ mangledSymbolName: String) -> String? {
   mangledSymbolName.withCString { mangledSymbolName in
     guard let demangledSymbolName = swift_demangle(mangledSymbolName, strlen(mangledSymbolName), nil, nil, 0) else {
@@ -167,6 +169,7 @@ private func _demangle(_ mangledSymbolName: String) -> String? {
 /// On Windows, the Debug Help library (DbgHelp.lib) is not thread-safe. All
 /// calls into it from the Swift runtime and stdlib should route through this
 /// function.
+@diagnose(StrictMemorySafety, as: ignored)
 private func _withDbgHelpLibrary(_ body: (HANDLE?) -> Void) {
   withoutActuallyEscaping(body) { body in
     withUnsafePointer(to: body) { context in
