@@ -326,8 +326,9 @@ func spawnExecutable(
       unsafe inheritedHandles[i + 3] = try inherit(additionalFileHandles[i])
     }
     unsafe inheritedHandles = inheritedHandles.filter { unsafe $0 != nil }
+    var inheritedHandlesSpan = unsafe inheritedHandles.mutableSpan
 
-    return try inheritedHandles.mutableSpan.withUnsafeMutableBufferPointer { inheritedHandles in
+    return try inheritedHandlesSpan.withUnsafeMutableBufferPointer { inheritedHandles in
       _ = unsafe UpdateProcThreadAttribute(
         startupInfo.pointee.lpAttributeList,
         0,
@@ -371,8 +372,8 @@ func spawnExecutable(
       // the debugger has a chance to attach to the child.
       flags |= DWORD(CREATE_SUSPENDED)
 
-      let processHandle = unsafe try environ.withCString(encodedAs: UTF16.self) { environ in
-        unsafe try workingDirectoryPath.withCString(encodedAs: UTF16.self) { workingDirectoryPath in
+      let processHandle = try environ.withCString(encodedAs: UTF16.self) { environ in
+        try workingDirectoryPath.withCString(encodedAs: UTF16.self) { workingDirectoryPath in
           var processInfo = unsafe PROCESS_INFORMATION()
 
           guard unsafe CreateProcessW(
@@ -399,7 +400,7 @@ func spawnExecutable(
           return unsafe processInfo.hProcess!
         }
       }
-      return ProcessID(rawValue: unsafe processHandle)
+      return unsafe ProcessID(rawValue: processHandle)
     }
   }
 #else
