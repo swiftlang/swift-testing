@@ -154,7 +154,7 @@ public struct ExitTest: Sendable, ~Copyable {
   ///
   /// This function is unsafe because if the caller is not careful, it could
   /// invoke the same exit test twice.
-  fileprivate borrowing func unsafeCopy() -> Self {
+  @unsafe fileprivate borrowing func unsafeCopy() -> Self {
     Self(id: id, body: body, _observedValues: _observedValues, capturedValues: capturedValues)
   }
 }
@@ -192,7 +192,7 @@ extension ExitTest {
       // we must make a copy so that we don't yield lock-guarded memory to the
       // caller (which is not concurrency-safe.)
       let currentCopy = _current.withLock { current in
-        return current?.unsafeCopy()
+        return unsafe current?.unsafeCopy()
       }
       yield currentCopy
     }
@@ -202,7 +202,6 @@ extension ExitTest {
 // MARK: - Invocation
 
 @_spi(ForToolsIntegrationOnly)
-@diagnose(StrictMemorySafety, as: ignored)
 extension ExitTest {
   /// Disable crash reporting, crash logging, or core dumps for the current
   /// process.
@@ -235,12 +234,12 @@ extension ExitTest {
     // a pipe instead of a regular file; that gets us our performance back.
     // SEE: https://git.kernel.org/pub/scm/linux/kernel/git/torvalds/linux.git/tree/fs/coredump.c#n610
     var rl = rlimit(rlim_cur: 1, rlim_max: 1)
-    _ = setrlimit(.init(RLIMIT_CORE.rawValue), &rl)
+    _ = unsafe setrlimit(.init(RLIMIT_CORE.rawValue), &rl)
 #elseif os(FreeBSD) || os(OpenBSD)
     // As with Linux, disable the generation core files. The BSDs do not, as far
     // as I can tell, special-case RLIMIT_CORE=1.
     var rl = rlimit(rlim_cur: 0, rlim_max: 0)
-    _ = setrlimit(RLIMIT_CORE, &rl)
+    _ = unsafe setrlimit(RLIMIT_CORE, &rl)
 #elseif os(Windows)
     // On Windows, similarly disable Windows Error Reporting and the Windows
     // Error Reporting UI. Note we expect to be the first component to call
@@ -341,7 +340,7 @@ extension ExitTest {
     // Set ExitTest.current before the test body runs.
     Self._current.withLock { current in
       precondition(current == nil, "Set the current exit test twice in the same process. \(fileABugMessage)")
-      current = self.unsafeCopy()
+      current = unsafe self.unsafeCopy()
     }
 
     let error = await Issue.withErrorRecording(at: nil) {
@@ -400,7 +399,6 @@ extension ExitTest {
   ///
   /// - Warning: This function is used to implement the
   ///   `#expect(processExitsWith:)` macro. Do not use it directly.
-  @diagnose(StrictMemorySafety, as: ignored)
   @safe public static func __store<each T, E>(
     _ id: (UInt64, UInt64, UInt64, UInt64),
     _ body: nonisolated(nonsending) @escaping @Sendable (repeat each T) async throws(E) -> Void,
@@ -409,13 +407,13 @@ extension ExitTest {
     withHintAt hintAddress: UnsafeRawPointer? = nil
   ) -> CBool where repeat each T: Codable & Sendable {
     // Check that the type matches.
-    guard typeAddress.load(as: Any.Type.self) == Record.self else {
+    guard unsafe typeAddress.load(as: Any.Type.self) == Record.self else {
       return false
     }
 
     // Check that the ID matches if provided.
     let id = ID(id)
-    if let hintedID = hintAddress?.load(as: ID.self), hintedID != id {
+    if let hintedID = unsafe hintAddress?.load(as: ID.self), hintedID != id {
       return false
     }
 
@@ -429,7 +427,7 @@ extension ExitTest {
     // Construct and return the record.
     var record = Record(id: id, body: body)
     repeat record.capturedValues.append(_CapturedValue<each T>())
-    outValue.initializeMemory(as: Record.self, to: record)
+    unsafe outValue.initializeMemory(as: Record.self, to: record)
     return true
   }
 
@@ -609,7 +607,6 @@ extension ABI {
 }
 
 @_spi(ForToolsIntegrationOnly)
-@diagnose(StrictMemorySafety, as: ignored)
 extension ExitTest {
   /// A barrier value to insert into the standard output and standard error
   /// streams immediately before and after the body of an exit test runs in
@@ -730,11 +727,11 @@ extension ExitTest {
     guard let fd = CInt(environmentVariable), fd >= 0 else {
       return nil
     }
-    return try? FileHandle(unsafePOSIXFileDescriptor: fd, options: options)
+    return unsafe try? FileHandle(unsafePOSIXFileDescriptor: fd, options: options)
 #elseif os(Windows)
-    return UInt(environmentVariable)
+    return unsafe UInt(environmentVariable)
       .flatMap(HANDLE.init(bitPattern:))
-      .flatMap { try? FileHandle(unsafeWindowsHANDLE: $0, options: options) }
+      .flatMap { unsafe try? FileHandle(unsafeWindowsHANDLE: $0, options: options) }
 #else
 #warning("Platform-specific implementation missing: additional file descriptors unavailable")
 #endif
@@ -772,7 +769,7 @@ extension ExitTest {
 
 #if os(anyAppleOS)
     return try? idString.withUTF8 { idBuffer in
-      try JSON.decode(ExitTest.ID.self, from: idBuffer.span)
+      try JSON.decode(ExitTest.ID.self, from: unsafe idBuffer.span)
     }
 #else
     return try? JSON.decode(ExitTest.ID.self, from: idString.utf8Span.span)
@@ -877,9 +874,9 @@ extension ExitTest {
       var isHostedByXCTest = false
       if let executablePath = try? childProcessExecutablePath.get() {
         executablePath.withCString { childProcessExecutablePath in
-          withUnsafeTemporaryAllocation(of: CChar.self, capacity: strlen(childProcessExecutablePath) + 1) { baseName in
-            if nil != basename_r(childProcessExecutablePath, baseName.baseAddress!) {
-              isHostedByXCTest = 0 == strcmp(baseName.baseAddress!, "xctest")
+          withUnsafeTemporaryAllocation(of: CChar.self, capacity: unsafe strlen(childProcessExecutablePath) + 1) { baseName in
+            if unsafe nil != basename_r(childProcessExecutablePath, baseName.baseAddress!) {
+              isHostedByXCTest = unsafe 0 == strcmp(baseName.baseAddress!, "xctest")
             }
           }
         }
@@ -962,7 +959,7 @@ extension ExitTest {
         if exitTest._observedValues.contains(\.standardOutputContent) {
           try FileHandle.makePipe(readEnd: &stdoutReadEnd, writeEnd: &stdoutWriteEnd)
           stdoutWriteEnd?.withUnsafeCFILEHandle { stdout in
-            _ = setvbuf(stdout, nil, _IOLBF, Int(BUFSIZ))
+            _ = unsafe setvbuf(stdout, nil, _IOLBF, Int(BUFSIZ))
           }
         }
         var stderrReadEnd: FileHandle?
@@ -970,7 +967,7 @@ extension ExitTest {
         if exitTest._observedValues.contains(\.standardErrorContent) {
           try FileHandle.makePipe(readEnd: &stderrReadEnd, writeEnd: &stderrWriteEnd)
           stderrWriteEnd?.withUnsafeCFILEHandle { stderr in
-            _ = setvbuf(stderr, nil, _IONBF, Int(BUFSIZ))
+            _ = unsafe setvbuf(stderr, nil, _IONBF, Int(BUFSIZ))
           }
         }
 
@@ -1004,13 +1001,14 @@ extension ExitTest {
             span.append(capturedValuesReadEnd.take()!)
           }
 #elseif os(anyAppleOS)
-          let additionalFileHandles = UnsafeMutableBufferPointer<FileHandle>.allocate(capacity: 2)
+          let additionalFileHandlesBuffer = UnsafeMutableBufferPointer<FileHandle>.allocate(capacity: 2)
           defer {
-            additionalFileHandles.deinitialize()
-            additionalFileHandles.deallocate()
+            unsafe additionalFileHandlesBuffer.deinitialize()
+            unsafe additionalFileHandlesBuffer.deallocate()
           }
-          additionalFileHandles.initializeElement(at: 0, to: backChannelWriteEnd.take()!)
-          additionalFileHandles.initializeElement(at: 1, to: capturedValuesReadEnd.take()!)
+          unsafe additionalFileHandlesBuffer.initializeElement(at: 0, to: backChannelWriteEnd.take()!)
+          unsafe additionalFileHandlesBuffer.initializeElement(at: 1, to: capturedValuesReadEnd.take()!)
+          let additionalFileHandles = unsafe additionalFileHandlesBuffer.mutableSpan
 #else
           let additionalFileHandles: InlineArray = [backChannelWriteEnd.take()!, capturedValuesReadEnd.take()!]
 #endif
@@ -1039,7 +1037,7 @@ extension ExitTest {
 
         // Await termination of the child process.
         taskGroup.addTask(name: decorateTaskName("exit test", withAction: "awaiting termination")) {
-          let exitStatus = try await wait(for: processID)
+          let exitStatus = unsafe try await wait(for: processID)
           return { $0.exitStatus = exitStatus }
         }
 
