@@ -152,7 +152,7 @@ extension Backtrace {
         unsafe _rawValue = Unmanaged.passUnretained(error as AnyObject).toOpaque()
       }
 #else
-      unsafe withUnsafeTemporaryAllocation(of: SWTErrorValueResult.self, capacity: 1) { buffer in
+      withUnsafeTemporaryAllocation(of: SWTErrorValueResult.self, capacity: 1) { buffer in
         var scratch: UnsafeMutableRawPointer?
         return unsafe withExtendedLifetime(scratch) {
           unsafe swift_getErrorValue(errorAddress, &scratch, buffer.baseAddress!)

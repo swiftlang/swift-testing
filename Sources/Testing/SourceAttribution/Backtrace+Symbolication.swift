@@ -84,14 +84,14 @@ extension Backtrace {
         return
       }
       for (i, address) in addresses.enumerated() {
-        unsafe withUnsafeTemporaryAllocation(of: SYMBOL_INFO_PACKAGEW.self, capacity: 1) { symbolInfo in
-          let symbolInfo = unsafe symbolInfo.baseAddress!
+        withUnsafeTemporaryAllocation(of: SYMBOL_INFO_PACKAGEW.self, capacity: 1) { symbolInfo in
+          let symbolInfo = symbolInfo.baseAddress!
           unsafe symbolInfo.pointee.si.SizeOfStruct = ULONG(MemoryLayout<SYMBOL_INFOW>.stride)
           unsafe symbolInfo.pointee.si.MaxNameLen = ULONG(MAX_SYM_NAME)
           var displacement = DWORD64(0)
           if unsafe SymFromAddrW(hProcess, DWORD64(clamping: address), &displacement, symbolInfo.pointer(to: \.si)!) {
             let symbolName = unsafe String.decodeCString(symbolInfo.pointer(to: \.si.Name)!, as: UTF16.self)?.result
-            result[i] = unsafe SymbolicatedAddress(address: address, offset: displacement, symbolName: symbolName)
+            result[i] = SymbolicatedAddress(address: address, offset: displacement, symbolName: symbolName)
           }
         }
       }
@@ -168,8 +168,8 @@ private func _demangle(_ mangledSymbolName: String) -> String? {
 /// calls into it from the Swift runtime and stdlib should route through this
 /// function.
 private func _withDbgHelpLibrary(_ body: (HANDLE?) -> Void) {
-  withoutActuallyEscaping(body) { body in
-    unsafe withUnsafePointer(to: body) { context in
+  unsafe withoutActuallyEscaping(body) { body in
+    withUnsafePointer(to: body) { context in
       unsafe _swift_win32_withDbgHelpLibrary({ hProcess, context in
         let body = unsafe context!.load(as: ((HANDLE?) -> Void).self)
         unsafe body(hProcess)
