@@ -44,13 +44,11 @@ extension CommandLine {
 #if !hasFeature(Embedded) && !os(WASI) && !os(anyAppleOS)
 #if os(Windows)
   private typealias FPEncoding = UTF16
-  private typealias FPCodeUnit = UTF16.CodeUnit
 #else
   private typealias FPEncoding = UTF8
-  private typealias FPCodeUnit = CChar
 #endif
 
-  private static var executablePathCString: ContiguousArray<FPCodeUnit>? {
+  private static var executablePathCString: ContiguousArray<FPEncoding.CodeUnit>? {
     @_silgen_name("_swift_stdlib_executablePathCString") get
   }
 #endif
@@ -102,7 +100,7 @@ extension CommandLine {
       // Trim the trailing newline character.
       executablePathCString.removeLast()
 
-      guard let result = String(validating: Span(viewing: executablePathCString.span.bytes), as: FPEncoding.self) else {
+      guard let result = String(validating: executablePathCString.span, as: FPEncoding.self) else {
         throw SystemError(description: "Could not decode the current executable's path as \(FPEncoding.self).")
       }
       return result
