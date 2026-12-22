@@ -717,6 +717,24 @@ struct SwiftPMTests {
     }
     #expect(versionNumber == ABI.VersionNumber(1, 2, 3))
   }
+
+#if !os(Windows) // no fast path without memmem()
+  @Test("Can extract the ABI version from record JSON without fully decoding it", arguments: [
+    #"{ "kind": "test", "version":"1.2.3", "payload": {"#,
+    #"{ "kind": "test", "version": "1.2.3", "payload": {"#,
+  ])
+  func getVersionFromRecordJSONWithoutDecoding(json: String) throws {
+    guard #available(_stringInitValidatingAPI, *) else {
+      return
+    }
+    // The JSON is truncated so that it can't be fully decoded.
+    var json = json
+    let versionNumber = try json.withUTF8 { json in
+      try ABI.VersionNumber(fromRecordJSON: UnsafeRawBufferPointer(json))
+    }
+    #expect(versionNumber == ABI.VersionNumber(1, 2, 3))
+  }
+#endif
 #endif
 #endif
 #endif

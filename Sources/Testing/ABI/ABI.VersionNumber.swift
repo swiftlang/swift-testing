@@ -216,7 +216,7 @@ extension ABI.VersionNumber: Codable {
       let versionKey = (
         UInt8(ascii: #"""#), UInt8(ascii: "v"), UInt8(ascii: "e"), UInt8(ascii: "r"),
         UInt8(ascii: "s"), UInt8(ascii: "i"), UInt8(ascii: "o"), UInt8(ascii: "n"),
-        UInt8(ascii: #"""#), UInt8(ascii: ":"), UInt8(ascii: " "), UInt8(ascii: #"""#)
+        UInt8(ascii: #"""#), UInt8(ascii: ":")
       )
       let result: Self? = withUnsafeBytes(of: versionKey) { versionKey in
         // NOTE: firstRange(of:) is very slow in DEBUG configuration because it
@@ -242,14 +242,24 @@ extension ABI.VersionNumber: Codable {
           return nil
         }
 
-        // Appears to be a string (`versionKey` ends with the opening quote).
-        // Find the next quote character; as long as there are no escape
-        // sequences, we can extract the string directly.
+        // Skip any whitespace after the colon. Both `"version":"` and
+        // `"version": "` are encountered in the wild.
+        let valueStartIndex = slicedJSON.firstIndex { byte in
+          byte != UInt8(ascii: " ") && byte != UInt8(ascii: "\t") && byte != UInt8(ascii: "\n") && byte != UInt8(ascii: "\r")
+        }
+
+        // Appears to be a string (the value starts with a quote). Find the next
+        // quote character; as long as there are no escape sequences, we can
+        // extract the string directly.
+        guard let valueStartIndex, slicedJSON[valueStartIndex] == UInt8(ascii: #"""#) else {
+          return nil
+        }
+        let valueJSON = UnsafeRawBufferPointer(rebasing: slicedJSON[(valueStartIndex + 1)...])
         return withUnsafeBytes(of: UInt8(ascii: #"""#)) { quote in
-          guard let endQuoteRange = find(quote, in: slicedJSON) else {
+          guard let endQuoteRange = find(quote, in: valueJSON) else {
             return nil
           }
-          let stringJSON = UnsafeRawBufferPointer(rebasing: slicedJSON[..<endQuoteRange.startIndex])
+          let stringJSON = UnsafeRawBufferPointer(rebasing: valueJSON[..<endQuoteRange.startIndex])
           return withUnsafeBytes(of: UInt8(ascii: #"\"#)) { backslash in
             guard find(backslash, in: stringJSON) == nil,
                   let stringValue = String(validating: stringJSON, as: UTF8.self) else {
