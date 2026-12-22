@@ -18,7 +18,8 @@ import Synchronization
 /// constrained.
 ///
 /// These tests only look at externally observable behavior: how many tests
-/// run at the same time and whether every test runs exactly once. They
+/// run at the same time, how many tests the runner has reported as started
+/// but not yet ended, and whether every test runs exactly once. They
 /// deliberately do not depend on how the runner schedules its work internally.
 @Suite struct `Parallelization width tests` {
   @Test(arguments: [2, 4])
@@ -32,6 +33,26 @@ import Synchronization
 
     #expect(observation.maximumConcurrentTests == width)
     #expect(observation.testsThatRan.count == testCount)
+  }
+
+  @Test(arguments: [2, 4])
+  func `In a flat suite, tests beyond the width are not reported as started until a slot frees up`(width: Int) async {
+    let testCount = 32
+
+    // If the runner started tests eagerly, the tests beyond the width would
+    // need to be reported as started before many tests end for this test to
+    // notice. Keep the first round of tests running long enough that none of
+    // them ends before that happens, even on a slow or heavily loaded machine.
+    // The other tests can be short.
+    let observation = await _observe(testCount: testCount, width: width, testDurations: (firstRound: .milliseconds(500), others: .milliseconds(5)))
+
+    // A test is "in flight" between its `testStarted` and `testEnded` events.
+    // How many child tasks the runner has created isn't directly observable, so
+    // this uses the number of tests in flight as a stand-in for it: if the
+    // runner created a task for every test up front, every test would be
+    // reported as started right away and would then wait for its turn to run.
+    // Each nested suite has its own limit, so this only holds for a flat suite.
+    #expect(observation.maximumTestsInFlight <= width)
   }
 
   @Test(arguments: [
@@ -109,6 +130,12 @@ extension `Parallelization width tests` {
     /// The names of the tests that ran.
     var testsThatRan = [String]()
 
+    /// The number of tests between a `testStarted` and a `testEnded` event.
+    var testsInFlight = 0
+
+    /// The highest value `testsInFlight` has reached.
+    var maximumTestsInFlight = 0
+
     /// The names of the tests for which a `testEnded` event was posted.
     var endedTests = [String]()
 
@@ -127,19 +154,28 @@ extension `Parallelization width tests` {
   ///     them continues. This makes it deterministic to check that a given
   ///     amount of parallelism is reachable. The value must be no greater than
   ///     `width` or `testCount`.
+  ///   - testDurations: How long each test sleeps for, after any waiting for
+  ///     other tests. The first `width` tests (the first round that can run at
+  ///     once) sleep for `firstRound`, and all other tests sleep for `others`.
   ///
   /// - Returns: What was observed while the tests ran.
   ///
   /// None of these tests record issues themselves, and an issue recorded
   /// while they run wouldn't otherwise be visible to the calling test, so this
   /// function also expects that no issues were recorded.
-  private func _observe(testCount: Int, width: Int, requiredConcurrentTests: Int = 0) async -> _Observation {
+  private func _observe(
+    testCount: Int,
+    width: Int,
+    requiredConcurrentTests: Int = 0,
+    testDurations: (firstRound: Duration, others: Duration) = (.milliseconds(5), .milliseconds(5))
+  ) async -> _Observation {
     precondition(requiredConcurrentTests <= min(width, testCount), "\(requiredConcurrentTests) tests can never run at the same time")
 
     let observation = Mutex(_Observation())
 
     let tests = (0 ..< testCount).map { index in
       let name = Self._testName(forIndex: index)
+      let duration = index < width ? testDurations.firstRound : testDurations.others
       return Test(name: name) { @Sendable in
         observation.withLock { state in
           state.testsThatRan.append(name)
@@ -164,7 +200,7 @@ extension `Parallelization width tests` {
             try await Task.sleep(for: .milliseconds(1))
           }
         }
-        try await Task.sleep(for: .milliseconds(5))
+        try await Task.sleep(for: duration)
       }
     }
 
@@ -174,9 +210,18 @@ extension `Parallelization width tests` {
       switch event.kind {
       case let .issueRecorded(issue):
         observation.withLock { $0.issues.append(issue) }
+      case .testStarted:
+        guard let test = context.test, !test.isSuite else { return }
+        observation.withLock { state in
+          state.testsInFlight += 1
+          state.maximumTestsInFlight = max(state.maximumTestsInFlight, state.testsInFlight)
+        }
       case .testEnded:
         guard let test = context.test, !test.isSuite else { return }
-        observation.withLock { $0.endedTests.append(test.name) }
+        observation.withLock { state in
+          state.testsInFlight -= 1
+          state.endedTests.append(test.name)
+        }
       default:
         break
       }
