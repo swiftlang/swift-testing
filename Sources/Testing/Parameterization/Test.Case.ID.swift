@@ -54,7 +54,10 @@ extension Test.Case {
 
   @_spi(ForToolsIntegrationOnly)
   public var id: ID {
-    let argumentIDs = arguments.map { [Argument.ID(combining: $0.map { $0.id })] }
+    var argumentIDs: [Argument.ID]?
+    if isParameterized {
+      argumentIDs = [Argument.ID(combining: arguments.map { $0.id })]
+    }
     return ID(argumentIDs: argumentIDs, discriminator: discriminator, isStable: isStable)
   }
 }

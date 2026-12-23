@@ -233,7 +233,7 @@ extension Test.Case {
   ///   non-parameterized. If the string is not empty, it includes a leading
   ///   space character.
   fileprivate func labeledArguments(includingQualifiedTypeNames includeTypeNames: Bool = false) -> String {
-    let result: String = arguments?.lazy
+    let result: String = arguments.lazy
       .compactMap { argument -> (Test.Case.Argument, String)? in
 #if !hasFeature(Embedded)
         (argument, String(describingForTest: argument))
@@ -257,7 +257,7 @@ extension Test.Case {
           return "\(labeledArgument) (\(typeInfo.fullyQualifiedName))"
         }
         return labeledArgument
-      }.joined(separator: ", ") ?? ""
+      }.joined(separator: ", ")
     if result.isEmpty {
       return ""
     }
@@ -544,7 +544,7 @@ extension Event.HumanReadableOutputRecorder {
 
       var message: String
       if testCase.isParameterized {
-        let arguments = testCase.arguments ?? []
+        let arguments = testCase.arguments
         message = "Test case passing \(arguments.count.counting("argument"))\(testCase.labeledArguments(includingQualifiedTypeNames: verbosity > 0)) to \(testName) started"
       } else if iteration > 1 {
         message = testStartedMessage(for: test)
@@ -566,9 +566,7 @@ extension Event.HumanReadableOutputRecorder {
       guard verbosity > 0, let testCase, testCase.isParameterized else {
         break
       }
-      guard let arguments = testCase.arguments else {
-        break
-      }
+      let arguments = testCase.arguments
 
       let testDataGraph = context.testData.subgraph(at: keyPath)
       let testData = testDataGraph?.value ?? .init(startInstant: instant)

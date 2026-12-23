@@ -38,5 +38,20 @@ struct `InlineArray Argument Tests` {
   @Test(arguments: [MoveOnlyArgumentValue(x: 123)] as InlineArray)
   func `Move-only argument value`(_ value: borrowing MoveOnlyArgumentValue) throws {
     #expect(value.x == 123)
+
+    let arguments = try #require(Test.Case.current?.arguments)
+    try #require(arguments.count == 1)
+    for argument in arguments {
+#if !hasFeature(Embedded)
+      #expect(argument.typeInfo == TypeInfo(describing: MoveOnlyArgumentValue.self))
+#endif
+      #expect((argument.type == MoveOnlyArgumentValue.self) as Bool)
+      switch argument[valueAs: MoveOnlyArgumentValue.self] {
+      case let .some(argumentValue):
+        #expect((argumentValue.x == 123) as Bool)
+      case nil:
+        Issue.record("Could not get value of argument \(argument)")
+      }
+    }
   }
 }

@@ -41,22 +41,35 @@ extension Test {
 
     /// The arguments passed to this test case, if any.
     ///
-    /// If the argument was a tuple but its elements were passed to distinct
-    /// parameters of the test function, each element of the tuple will be
-    /// represented as a separate ``Argument`` instance paired with the
-    /// ``Test/Parameter`` to which it was passed. However, if the test
-    /// function has a single tuple parameter, the tuple will be preserved and
-    /// represented as one ``Argument`` instance.
+    /// The value of this property is a collection of ``Argument`` instances
+    /// that represent each argument passed to the test function. To get the
+    /// value of an argument as a particular Swift type, call its
+    /// ``Test/Case/Argument/value(as:)-1agmn`` function.
     ///
-    /// Non-parameterized test functions will have a single test case instance,
-    /// and the value of this property will be `nil` for such test cases.
-    @_spi(Experimental) @_spi(ForToolsIntegrationOnly)
-    public var arguments: [Argument]? {
-      switch _kind {
-      case .nonParameterized:
-        nil
-      case let .parameterized(arguments, _, _):
-        arguments
+    /// If you pass a collection of tuples as an argument list to the test
+    /// function's ``Test(_:_:arguments:)-(_,_,C)`` attribute, and the test
+    /// function takes multiple arguments (that is, the test function
+    /// _destructures_ those tuples), then the value of this property represents
+    /// the elements of the tuple as discrete elements:
+    ///
+    /// ```swift
+    /// @Test(arguments: [(1, "Hot Dog"), (2, "Falafel"), /* ... */])
+    /// func `Meal combos`(comboNumber: Int, protein: String) {
+    ///   #expect(Test.Case.current?.arguments.count == 2)
+    /// }
+    /// ```
+    ///
+    /// If this test case represents the single test case of a non-parameterized
+    /// test, the value of this property is an empty collection.
+    @_spi(Experimental)
+    public var arguments: [Argument] {
+      borrowing get {
+        switch _kind {
+        case .nonParameterized:
+          return []
+        case let .parameterized(arguments, _, _):
+          return arguments
+        }
       }
     }
 
@@ -256,11 +269,12 @@ extension Test.Case {
     /// - Parameters:
     ///   - testCase: The original test case to snapshot.
     public init(snapshotting testCase: borrowing Test.Case) {
-      id = testCase.id
-      arguments = if let arguments = testCase.arguments {
-        arguments.map(Test.Case.Argument.Snapshot.init)
-      } else {
-        []
+      self.id = testCase.id
+      switch testCase._kind {
+      case .nonParameterized:
+        self.arguments = []
+      case let .parameterized(arguments, _, _):
+        self.arguments = arguments.map(Test.Case.Argument.Snapshot.init)
       }
     }
   }
@@ -287,7 +301,8 @@ extension Test.Case.Argument {
     ///   - argument: The original test case argument to snapshot.
     public init(snapshotting argument: Test.Case.Argument) {
       id = argument.id
-      value = Expression.Value(reflecting: argument.value) ?? .init(describing: argument.value)
+      let argumentValue = argument.value(as: Any.self) ?? ()
+      value = Expression.Value(reflecting: argumentValue) ?? .init(describing: argumentValue)
       parameter = argument.parameter
     }
   }

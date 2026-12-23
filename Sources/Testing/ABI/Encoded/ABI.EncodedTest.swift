@@ -130,13 +130,13 @@ extension ABI {
     var displayName: String
 
     init(encoding testCase: borrowing Test.Case) {
-      guard let arguments = testCase.arguments else {
+      guard testCase.isParameterized else {
         preconditionFailure("Attempted to initialize an EncodedTestCase encoding a test case which is not parameterized: \(testCase). \(fileABugMessage)")
       }
 
       // TODO: define an encodable form of Test.Case.ID
       id = String(describing: testCase.id)
-      displayName = arguments.lazy
+      displayName = testCase.arguments.lazy
         .map(String.init(describingForTest:))
         .joined(separator: ", ")
     }
