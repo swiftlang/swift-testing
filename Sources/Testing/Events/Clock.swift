@@ -11,7 +11,6 @@
 private import _TestingInternals
 
 @_spi(Experimental) @_spi(ForToolsIntegrationOnly)
-@diagnose(StrictMemorySafety, as: ignored)
 extension Test {
   /// A clock used to track time when events occur during testing.
   ///
@@ -35,9 +34,9 @@ extension Test {
 #if os(Android)
         // Android headers recommend `clock_gettime` over `timespec_get` which
         // is available with API Level 29+ for `TIME_UTC`.
-        clock_gettime(CLOCK_REALTIME, &wall)
+        unsafe clock_gettime(CLOCK_REALTIME, &wall)
 #else
-        timespec_get(&wall, TIME_UTC)
+        unsafe timespec_get(&wall, TIME_UTC)
 #endif
         return TimeValue(rawValue: .seconds(wall.tv_sec) + .nanoseconds(wall.tv_nsec))
 #else
@@ -54,7 +53,7 @@ extension Test {
       /// implementation-defined.
       var sinceSystemEpoch: TimeValue = {
         var duration = swift_testing_duration_t()
-        guard _swift_testing_getDurationSinceSystemEpoch(&duration) else {
+        guard unsafe _swift_testing_getDurationSinceSystemEpoch(&duration) else {
           return TimeValue(rawValue: .zero)
         }
         return TimeValue(rawValue: .seconds(duration.seconds) + .nanoseconds(duration.nanoseconds))
@@ -158,7 +157,7 @@ extension Test.Clock: _Concurrency.Clock {
     // timespec_getres() requires C23 or newer and is not widely implemented as
     // of this writing, so we unconditionally use clock_getres() here.
     var res = timespec()
-    _ = clock_getres(CLOCK_REALTIME, &res)
+    _ = unsafe clock_getres(CLOCK_REALTIME, &res)
     return .seconds(res.tv_sec) + .nanoseconds(res.tv_nsec)
 #else
 #warning("Platform-specific implementation missing: UTC time unavailable (no timespec)")
@@ -190,7 +189,7 @@ extension Test.Clock: _Concurrency.Clock {
 #elseif !SWT_NO_TIMESPEC
       var ts = timespec(tv_sec: .init(duration.components.seconds), tv_nsec: .init(duration.components.attoseconds / 1_000_000_000))
       var tsRemaining = ts
-      while 0 != nanosleep(&ts, &tsRemaining) {
+      while unsafe 0 != nanosleep(&ts, &tsRemaining) {
         try Task.checkCancellation()
         ts = tsRemaining
       }
