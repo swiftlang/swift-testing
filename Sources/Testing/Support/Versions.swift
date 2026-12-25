@@ -69,15 +69,15 @@ let operatingSystemVersion: String = {
   let RtlGetVersion = unsafe symbol(in: GetModuleHandleA("ntdll.dll"), named: "RtlGetVersion").map {
     unsafe castCFunction(at: $0, to: (@convention(c) (UnsafeMutablePointer<OSVERSIONINFOW>) -> NTSTATUS).self)
   }
-  if let RtlGetVersion {
-    var versionInfo = unsafe OSVERSIONINFOW()
-    unsafe versionInfo.dwOSVersionInfoSize = .init(MemoryLayout.stride(ofValue: versionInfo))
+  if let RtlGetVersion = unsafe RtlGetVersion {
+    var versionInfo = OSVERSIONINFOW()
+    versionInfo.dwOSVersionInfoSize = .init(MemoryLayout.stride(ofValue: versionInfo))
     if unsafe RtlGetVersion(&versionInfo) >= 0 {
       var result = "\(versionInfo.dwMajorVersion).\(versionInfo.dwMinorVersion) Build \(versionInfo.dwBuildNumber)"
 
       // Include Service Pack details if available.
-      if unsafe versionInfo.szCSDVersion.0 != 0 {
-        unsafe withUnsafeBytes(of: versionInfo.szCSDVersion) { szCSDVersion in
+      if versionInfo.szCSDVersion.0 != 0 {
+        withUnsafeBytes(of: versionInfo.szCSDVersion) { szCSDVersion in
           unsafe szCSDVersion.withMemoryRebound(to: CWideChar.self) { szCSDVersion in
             if let szCSDVersion = unsafe String.decodeCString(szCSDVersion.baseAddress!, as: UTF16.self)?.result {
               result += " (\(szCSDVersion))"
