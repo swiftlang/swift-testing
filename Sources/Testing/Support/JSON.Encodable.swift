@@ -195,7 +195,6 @@ extension JSON.EncodingError: CustomStringConvertible {}
 
 // MARK: - Encoding JSON values
 
-@diagnose(StrictMemorySafety, as: ignored)
 extension JSON.Value {
   /// Constants for JSON keywords.
   fileprivate static let trueRepresentation = Array("true".utf8)
@@ -227,9 +226,9 @@ extension JSON.Value {
     if string.isContiguousUTF8 {
       var string = string
       let tookFastPath = string.withUTF8 { utf8 in
-        let allFast = !utf8.contains(where: requiresEscaping)
+        let allFast = unsafe !utf8.contains(where: requiresEscaping)
         if _fastPath(allFast) {
-          buffer += utf8
+          unsafe buffer += utf8
         }
         return allFast
       }
