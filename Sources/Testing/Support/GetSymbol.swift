@@ -32,14 +32,11 @@ typealias ImageAddress = Never
 /// defined on Linux when `_GNU_SOURCE` is defined, so it is not sufficient to
 /// declare a wrapper function in the internal module's Stubs.h file.
 #if os(anyAppleOS) || os(FreeBSD) || os(OpenBSD)
-@diagnose(StrictMemorySafety, as: ignored)
-private nonisolated(unsafe) let RTLD_DEFAULT = ImageAddress(bitPattern: -2)
+private nonisolated(unsafe) let RTLD_DEFAULT = unsafe ImageAddress(bitPattern: -2)
 #elseif os(Android) && _pointerBitWidth(_32)
-@diagnose(StrictMemorySafety, as: ignored)
-private nonisolated(unsafe) let RTLD_DEFAULT = ImageAddress(bitPattern: UInt(0xFFFFFFFF))
+private nonisolated(unsafe) let RTLD_DEFAULT = unsafe ImageAddress(bitPattern: UInt(0xFFFFFFFF))
 #elseif os(Linux) || os(Android)
-@diagnose(StrictMemorySafety, as: ignored)
-private nonisolated(unsafe) let RTLD_DEFAULT = ImageAddress(bitPattern: 0)
+private nonisolated(unsafe) let RTLD_DEFAULT = unsafe ImageAddress(bitPattern: 0)
 #endif
 
 /// Use the platform's dynamic loader to get a symbol in the current process
@@ -64,22 +61,22 @@ private nonisolated(unsafe) let RTLD_DEFAULT = ImageAddress(bitPattern: 0)
 /// On Windows, there is no equivalent of `RTLD_DEFAULT`. It is simulated by
 /// calling `EnumProcessModules()` and iterating over the returned handles
 /// looking for one containing the given function.
-@diagnose(StrictMemorySafety, as: ignored)
+@unsafe
 func symbol(in handle: ImageAddress? = nil, named symbolName: String) -> UnsafeRawPointer? {
 #if os(anyAppleOS) || os(Linux) || os(FreeBSD) || os(OpenBSD) || os(Android)
-  dlsym(handle ?? RTLD_DEFAULT, symbolName).map(UnsafeRawPointer.init)
+  unsafe dlsym(handle ?? RTLD_DEFAULT, symbolName).map(UnsafeRawPointer.init)
 #elseif os(Windows)
   symbolName.withCString { symbolName in
     // If the caller supplied a module, use it.
-    if let handle {
-      return GetProcAddress(handle, symbolName).map {
-        castCFunction($0, to: UnsafeRawPointer.self)
+    if let handle = unsafe handle {
+      return unsafe GetProcAddress(handle, symbolName).map {
+        unsafe castCFunction($0, to: UnsafeRawPointer.self)
       }
     }
 
-    return HMODULE.all.lazy
-      .compactMap { GetProcAddress($0, symbolName) }
-      .map { castCFunction($0, to: UnsafeRawPointer.self) }
+    return unsafe HMODULE.all.lazy
+      .compactMap { unsafe GetProcAddress($0, symbolName) }
+      .map { unsafe castCFunction($0, to: UnsafeRawPointer.self) }
       .first
   }
 #else
