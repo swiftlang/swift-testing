@@ -138,5 +138,38 @@ struct DiscoveryTests {
       && record.context == MyTestContent.expectedContext
     })
   }
+
+  struct MyTestContentWithNonFullyInhabitedContext: DiscoverableAsTestContent {
+    static var testContentKind: TestContentKind {
+      0xEF012345
+    }
+
+    typealias TestContentContext = UnsafeRawPointer
+
+#if objectFormat(MachO)
+    @section("__DATA_CONST,__swift5_tests")
+#elseif objectFormat(ELF) || objectFormat(Wasm)
+    @section("swift5_tests")
+#elseif objectFormat(COFF)
+    @section(".sw5test$B")
+#else
+    @__testing(warning: "Platform-specific implementation missing: test content section name unavailable")
+#endif
+    @used
+    fileprivate static let record: __TestContentRecord = (
+      0xEF012345,
+      0,
+      { _, _, _, _ in false },
+      0x12345678,
+      0
+    )
+  }
+
+  @Test func testDiscoveryWithNonFullyInhabitedContext() throws {
+    let allRecords = MyTestContentWithNonFullyInhabitedContext.allTestContentRecords()
+    let record = try #require(allRecords.first { _ in true })
+    let context = unsafe unsafeBitCast(record.context, to: UnsafeRawPointer?.self)
+    #expect(unsafe context == UnsafeRawPointer(bitPattern: 0x12345678))
+  }
 #endif
 }
