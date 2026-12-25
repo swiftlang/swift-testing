@@ -473,10 +473,14 @@ extension JSON {
   ///
   /// - Throws: Any error encountered while decoding `json`.
   static func decode<T>(_ type: T.Type, from json: String) throws(any Error) -> T where T: Decodable {
+#if os(anyAppleOS)
     var json = json
     return try json.withUTF8 { json in
       try JSON.decode(T.self, from: json.span)
     }
+#else
+    try JSON.decode(T.self, from: json.utf8Span.span)
+#endif
   }
 
   /// Converts pretty-printed JSON -> single line JSON by trimming out

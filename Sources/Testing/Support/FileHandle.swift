@@ -461,8 +461,8 @@ extension FileHandle {
   ///   current offset and ending at the end of the file.
   ///
   /// - Throws: Any error that occurred while reading the file.
-  func readToEnd() throws(CError) -> [UInt8] {
-    var result = [UInt8]()
+  func readToEnd() throws(CError) -> ContiguousArray<UInt8> {
+    var result = ContiguousArray<UInt8>()
 
     // If possible, reserve enough space in the resulting buffer to contain
     // the contents of the file being read.
@@ -519,8 +519,8 @@ extension FileHandle {
   ///
   /// - Throws: Any error that occurred while reading the file, or any error
   ///   thrown by `isTerminator`.
-  func read<E>(until isTerminator: (UInt8) throws(E) -> Bool) throws(any Error) -> (bytesRead: [UInt8], terminator: UInt8?) {
-    var bytesRead = [UInt8]()
+  func read<E>(until isTerminator: (UInt8) throws(E) -> Bool) throws(any Error) -> (bytesRead: ContiguousArray<UInt8>, terminator: UInt8?) {
+    var bytesRead = ContiguousArray<UInt8>()
     var terminator: UInt8?
 
     try withLock {
@@ -655,10 +655,14 @@ extension FileHandle {
         }
       }
 
+#if os(anyAppleOS)
       var string = string
       try string.withUTF8 { string throws(CError) in
         try write(string.span, flushAfterward: flushAfterward)
       }
+#else
+      try write(string.utf8Span.span, flushAfterward: flushAfterward)
+#endif
     }
   }
 }
