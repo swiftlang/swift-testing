@@ -806,7 +806,6 @@ func eventHandlerForStreamingEvents(
 
 // MARK: - Command-line interface options
 
-@diagnose(StrictMemorySafety, as: ignored)
 extension Event.ConsoleOutputRecorder.Options {
   /// The set of options to use when writing to the current system's console.
   ///
@@ -824,7 +823,7 @@ extension Event.ConsoleOutputRecorder.Options {
     var result = Self()
 
     var consoleCapabilities = swift_testing_console_capabilities_t()
-    if _swift_testing_getConsoleCapabilities(&consoleCapabilities) {
+    if unsafe _swift_testing_getConsoleCapabilities(&consoleCapabilities) {
       result.useANSIEscapeCodes = consoleCapabilities.useANSIEscapeCodes != 0
       result.ansiColorBitDepth = Int8(clamping: consoleCapabilities.ansiColorBitDepth)
     }

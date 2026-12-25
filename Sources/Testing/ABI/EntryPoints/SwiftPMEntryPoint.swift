@@ -51,14 +51,13 @@ var EXIT_NO_TESTS_FOUND: CInt {
 ///
 /// - Warning: This function is used by Swift Package Manager. Do not call it
 ///   directly.
-@diagnose(StrictMemorySafety, as: ignored)
 public nonisolated(nonsending) func __swiftPMEntryPoint(passing args: __CommandLineArguments_v0? = nil) async -> CInt {
 #if !SWT_NO_FILE_IO
   // Ensure that stdout is line- rather than block-buffered. Swift Package
   // Manager reroutes standard I/O through pipes, so we tend to end up with
   // block-buffered streams.
   FileHandle.stdout.withUnsafeCFILEHandle { stdout in
-    _ = setvbuf(stdout, nil, _IOLBF, Int(BUFSIZ))
+    _ = unsafe setvbuf(stdout, nil, _IOLBF, Int(BUFSIZ))
   }
 #endif
 
