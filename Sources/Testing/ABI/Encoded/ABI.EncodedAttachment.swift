@@ -190,7 +190,7 @@ extension ABI.EncodedAttachment: Attachable {
       let bytes = try Data(contentsOf: url, options: [.mappedIfSafe])
 #else
       let fileHandle = try FileHandle(forReadingAtPath: path)
-      let bytes = try fileHandle.readToEnd()
+      @unsafe let bytes = try fileHandle.readToEnd()
 #endif
       return unsafe try bytes.withUnsafeBytes(body)
 #else
