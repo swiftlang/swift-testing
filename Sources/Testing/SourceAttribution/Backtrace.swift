@@ -16,7 +16,6 @@ private import Synchronization
 
 /// A type representing a backtrace or stack trace.
 @_spi(ForToolsIntegrationOnly)
-@diagnose(StrictMemorySafety, as: ignored)
 public struct Backtrace: Sendable {
   /// A type describing an address in a backtrace.
   ///
@@ -42,7 +41,7 @@ public struct Backtrace: Sendable {
   /// The pointers in `addresses` are converted to instances of ``Address``. Any
   /// `nil` addresses are represented as `0`.
   public init(addresses: some Sequence<UnsafeRawPointer?>) {
-    self.addresses = addresses.map { Address(UInt(bitPattern: $0)) }
+    self.addresses = unsafe addresses.map { Address(UInt(bitPattern: $0)) }
   }
 
   /// Get the current backtrace.
@@ -63,39 +62,43 @@ public struct Backtrace: Sendable {
 #if !hasFeature(Embedded)
     // NOTE: the exact argument/return types for backtrace() vary across
     // platforms, hence the use of .init() when calling it below.
-    withUnsafeTemporaryAllocation(of: UnsafeMutableRawPointer?.self, capacity: addressCount) { addresses in
-      var initializedCount = 0
+    withTemporaryAllocation(of: UInt.self, capacity: addressCount) { addresses in
+      unsafe addresses.withUnsafeMutableBufferPointer { addresses, initializedCount in
+        unsafe addresses.withMemoryRebound(to: UnsafeMutableRawPointer?.self) { addresses in
 #if os(anyAppleOS)
-      initializedCount = backtrace_async(addresses.baseAddress!, addresses.count, nil)
+          initializedCount = unsafe backtrace_async(addresses.baseAddress!, addresses.count, nil)
 #elseif os(Android)
-      if #available(Android 33, *) {
-        initializedCount = addresses.withMemoryRebound(to: UnsafeMutableRawPointer.self) { addresses in
-          .init(clamping: backtrace(addresses.baseAddress!, .init(clamping: addresses.count)))
-        }
-      }
+          if #available(Android 33, *) {
+            unsafe addresses.withMemoryRebound(to: UnsafeMutableRawPointer.self) { addresses in
+              initializedCount = unsafe .init(clamping: backtrace(addresses.baseAddress!, .init(clamping: addresses.count)))
+            }
+          }
 #elseif os(Linux) || os(FreeBSD) || os(OpenBSD)
-      initializedCount = .init(clamping: backtrace(addresses.baseAddress!, .init(clamping: addresses.count)))
+          initializedCount = unsafe .init(clamping: backtrace(addresses.baseAddress!, .init(clamping: addresses.count)))
 #elseif os(Windows)
-      initializedCount = Int(clamping: RtlCaptureStackBackTrace(0, ULONG(clamping: addresses.count), addresses.baseAddress!, nil))
+          initializedCount = unsafe Int(clamping: RtlCaptureStackBackTrace(0, ULONG(clamping: addresses.count), addresses.baseAddress!, nil))
 #elseif os(WASI)
-      // SEE: https://github.com/WebAssembly/WASI/issues/159
-      // SEE: https://github.com/swiftlang/swift/pull/31693
+          // SEE: https://github.com/WebAssembly/WASI/issues/159
+          // SEE: https://github.com/swiftlang/swift/pull/31693
 #else
 #warning("Platform-specific implementation missing: backtraces unavailable")
 #endif
+        }
+      }
 
-      let endIndex = addresses.index(addresses.startIndex, offsetBy: initializedCount)
+      return addresses.span.withUnsafeBufferPointer { addresses in
 #if _pointerBitWidth(_64)
-      // The width of a pointer equals the width of an `Address`, so we can just
-      // bitcast the memory rather than mapping through UInt first.
-      return addresses[..<endIndex].withMemoryRebound(to: Address.self) { addresses in
-        Self(addresses: addresses)
-      }
+        // The width of a pointer equals the width of an `Address`, so we can
+        // just bitcast the memory rather than mapping through UInt first.
+        unsafe addresses.withMemoryRebound(to: Address.self) { addresses in
+          unsafe Self(addresses: addresses)
+        }
 #else
-      return addresses[..<endIndex].withMemoryRebound(to: UnsafeRawPointer?.self) { addresses in
-        Self(addresses: addresses)
-      }
+        unsafe addresses.withMemoryRebound(to: UnsafeRawPointer?.self) { addresses in
+          unsafe Self(addresses: addresses)
+        }
 #endif
+      }
     }
 #else
     Self(addresses: EmptyCollection<Address>())
@@ -128,13 +131,12 @@ extension Backtrace: Codable {
 // MARK: - Backtraces for thrown errors
 
 #if !hasFeature(Embedded)
-@diagnose(StrictMemorySafety, as: ignored)
 extension Backtrace {
   // MARK: - Error cache keys
 
   /// A type used as a cache key that uniquely identifies error existential
   /// boxes.
-  private struct _ErrorMappingCacheKey: Sendable, Equatable, Hashable {
+  @safe private struct _ErrorMappingCacheKey: Sendable, Equatable, Hashable {
     private nonisolated(unsafe) var _rawValue: UnsafeMutableRawPointer?
 
     /// Initialize an instance of this type from a pointer to an error
@@ -143,22 +145,22 @@ extension Backtrace {
     /// - Parameters:
     ///   - errorAddress: The address of the error existential box.
     init(_ errorAddress: UnsafeMutableRawPointer) {
-      _rawValue = errorAddress
+      unsafe _rawValue = errorAddress
 #if _runtime(_ObjC)
-      let error = Unmanaged<AnyObject>.fromOpaque(errorAddress).takeUnretainedValue() as! any Error
+      let error = unsafe Unmanaged<AnyObject>.fromOpaque(errorAddress).takeUnretainedValue() as! any Error
       if type(of: error) is AnyObject.Type {
-        _rawValue = Unmanaged.passUnretained(error as AnyObject).toOpaque()
+        unsafe _rawValue = Unmanaged.passUnretained(error as AnyObject).toOpaque()
       }
 #else
       withUnsafeTemporaryAllocation(of: SWTErrorValueResult.self, capacity: 1) { buffer in
         var scratch: UnsafeMutableRawPointer?
-        return withExtendedLifetime(scratch) {
-          swift_getErrorValue(errorAddress, &scratch, buffer.baseAddress!)
-          let result = buffer.baseAddress!.move()
+        return unsafe withExtendedLifetime(scratch) {
+          unsafe swift_getErrorValue(errorAddress, &scratch, buffer.baseAddress!)
+          let result = unsafe buffer.baseAddress!.move()
 
-          if unsafeBitCast(result.type, to: Any.Type.self) is AnyObject.Type {
-            let errorObject = result.value.load(as: AnyObject.self)
-            _rawValue = Unmanaged.passUnretained(errorObject).toOpaque()
+          if unsafe unsafeBitCast(result.type, to: Any.Type.self) is AnyObject.Type {
+            let errorObject = unsafe result.value.load(as: AnyObject.self)
+            unsafe _rawValue = Unmanaged.passUnretained(errorObject).toOpaque()
           }
         }
       }
@@ -180,11 +182,11 @@ extension Backtrace {
 
     // WORKAROUND: https://github.com/swiftlang/swift/issues/95740
     static func ==(lhs: Self, rhs: Self) -> Bool {
-      lhs._rawValue == rhs._rawValue
+      unsafe lhs._rawValue == rhs._rawValue
     }
 
     func hash(into hasher: inout Hasher) {
-      hasher.combine(_rawValue)
+      unsafe hasher.combine(_rawValue)
     }
   }
 
@@ -202,13 +204,22 @@ extension Backtrace {
     ///   object (abandoning memory until the process exits.)
     ///   ([swift-#62985](https://github.com/swiftlang/swift/issues/62985))
 #if os(Windows) || os(FreeBSD) || os(OpenBSD)
-    nonisolated(unsafe) var errorObject: AnyObject?
+    var errorObject: (any AnyObject & Sendable)?
 #else
-    nonisolated(unsafe) weak var errorObject: AnyObject?
+    weak var errorObject: (any AnyObject & Sendable)?
 #endif
 
     /// The backtrace captured when `errorObject` was thrown.
     var backtrace: Backtrace
+
+    init(errorObject: AnyObject, backtrace: Backtrace) {
+      // We know the error object is sendable because it represents an error and
+      // `Error` unconditionally conforms to `Sendable`, but we cannot pass in
+      // the object as `any AnyObject & Sendable` because it will not preserve
+      // the address of the error existential.
+      self.errorObject = unsafe unsafeDowncast(errorObject, to: (any AnyObject & Sendable).self)
+      self.backtrace = backtrace
+    }
   }
 
   /// Storage for the error-mapping cache.
@@ -230,10 +241,10 @@ extension Backtrace {
   private static let _errorMappingCache = Mutex<[_ErrorMappingCacheKey: _ErrorMappingCacheEntry]>()
 
   /// The previous `swift_willThrow` handler, if any.
-  private static let _oldWillThrowHandler = Mutex<SWTWillThrowHandler?>()
+  private static let _oldWillThrowHandler = unsafe Mutex<SWTWillThrowHandler?>()
 
   /// The previous `swift_willThrowTyped` handler, if any.
-  private static let _oldWillThrowTypedHandler = Mutex<SWTWillThrowTypedHandler?>()
+  private static let _oldWillThrowTypedHandler = unsafe Mutex<SWTWillThrowTypedHandler?>()
 
   /// Handle a thrown error.
   ///
@@ -263,10 +274,10 @@ extension Backtrace {
   ///     Objective-C interop) an instance of `NSError`.
   ///   - backtrace: The backtrace from where the error was thrown.
   private static func _willThrow(_ errorAddress: UnsafeMutableRawPointer, from backtrace: Backtrace) {
-    _oldWillThrowHandler.rawValue?(errorAddress)
+    unsafe _oldWillThrowHandler.rawValue?(errorAddress)
 
-    let errorObject = Unmanaged<AnyObject>.fromOpaque(errorAddress).takeUnretainedValue()
-    _willThrow(errorObject, from: backtrace, forKey: .init(errorAddress))
+    let errorObject = unsafe Unmanaged<AnyObject>.fromOpaque(errorAddress).takeUnretainedValue()
+    unsafe _willThrow(errorObject, from: backtrace, forKey: .init(errorAddress))
   }
 
   /// Handle a typed thrown error.
@@ -322,21 +333,21 @@ extension Backtrace {
   ///   - backtrace: The backtrace from where the error was thrown.
   @available(_typedThrowsAPI, *)
   private static func _willThrowTyped(_ errorAddress: UnsafeMutableRawPointer, _ errorType: UnsafeRawPointer, _ errorConformance: UnsafeRawPointer, from backtrace: Backtrace) {
-    _oldWillThrowTypedHandler.rawValue?(errorAddress, errorType, errorConformance)
+    unsafe _oldWillThrowTypedHandler.rawValue?(errorAddress, errorType, errorConformance)
 
     // Get a thick protocol type back from the C pointer arguments. Ideally we
     // would specify this function as generic, but then the Swift calling
     // convention would force us to specialize it immediately in order to pass
     // it to the C++ thunk that sets the runtime's function pointer.
-    let errorType = unsafeBitCast((errorType, errorConformance), to: (any Error.Type).self)
+    let errorType = unsafe unsafeBitCast((errorType, errorConformance), to: (any Error.Type).self)
 
     // Open `errorType` as an existential. Rebind the memory at `errorAddress`
     // to the correct type and then pass the error to the fully Swiftified
     // handler function. Don't call load(as:) to avoid copying the error
     // (ideally this is a zero-copy operation.) The callee borrows its argument.
     func forward<E>(_ errorType: E.Type) where E: Error {
-      errorAddress.withMemoryRebound(to: E.self, capacity: 1) { errorAddress in
-        _willThrowTyped(errorAddress.pointee, from: backtrace)
+      unsafe errorAddress.withMemoryRebound(to: E.self, capacity: 1) { errorAddress in
+        unsafe _willThrowTyped(errorAddress.pointee, from: backtrace)
       }
     }
     forward(errorType)
@@ -355,8 +366,8 @@ extension Backtrace {
   ///
   /// This function was added in an internal Foundation PR and is not available
   /// on older systems.
-  private static let _CFErrorCopyCallStackReturnAddresses = symbol(named: "_CFErrorCopyCallStackReturnAddresses").map {
-    castCFunction(at: $0, to: (@convention(c) (_ error: any Error) -> Unmanaged<AnyObject>?).self)
+  private static let _CFErrorCopyCallStackReturnAddresses = unsafe symbol(named: "_CFErrorCopyCallStackReturnAddresses").map {
+    unsafe castCFunction(at: $0, to: (@convention(c) (_ error: any Error) -> Unmanaged<AnyObject>?).self)
   }
 #endif
 
@@ -378,10 +389,10 @@ extension Backtrace {
     // Check the environment variable; if it isn't set, enable if and only if
     // the Core Foundation getter function is implemented.
     let foundationBacktracesEnabled = Environment.flag(named: "SWT_FOUNDATION_ERROR_BACKTRACING_ENABLED")
-      ?? (_CFErrorCopyCallStackReturnAddresses != nil)
+      ?? (unsafe _CFErrorCopyCallStackReturnAddresses != nil)
     if foundationBacktracesEnabled {
-      let _CFErrorSetCallStackCaptureEnabled = symbol(named: "_CFErrorSetCallStackCaptureEnabled").map {
-        castCFunction(at: $0, to: (@convention(c) (DarwinBoolean) -> DarwinBoolean).self)
+      let _CFErrorSetCallStackCaptureEnabled = unsafe symbol(named: "_CFErrorSetCallStackCaptureEnabled").map {
+        unsafe castCFunction(at: $0, to: (@convention(c) (DarwinBoolean) -> DarwinBoolean).self)
       }
       _ = _CFErrorSetCallStackCaptureEnabled?(true)
       return _CFErrorSetCallStackCaptureEnabled != nil
@@ -399,17 +410,17 @@ extension Backtrace {
     _ = isFoundationCaptureEnabled
 
     if Environment.flag(named: "SWT_SWIFT_ERROR_BACKTRACING_ENABLED") != false {
-      _oldWillThrowHandler.withLock { oldWillThrowHandler in
-        oldWillThrowHandler = swt_setWillThrowHandler { errorAddress in
+      unsafe _oldWillThrowHandler.withLock { oldWillThrowHandler in
+        unsafe oldWillThrowHandler = swt_setWillThrowHandler { errorAddress in
           let backtrace = Backtrace.current()
-          _willThrow(errorAddress, from: backtrace)
+          unsafe _willThrow(errorAddress, from: backtrace)
         }
       }
       if #available(_typedThrowsAPI, *) {
-        _oldWillThrowTypedHandler.withLock { oldWillThrowTypedHandler in
-          oldWillThrowTypedHandler = swt_setWillThrowTypedHandler { errorAddress, errorType, errorConformance in
+        unsafe _oldWillThrowTypedHandler.withLock { oldWillThrowTypedHandler in
+          unsafe oldWillThrowTypedHandler = swt_setWillThrowTypedHandler { errorAddress, errorType, errorConformance in
             let backtrace = Backtrace.current()
-            _willThrowTyped(errorAddress, errorType, errorConformance, from: backtrace)
+            unsafe _willThrowTyped(errorAddress, errorType, errorConformance, from: backtrace)
           }
         }
       }
@@ -457,7 +468,7 @@ extension Backtrace {
   init?(forFirstThrowOf error: any Error, checkFoundation: Bool = true) {
     if checkFoundation && Self.isFoundationCaptureEnabled {
 #if !hasFeature(Embedded) && os(anyAppleOS) && !SWT_NO_DYNAMIC_LINKING
-      if let addresses = Self._CFErrorCopyCallStackReturnAddresses?(error)?.takeRetainedValue() as? [Address] {
+      if let addresses = unsafe Self._CFErrorCopyCallStackReturnAddresses?(error)?.takeRetainedValue() as? [Address] {
         self.init(addresses: addresses)
         return
       }
