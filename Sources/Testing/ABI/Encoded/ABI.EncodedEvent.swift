@@ -125,6 +125,11 @@ extension ABI {
     /// The kind of event.
     var kind: Kind
 
+    /// The event's ID.
+    ///
+    /// - Warning: Event IDs are not yet part of the JSON schema.
+    var _id: String?
+
     /// The instant at which the event occurred.
     public var instant: EncodedInstant<V>
 
@@ -235,6 +240,13 @@ extension ABI {
       if V.versionNumber >= ABI.v6_6.versionNumber {
         testCaseID = event.testCaseID.map(EncodedTestCase<V>.ID.init)
       }
+
+      // Experimental fields
+      if V.includesExperimentalFields {
+        if #available(_uint128API, *) {
+          _id = String(describing: event.id)
+        }
+      }
     }
   }
 }
@@ -292,6 +304,7 @@ extension ABI.EncodedEvent: JSON.Encodable {
     var result = [String: JSON.Value]()
 
     result["kind"] = kind.rawValue.jsonValue(in: context)
+    result["_id"] = _id?.jsonValue(in: context)
     result["instant"] = instant.jsonValue(in: context)
     result["issue"] = try issue?.jsonValue(in: context)
     result["attachment"] = attachment?.jsonValue(in: context)
@@ -369,6 +382,12 @@ extension Event {
     guard let instant = Test.Clock.Instant(decoding: event.instant) else { return nil }
 
     self.init(kind, testID: nil, testCaseID: nil, instant: instant)
+    if #available(_uint128API, *),
+       let id = event._id?.filter(\.isHexDigit),
+       id.count == 32,
+       let uint128Value = UInt128(id, radix: 16) {
+      self._id = ID(uint128Value)
+    }
   }
 
   /// Initialize an instance of this type from the given value.

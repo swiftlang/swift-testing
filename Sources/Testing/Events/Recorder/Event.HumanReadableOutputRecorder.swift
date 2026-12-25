@@ -299,11 +299,12 @@ extension Event.HumanReadableOutputRecorder {
     let keyPath = eventContext.keyPath
     let testName = test?.humanReadableName(withVerbosity: verbosity) ?? "«unknown»"
     let instant = event.instant
+    let kind = event.kind
 
     // First, make any updates to the context/state associated with this
     // recorder.
     let context = _context.value.withLock { context in
-      switch event.kind {
+      switch kind {
       case .runStarted:
         context.runStartInstant = instant
 
