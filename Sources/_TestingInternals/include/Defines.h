@@ -36,6 +36,9 @@
 /// An attribute that marks some value as being `nonisolated(unsafe)` in Swift.
 #define SWT_NONISOLATED_UNSAFE __attribute__((__swift_attr__("nonisolated(unsafe)")))
 
+/// An attribute that marks some value as being memory-safe in Swift.
+#define SWT_SAFE __attribute__((swift_attr("@safe")))
+
 /// An attribute that renames a C symbol in Swift.
 #define SWT_SWIFT_NAME(name) __attribute__((swift_name(#name)))
 

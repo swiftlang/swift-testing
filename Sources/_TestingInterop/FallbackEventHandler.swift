@@ -15,11 +15,11 @@ private import Synchronization
 #endif
 
 /// `Atomic`-compatible storage for ``FallbackEventHandler``.
-private final class _FallbackEventHandlerStorage: Sendable, RawRepresentable {
-  let rawValue: SWTFallbackEventHandler
+@safe private final class _FallbackEventHandlerStorage: Sendable, @unsafe RawRepresentable {
+  @safe let rawValue: SWTFallbackEventHandler
 
-  init(rawValue: SWTFallbackEventHandler) {
-    self.rawValue = rawValue
+  @safe init(rawValue: SWTFallbackEventHandler) {
+    unsafe self.rawValue = rawValue
   }
 }
 
@@ -27,8 +27,8 @@ private final class _FallbackEventHandlerStorage: Sendable, RawRepresentable {
 #if os(anyAppleOS) && !hasFeature(Embedded)
 private nonisolated(unsafe) let _fallbackEventHandler = {
   let result = UnsafeMutablePointer<UnsafeRawPointer?>.allocate(capacity: 1)
-  result.initialize(to: nil)
-  return result
+  unsafe result.initialize(to: nil)
+  return unsafe result
 }()
 #else
 private let _fallbackEventHandler = AtomicLazyReference<_FallbackEventHandlerStorage>()
@@ -38,12 +38,13 @@ private let _fallbackEventHandler = AtomicLazyReference<_FallbackEventHandlerSto
 ///
 /// - Returns: The currently-set handler function, if any.
 @c @implementation
+@safe
 package func _swift_testing_getFallbackEventHandler() -> SWTFallbackEventHandler? {
 #if os(anyAppleOS) && !hasFeature(Embedded)
-  guard let unmanaged = swt_atomicLoad(_fallbackEventHandler).map(Unmanaged<_FallbackEventHandlerStorage>.fromOpaque) else {
+  guard let unmanaged = unsafe swt_atomicLoad(_fallbackEventHandler).map(Unmanaged<_FallbackEventHandlerStorage>.fromOpaque) else {
     return nil
   }
-  return unmanaged.takeUnretainedValue().rawValue
+  return unsafe unmanaged.takeUnretainedValue().rawValue
 #else
   // If we had a setter, this load would present a race condition because
   // another thread could store a new value in between the load and the call to
@@ -66,16 +67,17 @@ package func _swift_testing_getFallbackEventHandler() -> SWTFallbackEventHandler
 /// by the first testing library to run. If this function has already been
 /// called and the handler set, it does not replace the previous handler.
 @c @implementation
+@safe
 package func _swift_testing_installFallbackEventHandler(_ handler: SWTFallbackEventHandler) -> CBool {
   var result = false
 
   let handler = _FallbackEventHandlerStorage(rawValue: handler)
 #if os(anyAppleOS) && !hasFeature(Embedded)
-  let unmanaged = Unmanaged.passRetained(handler)
+  let unmanaged = unsafe Unmanaged.passRetained(handler)
   var expectedNil: UnsafeRawPointer?
-  result = swt_atomicCompareExchange(_fallbackEventHandler, &expectedNil, unmanaged.toOpaque())
+  result = unsafe swt_atomicCompareExchange(_fallbackEventHandler, &expectedNil, unmanaged.toOpaque())
   if !result {
-    unmanaged.release()
+    unsafe unmanaged.release()
   }
 #else
   let stored = _fallbackEventHandler.storeIfNil(handler)
