@@ -813,7 +813,6 @@ public func __checkCast<V, T>(
 ///
 /// - Warning: This function is used to implement the `#expect()` and
 ///   `#require()` macros. Do not call it directly.
-@diagnose(StrictMemorySafety, as: ignored)
 public func __checkValue<T>(
   _ optionalValue: T?,
   expression: @autoclosure () -> __Expression,
@@ -838,7 +837,7 @@ public func __checkValue<T>(
     isRequired: isRequired,
     sourceLocation: sourceLocation
   ).map {
-    optionalValue.unsafelyUnwrapped
+    unsafe optionalValue.unsafelyUnwrapped
   }
 }
 
@@ -921,7 +920,6 @@ public func __checkBinaryOperation<T>(
 ///
 /// - Warning: This function is used to implement the `#expect()` and
 ///   `#require()` macros. Do not call it directly.
-@diagnose(StrictMemorySafety, as: ignored)
 public func __checkCast<V, T>(
   _ value: V,
   as _: T.Type,
@@ -944,7 +942,7 @@ public func __checkCast<V, T>(
     isRequired: isRequired,
     sourceLocation: sourceLocation
   ).map {
-    optionalValue.unsafelyUnwrapped
+    unsafe optionalValue.unsafelyUnwrapped
   }
 }
 #endif
