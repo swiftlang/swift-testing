@@ -22,7 +22,6 @@ private import _TestingInternals
 @_spi(Experimental) @_spi(ForToolsIntegrationOnly)
 public enum Interop: Sendable {}
 
-@diagnose(StrictMemorySafety, as: ignored)
 extension Interop {
   public enum Mode: String, Sendable, CaseIterable {
     /// The interop feature is not active.
@@ -71,7 +70,6 @@ extension Interop.Mode {
   }()
 }
 
-@diagnose(StrictMemorySafety, as: ignored)
 extension Event {
   /// Attempt to handle an event encoded as JSON as if it had been generated in
   /// the current testing context.
@@ -151,12 +149,12 @@ extension Event {
   private static let _ourFallbackEventHandler: SWTFallbackEventHandler = {
     recordJSONSchemaVersionNumber, recordJSONBaseAddress, recordJSONByteCount, _ in
     let version =
-      String(validatingCString: recordJSONSchemaVersionNumber)
+      unsafe String(validatingCString: recordJSONSchemaVersionNumber)
       .flatMap(VersionNumber.init)
       .flatMap { ABI.version(forVersionNumber: $0) } ?? ABI.v0.self
-    let recordJSON = unsafe Span<UInt8>(_unsafeStart: recordJSONBaseAddress, count: recordJSONByteCount)
+    let recordJSON = unsafe UnsafeBufferPointer(start: recordJSONBaseAddress, count: recordJSONByteCount)
     do {
-      try Self.handle(recordJSON, encodedWith: version)
+      try Self.handle(unsafe recordJSON.span, encodedWith: version)
     } catch {
       // Surface otherwise "unhandleable" records instead of dropping them silently
       let errorContext: Comment = """
@@ -166,13 +164,13 @@ extension Event {
         \(error)
 
         Raw payload:
-        \(ContiguousArray(recordJSON))
+        \(unsafe ContiguousArray(recordJSON))
         """
 
       // Try to figure out a reasonable source context for this issue.
       let sourceContext = SourceContext(
         backtrace: .current(),
-        sourceLocation: _bestAvailableSourceLocation(forInvalidRecordJSON: recordJSON)
+        sourceLocation: _bestAvailableSourceLocation(forInvalidRecordJSON: unsafe recordJSON.span)
       )
 
       // Record the issue.
@@ -205,7 +203,7 @@ extension Event {
   /// `Issue` in Swift Testing.
   ///
   /// - Returns: Whether the installation succeeded. The installation typically
-  ///   fails because the _TestingInterop library was not available at runtime or
+  ///   fails because the `_TestingInterop` library was not available at runtime or
   ///   another testing library has already installed a fallback event handler.
   static func installFallbackEventHandler() -> Bool {
     _installFallbackEventHandler
