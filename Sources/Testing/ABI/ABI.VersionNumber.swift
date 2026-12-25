@@ -53,7 +53,6 @@ extension ABI.VersionNumber {
 
 // MARK: - CustomStringConvertible
 
-@diagnose(StrictMemorySafety, as: ignored)
 extension ABI.VersionNumber: CustomStringConvertible {
   /// A cache of previously-parsed version numbers.
   private static let _versionNumberCache = Mutex<[String: Self?]>()
@@ -132,7 +131,7 @@ extension ABI.VersionNumber: CustomStringConvertible {
   /// `"1.2.0"`.) If `string` contains more than 3 numeric components, the
   /// additional components are ignored.
   @unsafe public init?(validatingCString string: UnsafePointer<CChar>) {
-    guard let result = String(validatingCString: string).flatMap(Self._parse) else {
+    guard let result = unsafe String(validatingCString: string).flatMap(Self._parse) else {
       return nil
     }
     self = result
@@ -277,12 +276,11 @@ extension ABI.VersionNumber: JSON.Encodable {
 // MARK: - Deprecated
 
 #if !SWT_NO_CODABLE
-@diagnose(StrictMemorySafety, as: ignored)
 extension ABI.VersionNumber {
 #if !SWT_NO_ABI_JSON_SCHEMA
   @available(*, deprecated, message: "Pass an instance of 'Span<UInt8>' instead of 'UnsafeRawBufferPointer'.")
   @unsafe public init(fromRecordJSON recordJSON: UnsafeRawBufferPointer) throws(any Error) {
-    try self.init(fromRecordJSON: Span(viewing: recordJSON.bytes))
+    unsafe try self.init(fromRecordJSON: Span(viewing: recordJSON.bytes))
   }
 #endif
 }
