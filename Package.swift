@@ -211,7 +211,10 @@ let package = Package(
       dependencies: [
         "Testing",
       ],
-      swiftSettings: [.enableUpcomingFeature("NonisolatedNonsendingByDefault")]
+      swiftSettings: [
+        .enableUpcomingFeature("NonisolatedNonsendingByDefault"),
+        .strictMemorySafety(),
+      ]
     ),
 
     // Use a plain `.target` instead of a `.testTarget` to avoid the unnecessary
@@ -259,7 +262,8 @@ let package = Package(
       dependencies: [
         "EmbeddedPlatform+Testing",
       ],
-      exclude: ["CMakeLists.txt"]
+      exclude: ["CMakeLists.txt"],
+      swiftSettings: [.strictMemorySafety()]
     ),
     .target(
       name: "_TestDiscovery",
@@ -389,7 +393,8 @@ let package = Package(
         "Testing",
         .product(name: "ArgumentParser", package: "swift-argument-parser"),
       ],
-      path: "Sources/Harness"
+      path: "Sources/Harness",
+      swiftSettings: [.strictMemorySafety()]
     ),
 
     // Utility targets: These are utilities intended for use when developing
@@ -398,7 +403,8 @@ let package = Package(
       name: "SymbolShowcase",
       dependencies: [
         "Testing",
-      ]
+      ],
+      swiftSettings: [.strictMemorySafety()]
     ),
     .executableTarget(
       name: "EmbeddedShowcase",
@@ -408,7 +414,8 @@ let package = Package(
         .target(name: "EmbeddedPlatformPOSIX+Testing", condition: .when(platforms: [.linux, .custom("freebsd"), .openbsd, .android])),
         .target(name: "EmbeddedPlatformWASI+Testing", condition: .when(platforms: [.wasi])),
       ],
-      path: "Sources/Embedded/Showcase/Main"
+      path: "Sources/Embedded/Showcase/Main",
+      swiftSettings: [.strictMemorySafety()]
     ),
     .target(
       name: "EmbeddedShowcaseTests",
