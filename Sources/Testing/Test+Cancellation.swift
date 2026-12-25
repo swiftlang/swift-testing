@@ -30,8 +30,7 @@ protocol TestCancellable: Sendable {
 // MARK: - Tracking the current task
 
 /// A structure that is able to cancel a task.
-@diagnose(StrictMemorySafety, as: ignored)
-private struct _TaskCanceller: Sendable {
+@safe private struct _TaskCanceller: Sendable {
   /// The unsafe underlying reference to the associated task.
   private nonisolated(unsafe) var _unsafeCurrentTask: Allocated<Mutex<UnsafeCurrentTask?>>
 
@@ -46,17 +45,17 @@ private struct _TaskCanceller: Sendable {
     // `async` overload of `withUnsafeCurrentTask()` from the body of
     // `withCancellationHandling(_:)`. That will allow us to use the task object
     // in a safely scoped fashion.
-    _unsafeCurrentTask = withUnsafeCurrentTask { unsafeCurrentTask in
-      nonisolated(unsafe) let unsafeCurrentTask = unsafeCurrentTask
-      return Allocated(Mutex(unsafeCurrentTask))
+    unsafe _unsafeCurrentTask = withUnsafeCurrentTask { unsafeCurrentTask in
+      nonisolated(unsafe) let unsafeCurrentTask = unsafe unsafeCurrentTask
+      return unsafe Allocated(Mutex(unsafeCurrentTask))
     }
   }
 
   /// Clear this instance's reference to its associated task without first
   /// cancelling it.
   func clear() {
-    _unsafeCurrentTask.value.withLock { unsafeCurrentTask in
-      unsafeCurrentTask = nil
+    unsafe _unsafeCurrentTask.value.withLock { unsafeCurrentTask in
+      unsafe unsafeCurrentTask = nil
     }
   }
 
@@ -71,14 +70,14 @@ private struct _TaskCanceller: Sendable {
   func cancel(with skipInfo: SkipInfo) -> Bool {
     // trylock means a recursive call to this function won't ruin our day, nor
     // should interleaving locks.
-    _unsafeCurrentTask.value.withLockIfAvailable { unsafeCurrentTask in
+    unsafe _unsafeCurrentTask.value.withLockIfAvailable { unsafeCurrentTask in
       defer {
-        unsafeCurrentTask = nil
+        unsafe unsafeCurrentTask = nil
       }
-      if let unsafeCurrentTask {
+      if let unsafeCurrentTask = unsafe unsafeCurrentTask {
         // The task is still valid, so we'll cancel it.
         $_currentSkipInfo.withValue(skipInfo) {
-          unsafeCurrentTask.cancel()
+          unsafe unsafeCurrentTask.cancel()
         }
         return true
       }
@@ -147,7 +146,6 @@ extension TestCancellable {
 ///     is set and we need fallback handling.
 ///   - testAndTestCase: The test and test case to use when posting an event.
 ///   - skipInfo: Information about the cancellation event.
-@diagnose(StrictMemorySafety, as: ignored)
 private func _cancel<T>(_ cancellableValue: T?, for testAndTestCase: (Test?, Test.Case?), skipInfo: SkipInfo) where T: TestCancellable {
   if cancellableValue != nil, let taskCanceller = _currentTaskCancellers[ObjectIdentifier(T.self)] {
     // Try to cancel the task associated with `T`, if any. If we succeed, post a
@@ -156,15 +154,15 @@ private func _cancel<T>(_ cancellableValue: T?, for testAndTestCase: (Test?, Tes
     if taskCanceller.cancel(with: skipInfo) {
       Event.post(T.makeCancelledEventKind(with: skipInfo), for: testAndTestCase)
     } else {
-      withUnsafeCurrentTask { task in
-        task?.cancel()
+      unsafe withUnsafeCurrentTask { task in
+        unsafe task?.cancel()
       }
     }
   } else {
     // The current task isn't associated with a test/case, so just cancel the
     // task.
-    withUnsafeCurrentTask { task in
-      task?.cancel()
+    unsafe withUnsafeCurrentTask { task in
+      unsafe task?.cancel()
     }
 
     var inExitTest = false

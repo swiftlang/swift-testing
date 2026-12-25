@@ -11,7 +11,6 @@
 @_spi(Experimental) @_spi(ForToolsIntegrationOnly) private import _TestDiscovery
 private import _TestingInternals
 
-@diagnose(StrictMemorySafety, as: ignored)
 extension Test {
   /// A type that encapsulates test content records that produce instances of
   /// ``Test``.
@@ -45,10 +44,10 @@ extension Test {
     into outValue: UnsafeMutableRawPointer,
     asTypeAt typeAddress: UnsafeRawPointer
   ) -> CBool {
-    guard typeAddress.load(as: Any.Type.self) == Generator.self else {
+    guard unsafe typeAddress.load(as: Any.Type.self) == Generator.self else {
       return false
     }
-    outValue.initializeMemory(as: Generator.self, to: .init(rawValue: generator))
+    unsafe outValue.initializeMemory(as: Generator.self, to: .init(rawValue: generator))
     return true
   }
 
