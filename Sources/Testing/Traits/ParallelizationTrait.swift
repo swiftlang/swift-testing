@@ -247,10 +247,9 @@ extension ParallelizationTrait: CustomStringConvertible {
 }
 
 #if !hasFeature(Embedded)
-@diagnose(StrictMemorySafety, as: ignored)
 extension ParallelizationTrait.Dependency: CustomStringConvertible {
   public var description: String {
-    if let originalKeyPath {
+    if let originalKeyPath = unsafe originalKeyPath {
       return #"\#(originalKeyPath)"#
     }
     switch kind {
