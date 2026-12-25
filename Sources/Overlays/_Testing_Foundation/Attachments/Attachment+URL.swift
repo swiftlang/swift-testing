@@ -123,7 +123,7 @@ private let _archiverPath: String? = {
   }
 
   return withUnsafeTemporaryAllocation(of: CWideChar.self, capacity: Int(bufferCount)) { buffer -> String? in
-    let bufferCount = GetSystemDirectoryW(buffer.baseAddress!, UINT(buffer.count))
+    let bufferCount = unsafe GetSystemDirectoryW(buffer.baseAddress!, UINT(buffer.count))
     guard bufferCount > 0 && bufferCount < buffer.count else {
       return nil
     }
@@ -132,14 +132,14 @@ private let _archiverPath: String? = {
       var result: UnsafeMutablePointer<CWideChar>?
 
       let flags = ULONG(PATHCCH_ALLOW_LONG_PATHS.rawValue)
-      guard S_OK == PathAllocCombine(buffer.baseAddress!, archiverName, flags, &result) else {
+      guard unsafe S_OK == PathAllocCombine(buffer.baseAddress!, archiverName, flags, &result) else {
         return nil
       }
       defer {
-        LocalFree(result)
+        unsafe LocalFree(result)
       }
 
-      return result.flatMap { String.decodeCString($0, as: UTF16.self)?.result }
+      return unsafe result.flatMap { unsafe String.decodeCString($0, as: UTF16.self)?.result }
     }
   }
 }()

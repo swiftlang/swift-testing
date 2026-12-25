@@ -17,22 +17,22 @@ extension HBITMAP__: _AttachableByAddressAsIWICBitmapSource {
     using factory: UnsafeMutablePointer<IWICImagingFactory>
   ) throws(any Error) -> UnsafeMutablePointer<IWICBitmapSource> {
     var bitmap: UnsafeMutablePointer<IWICBitmap>?
-    let rCreate = factory.pointee.lpVtbl.pointee.CreateBitmapFromHBITMAP(factory, imageAddress, nil, WICBitmapUsePremultipliedAlpha, &bitmap)
-    guard rCreate == S_OK, let bitmap else {
+    let rCreate = unsafe factory.pointee.lpVtbl.pointee.CreateBitmapFromHBITMAP(factory, imageAddress, nil, WICBitmapUsePremultipliedAlpha, &bitmap)
+    guard rCreate == S_OK, let bitmap = unsafe bitmap else {
       throw ImageAttachmentError.comObjectCreationFailed(IWICBitmap.self, rCreate)
     }
-    return try bitmap.cast(to: IWICBitmapSource.self)
+    return unsafe try bitmap.cast(to: IWICBitmapSource.self)
   }
 
   public static func _copyAttachableValue(at imageAddress: UnsafeMutablePointer<Self>) -> UnsafeMutablePointer<Self> {
     // The only reasonable failure mode for `CopyImage()` is allocation failure,
     // and Swift treats allocation failures as fatal. Hence, we do not check for
     // `nil` on return.
-    CopyImage(imageAddress, UINT(IMAGE_BITMAP), 0, 0, 0).assumingMemoryBound(to: Self.self)
+    unsafe CopyImage(imageAddress, UINT(IMAGE_BITMAP), 0, 0, 0).assumingMemoryBound(to: Self.self)
   }
 
   public static func _deinitializeAttachableValue(at imageAddress: UnsafeMutablePointer<Self>) {
-    DeleteObject(imageAddress)
+    unsafe DeleteObject(imageAddress)
   }
 }
 #endif

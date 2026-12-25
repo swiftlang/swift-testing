@@ -59,11 +59,11 @@ public struct _AttachableURLWrapper: Sendable {
     self.data = try Data(contentsOf: copyURL ?? url, options: [.mappedIfSafe])
     self.isCompressedDirectory = isCompressedDirectory
 #if !SWT_NO_FILE_CLONING && !os(Windows)
-    self._fileHandle = (copyURL ?? url).withUnsafeFileSystemRepresentation { path in
-      guard let path else {
+    self._fileHandle = unsafe (copyURL ?? url).withUnsafeFileSystemRepresentation { path in
+      guard let path = unsafe path else {
         return nil
       }
-      let fd = open(path, O_RDONLY | O_CLOEXEC)
+      let fd = unsafe open(path, O_RDONLY | O_CLOEXEC)
       guard fd >= 0 else {
         return nil
       }
@@ -84,8 +84,14 @@ extension _AttachableURLWrapper: AttachableWrapper {
     data.count
   }
 
+  /// @Comment {
+  ///   This function is considered memory-safe because its implementation
+  ///   performs no unsafe operations of its own, though it calls through to
+  ///   `body` which may or may not be safe.
+  /// }
+  @safe
   public func withUnsafeBytes<R>(for attachment: borrowing Attachment<Self>, _ body: (UnsafeRawBufferPointer) throws(any Error) -> R) throws(any Error) -> R {
-    try data.withUnsafeBytes(body)
+    unsafe try data.withUnsafeBytes(body)
   }
 
   public borrowing func preferredName(for attachment: borrowing Attachment<Self>, basedOn suggestedName: String) -> String {
@@ -128,10 +134,10 @@ extension _AttachableURLWrapper: FileClonable {
     }
 #endif
 #if os(anyAppleOS)
-    return 0 == fclonefileat(srcFD, AT_FDCWD, filePath, 0)
+    return unsafe 0 == fclonefileat(srcFD, AT_FDCWD, filePath, 0)
 #elseif os(Linux) || os(FreeBSD)
     // Open the destination file for exclusive writing.
-    let dstFD = open(filePath, O_CREAT | O_EXCL | O_WRONLY | O_CLOEXEC, mode_t(0o666))
+    let dstFD = unsafe open(filePath, O_CREAT | O_EXCL | O_WRONLY | O_CLOEXEC, mode_t(0o666))
     guard dstFD >= 0 else {
       return false
     }
@@ -147,12 +153,12 @@ extension _AttachableURLWrapper: FileClonable {
       // we can still benefit from an in-kernel copy instead.
       flags |= swt_COPY_FILE_RANGE_CLONE()
     }
-    let fileCloned = -1 != copy_file_range(srcFD, nil, dstFD, nil, Int(SSIZE_MAX), flags)
+    let fileCloned = unsafe -1 != copy_file_range(srcFD, nil, dstFD, nil, Int(SSIZE_MAX), flags)
 #endif
     if !fileCloned {
       // Failed to clone, but we already created the file, so we must unlink it
       // so the fallback path works.
-      _ = unlink(filePath)
+      _ = unsafe unlink(filePath)
     }
     return fileCloned
 #elseif os(Windows)

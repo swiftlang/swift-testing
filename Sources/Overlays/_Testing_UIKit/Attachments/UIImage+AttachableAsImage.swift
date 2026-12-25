@@ -23,10 +23,6 @@ private import UIKitCore_Private
 /// }
 @available(_uttypesAPI, *) // For DocC
 extension UIImage: AttachableAsImage, AttachableAsCGImage {
-  /// @Metadata {
-  ///   @Available(Swift, introduced: 6.3)
-  ///   @Available(Xcode, introduced: 26.4)
-  /// }
   package var attachableCGImage: CGImage {
     get throws(ImageAttachmentError) {
 #if canImport(UIKitCore_Private)
@@ -70,6 +66,17 @@ extension UIImage: AttachableAsImage, AttachableAsCGImage {
     scale
   }
 
+  /// @Comment {
+  ///   This function is considered memory-safe because its implementation
+  ///   performs no unsafe operations of its own, though it calls through to
+  ///   `body` which may or may not be safe.
+  /// }
+  ///
+  /// @Metadata {
+  ///   @Available(Swift, introduced: 6.3)
+  ///   @Available(Xcode, introduced: 26.4)
+  /// }
+  @safe
   public func withUnsafeBytes<R>(as imageFormat: AttachableImageFormat, _ body: (UnsafeRawBufferPointer) throws(any Error) -> R) throws(any Error) -> R {
     try withUnsafeBytesImpl(as: imageFormat, body)
   }

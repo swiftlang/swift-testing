@@ -20,56 +20,57 @@ extension AttachableImageFormat {
     var result = [CLSID: [String]]()
 
     // Create an imaging factory.
-    let factory = try IWICImagingFactory.create()
+    let factory = unsafe try IWICImagingFactory.create()
     defer {
-      _ = factory.pointee.lpVtbl.pointee.Release(factory)
+      _ = unsafe factory.pointee.lpVtbl.pointee.Release(factory)
     }
 
     // Create a COM enumerator over the encoders known to WIC.
     var enumerator: UnsafeMutablePointer<IEnumUnknown>?
-    let rCreate = factory.pointee.lpVtbl.pointee.CreateComponentEnumerator(
+    let rCreate = unsafe factory.pointee.lpVtbl.pointee.CreateComponentEnumerator(
       factory,
       DWORD(WICEncoder.rawValue),
       DWORD(WICComponentEnumerateDefault.rawValue),
       &enumerator
     )
-    guard rCreate == S_OK, let enumerator else {
+    guard rCreate == S_OK, let enumerator = unsafe enumerator else {
       throw ImageAttachmentError.comObjectCreationFailed(IEnumUnknown.self, rCreate)
     }
     defer {
-      _ = enumerator.pointee.lpVtbl.pointee.Release(enumerator)
+      _ = unsafe enumerator.pointee.lpVtbl.pointee.Release(enumerator)
     }
 
     // Loop through the iterator and extract the path extensions and CLSID of
     // each encoder we find.
     while true {
       var nextObject: UnsafeMutablePointer<IUnknown>?
-      guard S_OK == enumerator.pointee.lpVtbl.pointee.Next(enumerator, 1, &nextObject, nil), let nextObject else {
+      guard unsafe S_OK == enumerator.pointee.lpVtbl.pointee.Next(enumerator, 1, &nextObject, nil),
+            let nextObject = unsafe nextObject else {
         // End of loop.
         break
       }
       defer {
-        _ = nextObject.pointee.lpVtbl.pointee.Release(nextObject)
+        _ = unsafe nextObject.pointee.lpVtbl.pointee.Release(nextObject)
       }
 
       // Cast the enumerated object to the correct/expected type.
       let info = try withUnsafePointer(to: IID_IWICBitmapEncoderInfo) { IID_IWICBitmapEncoderInfo in
         var info: UnsafeMutableRawPointer?
-        let rQuery = nextObject.pointee.lpVtbl.pointee.QueryInterface(nextObject, IID_IWICBitmapEncoderInfo, &info)
-        guard rQuery == S_OK, let info else {
+        let rQuery = unsafe nextObject.pointee.lpVtbl.pointee.QueryInterface(nextObject, IID_IWICBitmapEncoderInfo, &info)
+        guard rQuery == S_OK, let info = unsafe info else {
           throw ImageAttachmentError.queryInterfaceFailed(IWICBitmapEncoderInfo.self, rQuery)
         }
-        return info.assumingMemoryBound(to: IWICBitmapEncoderInfo.self)
+        return unsafe info.assumingMemoryBound(to: IWICBitmapEncoderInfo.self)
       }
       defer {
-        _ = info.pointee.lpVtbl.pointee.Release(info)
+        _ = unsafe info.pointee.lpVtbl.pointee.Release(info)
       }
 
       var clsid = CLSID()
-      guard S_OK == info.pointee.lpVtbl.pointee.GetCLSID(info, &clsid) else {
+      guard unsafe S_OK == info.pointee.lpVtbl.pointee.GetCLSID(info, &clsid) else {
         continue
       }
-      let extensions = _pathExtensions(for: info)
+      let extensions = unsafe _pathExtensions(for: info)
       result[clsid] = extensions
     }
 
@@ -88,7 +89,7 @@ extension AttachableImageFormat {
     // Figure out the size of the buffer we need. (Microsoft does not specify if
     // the size is in wide characters or bytes.)
     var charCount = UINT(0)
-    var rGet = info.pointee.lpVtbl.pointee.GetFileExtensions(info, 0, nil, &charCount)
+    var rGet = unsafe info.pointee.lpVtbl.pointee.GetFileExtensions(info, 0, nil, &charCount)
     guard rGet == S_OK else {
       return []
     }
@@ -96,15 +97,15 @@ extension AttachableImageFormat {
     // Allocate the necessary buffer and populate it.
     let buffer = UnsafeMutableBufferPointer<CWideChar>.allocate(capacity: Int(charCount))
     defer {
-      buffer.deallocate()
+      unsafe buffer.deallocate()
     }
-    rGet = info.pointee.lpVtbl.pointee.GetFileExtensions(info, UINT(buffer.count), buffer.baseAddress!, &charCount)
+    rGet = unsafe info.pointee.lpVtbl.pointee.GetFileExtensions(info, UINT(buffer.count), buffer.baseAddress!, &charCount)
     guard rGet == S_OK else {
       return []
     }
 
     // Convert the buffer to a Swift string for further manipulation.
-    guard let extensions = String.decodeCString(buffer.baseAddress!, as: UTF16.self)?.result else {
+    guard let extensions = unsafe String.decodeCString(buffer.baseAddress!, as: UTF16.self)?.result else {
       return []
     }
 
@@ -134,7 +135,7 @@ extension AttachableImageFormat {
       .first { _, extensions in
         extensions.contains { encoderExt in
           encoderExt.withCString(encodedAs: UTF16.self) { encoderExt in
-            0 == _wcsicmp(pathExtension, encoderExt)
+            unsafe 0 == _wcsicmp(pathExtension, encoderExt)
           }
         }
       }.map { $0.key }
@@ -153,10 +154,11 @@ extension AttachableImageFormat {
     preferredName.withCString(encodedAs: UTF16.self) { (preferredName) -> CLSID? in
       // Get the path extension on the preferred name, if any.
       var dot: PCWSTR?
-      guard S_OK == PathCchFindExtension(preferredName, wcslen(preferredName) + 1, &dot), let dot, dot[0] != 0 else {
+      guard unsafe S_OK == PathCchFindExtension(preferredName, wcslen(preferredName) + 1, &dot),
+            let dot = unsafe dot, unsafe dot[0] != 0 else {
         return nil
       }
-      return _computeEncoderCLSID(forPathExtension: dot + 1)
+      return unsafe _computeEncoderCLSID(forPathExtension: dot + 1)
     }
   }
 
@@ -263,7 +265,7 @@ extension AttachableImageFormat {
     let pathExtension = pathExtension.drop { $0 == "." }
 
     let encoderCLSID = pathExtension.withCString(encodedAs: UTF16.self) { pathExtension in
-      Self._computeEncoderCLSID(forPathExtension: pathExtension)
+      unsafe Self._computeEncoderCLSID(forPathExtension: pathExtension)
     }
     guard let encoderCLSID else {
       return nil
@@ -297,11 +299,11 @@ extension AttachableImageFormat.Kind: CustomStringConvertible, CustomDebugString
   private static func _description(of clsid: CLSID) -> String {
     var clsid = clsid
     var buffer: RPC_WSTR?
-    if RPC_S_OK == UuidToStringW(&clsid, &buffer) {
+    if unsafe RPC_S_OK == UuidToStringW(&clsid, &buffer) {
       defer {
-        RpcStringFreeW(&buffer)
+        unsafe RpcStringFreeW(&buffer)
       }
-      if let result = String.decodeCString(buffer, as: UTF16.self)?.result {
+      if let result = unsafe String.decodeCString(buffer, as: UTF16.self)?.result {
         return result
       }
     }
