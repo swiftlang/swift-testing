@@ -19,11 +19,10 @@ private import SwiftShims
 /// an event writer.
 ///
 /// This value is not part of the public interface of the testing library.
-@diagnose(StrictMemorySafety, as: ignored)
 let operatingSystemVersion: String = {
 #if !SWT_NO_SYSCTL && os(anyAppleOS)
-  let productVersion = sysctlbyname("kern.osproductversion", as: String.self) ?? ""
-  let buildNumber = sysctlbyname("kern.osversion", as: String.self) ?? ""
+  let productVersion = unsafe sysctlbyname("kern.osproductversion", as: String.self) ?? ""
+  let buildNumber = unsafe sysctlbyname("kern.osversion", as: String.self) ?? ""
   switch (productVersion, buildNumber) {
   case ("", ""):
     break
@@ -36,15 +35,15 @@ let operatingSystemVersion: String = {
   }
 #elseif !SWT_NO_UNAME && (os(anyAppleOS) || os(Linux) || os(FreeBSD) || os(OpenBSD))
   var name = utsname()
-  if 0 == uname(&name) {
+  if unsafe 0 == uname(&name) {
     let release = withUnsafeBytes(of: name.release) { release in
-      release.withMemoryRebound(to: CChar.self) { release in
-        String(validatingCString: release.baseAddress!) ?? ""
+      unsafe release.withMemoryRebound(to: CChar.self) { release in
+        unsafe String(validatingCString: release.baseAddress!) ?? ""
       }
     }
     let version = withUnsafeBytes(of: name.version) { version in
-      version.withMemoryRebound(to: CChar.self) { version in
-        String(validatingCString: version.baseAddress!) ?? ""
+      unsafe version.withMemoryRebound(to: CChar.self) { version in
+        unsafe String(validatingCString: version.baseAddress!) ?? ""
       }
     }
     switch (release, version) {
@@ -67,20 +66,20 @@ let operatingSystemVersion: String = {
   // in Windows 10 and later that misreports the OS version. GetVersionExW()
   // basically always lies on Windows 10, so don't bother calling it on a
   // fallback path.
-  let RtlGetVersion = symbol(in: GetModuleHandleA("ntdll.dll"), named: "RtlGetVersion").map {
-    castCFunction(at: $0, to: (@convention(c) (UnsafeMutablePointer<OSVERSIONINFOW>) -> NTSTATUS).self)
+  let RtlGetVersion = unsafe symbol(in: GetModuleHandleA("ntdll.dll"), named: "RtlGetVersion").map {
+    unsafe castCFunction(at: $0, to: (@convention(c) (UnsafeMutablePointer<OSVERSIONINFOW>) -> NTSTATUS).self)
   }
-  if let RtlGetVersion {
+  if let RtlGetVersion = unsafe RtlGetVersion {
     var versionInfo = OSVERSIONINFOW()
     versionInfo.dwOSVersionInfoSize = .init(MemoryLayout.stride(ofValue: versionInfo))
-    if RtlGetVersion(&versionInfo) >= 0 {
+    if unsafe RtlGetVersion(&versionInfo) >= 0 {
       var result = "\(versionInfo.dwMajorVersion).\(versionInfo.dwMinorVersion) Build \(versionInfo.dwBuildNumber)"
 
       // Include Service Pack details if available.
       if versionInfo.szCSDVersion.0 != 0 {
         withUnsafeBytes(of: versionInfo.szCSDVersion) { szCSDVersion in
-          szCSDVersion.withMemoryRebound(to: CWideChar.self) { szCSDVersion in
-            if let szCSDVersion = String.decodeCString(szCSDVersion.baseAddress!, as: UTF16.self)?.result {
+          unsafe szCSDVersion.withMemoryRebound(to: CWideChar.self) { szCSDVersion in
+            if let szCSDVersion = unsafe String.decodeCString(szCSDVersion.baseAddress!, as: UTF16.self)?.result {
               result += " (\(szCSDVersion))"
             }
           }
@@ -170,16 +169,15 @@ let apiLevel: String = {
 /// an event writer.
 ///
 /// This value is not part of the public interface of the testing library.
-@diagnose(StrictMemorySafety, as: ignored)
 let testingLibraryVersion: String = {
-  var result = swt_getTestingLibraryVersion().flatMap(String.init(validatingCString:)) ?? "unknown"
+  var result = unsafe swt_getTestingLibraryVersion().flatMap(String.init(validatingCString:)) ?? "unknown"
 
   // Get details of the git commit used when compiling the testing library.
   var commitHash: UnsafePointer<CChar>?
   var commitModified = CBool(false)
-  swt_getTestingLibraryCommit(&commitHash, &commitModified)
+  unsafe swt_getTestingLibraryCommit(&commitHash, &commitModified)
 
-  if let commitHash = commitHash.flatMap(String.init(validatingCString:)) {
+  if let commitHash = unsafe commitHash.flatMap(String.init(validatingCString:)) {
     // Truncate to 15 characters of the hash to match `swift --version`.
     let commitHash = commitHash.prefix(15)
     if commitModified {
@@ -195,9 +193,8 @@ let testingLibraryVersion: String = {
 /// Get the LLVM target triple used to build the testing library, if available.
 ///
 /// This value is not part of the public interface of the testing library.
-@diagnose(StrictMemorySafety, as: ignored)
 var targetTriple: String? {
-  swt_getTargetTriple().flatMap(String.init(validatingCString:))
+  unsafe swt_getTargetTriple().flatMap(String.init(validatingCString:))
 }
 
 /// A human-readable string describing the Swift Standard Library's version.
@@ -238,11 +235,10 @@ var swiftCompilerVersion: VersionNumber {
 /// The (runtime, not compile-time) version of glibc in use on this system.
 ///
 /// This value is not part of the public interface of the testing library.
-@diagnose(StrictMemorySafety, as: ignored)
 let glibcVersion: VersionNumber? = {
   var major = CInt(0)
   var minor = CInt(0)
-  guard swt_getGNUCLibraryVersion(&major, &minor) else {
+  guard unsafe swt_getGNUCLibraryVersion(&major, &minor) else {
     return nil
   }
   return VersionNumber(majorComponent: .init(clamping: major), minorComponent: .init(clamping: minor))
@@ -261,14 +257,14 @@ let glibcVersion: VersionNumber? = {
 ///   interpreted as UTF-8.
 ///
 /// This function is not part of the public interface of the testing library.
-@diagnose(StrictMemorySafety, as: ignored)
+@unsafe
 func sysctlbyname(_ name: String, as _: String.Type) -> String? {
   name.withCString { name in
     var szValue = 0
-    if 0 == sysctlbyname(name, nil, &szValue, nil, 0) {
+    if unsafe 0 == sysctlbyname(name, nil, &szValue, nil, 0) {
       return withUnsafeTemporaryAllocation(of: CChar.self, capacity: szValue) { buffer in
-        if 0 == sysctlbyname(name, buffer.baseAddress!, &szValue, nil, 0) {
-          return String(validatingCString: buffer.baseAddress!)
+        if unsafe 0 == sysctlbyname(name, buffer.baseAddress!, &szValue, nil, 0) {
+          return unsafe String(validatingCString: buffer.baseAddress!)
         }
         return nil
       }
@@ -286,12 +282,11 @@ func sysctlbyname(_ name: String, as _: String.Type) -> String? {
 ///
 /// - Returns: The value of the requested system property, or `nil` if it could
 ///   not be read or could not be converted to a string.
-@diagnose(StrictMemorySafety, as: ignored)
 func systemProperty(named name: String) -> String? {
   withUnsafeTemporaryAllocation(of: CChar.self, capacity: Int(PROP_VALUE_MAX)) { buffer in
-    let length = __system_property_get(name, buffer.baseAddress!)
+    let length = unsafe __system_property_get(name, buffer.baseAddress!)
     if length > 0 {
-      return String(validatingCString: buffer.baseAddress!)
+      return unsafe String(validatingCString: buffer.baseAddress!)
     }
     return nil
   }
