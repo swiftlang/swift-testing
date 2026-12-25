@@ -116,20 +116,23 @@ struct EventRecorderTests {
     let buffer = stream.buffer.rawValue
     #expect(buffer.contains(#"\#(Event.Symbol.details.unicodeCharacter)   "abc": Swift.String"#))
     #expect(buffer.contains(#"\#(Event.Symbol.details.unicodeCharacter)   lhs: Swift.String → "987""#))
-    #expect(buffer.contains(#""Animal Crackers" (aka 'WrittenTests')"#))
-    #expect(buffer.contains(#""Not A Lobster" (aka 'actuallyCrab()')"#))
-    do {
-      let regex = try Regex(".* Test case passing 1 argument i → 0 \\(Swift.Int\\) to multitudeOcelot\\(i:\\) started.")
-      #expect(try buffer.split(whereSeparator: \.isNewline).compactMap(regex.wholeMatch(in:)).first != nil)
-    }
-    do {
-      let regex = try Regex(".* Test case passing 1 argument i → 0 \\(Swift.Int\\) to multitudeOcelot\\(i:\\) passed after .*.")
-      #expect(try buffer.split(whereSeparator: \.isNewline).compactMap(regex.wholeMatch(in:)).first != nil)
-    }
-    do {
-      let regex = try Regex(".* Test case passing 1 argument i → 3 \\(Swift.Int\\) to multitudeOcelot\\(i:\\) failed after .* with 1 issue.")
-      #expect(try buffer.split(whereSeparator: \.isNewline).compactMap(regex.wholeMatch(in:)).first != nil)
-    }
+    let writtenTestsSuite = try #require(await test(for: WrittenTests.self))
+    let actuallyCrabTest = try #require(await testFunction(named: "actuallyCrab()", in: WrittenTests.self))
+    let multitudeOcelotTest = try #require(await testFunction(named: "multitudeOcelot(i:)", in: WrittenTests.self))
+    #expect(buffer.contains(#""Animal Crackers" (aka '\#(writtenTestsSuite.id)')"#))
+    #expect(buffer.contains(#""Not A Lobster" (aka '\#(actuallyCrabTest.id)')"#))
+    let lines = buffer.split(whereSeparator: \.isNewline)
+    #expect(lines.contains {
+      $0.hasSuffix(" Test case passing 1 argument i → 0 (Swift.Int) to \(multitudeOcelotTest.id) started.")
+    })
+    #expect(lines.contains {
+      $0.contains(" Test case passing 1 argument i → 0 (Swift.Int) to \(multitudeOcelotTest.id) passed after ")
+        && $0.hasSuffix(".")
+    })
+    #expect(lines.contains {
+      $0.contains(" Test case passing 1 argument i → 3 (Swift.Int) to \(multitudeOcelotTest.id) failed after ")
+        && $0.hasSuffix(" with 1 issue.")
+    })
 
     if testsWithSignificantIOAreEnabled {
       print(buffer, terminator: "")
@@ -197,8 +200,8 @@ struct EventRecorderTests {
   @Test(
     "Titles of messages ('Test' vs. 'Suite') are determined correctly",
     arguments: [
-      ("f()", false),
-      ("g()", false),
+      ("f() in suite PredictablyFailingTests", false),
+      ("g() in suite PredictablyFailingTests", false),
       ("PredictablyFailingTests", true),
     ]
   )
@@ -233,11 +236,11 @@ struct EventRecorderTests {
   @Test(
     "Log the total number of test cases in parameterized tests at the end of the test run",
     arguments: [
-      ("f()", #".* Test f\(\) failed after .*"#),
-      ("h()", #".* Test h\(\) passed after .+"#),
-      ("l(_:)", #".* Test l\(_:\) with .+ test cases passed after.*"#),
-      ("m(_:)", #".* Test m\(_:\) with .+ test cases failed after.*"#),
-      ("n(_:)", #".* Test n\(_:\) with .+ test case passed after.*"#),
+      ("f()", #".* Test f\(\) in suite PredictablyFailingTests failed after .*"#),
+      ("h()", #".* Test h\(\) in suite PredictablyFailingTests passed after .+"#),
+      ("l(_:)", #".* Test l\(_:\) in suite PredictablyFailingTests with .+ test cases passed after.*"#),
+      ("m(_:)", #".* Test m\(_:\) in suite PredictablyFailingTests with .+ test cases failed after.*"#),
+      ("n(_:)", #".* Test n\(_:\) in suite PredictablyFailingTests with .+ test case passed after.*"#),
       ("PredictablyFailingTests", #".* Suite PredictablyFailingTests failed after .*"#),
     ]
   )
@@ -268,12 +271,12 @@ struct EventRecorderTests {
   @Test(
     "Issue counts are summed correctly on test end",
     arguments: [
-      ("f()", #".* Test f\(\) failed after .+ seconds with 5 issues \(including 3 known issues\)\."#),
-      ("g()", #".* Test g\(\) failed after .+ seconds with 2 issues \(including 1 known issue\)\."#),
-      ("h()", #".* Test h\(\) passed after .+ seconds with 1 warning\."#),
-      ("i()", #".* Test i\(\) failed after .+ seconds with 2 issues \(including 1 warning\)\."#),
-      ("j()", #".* Test j\(\) passed after .+ seconds with 1 warning and 1 known issue\."#),
-      ("k()", #".* Test k\(\) passed after .+ seconds with 1 known issue\."#),
+      ("f()", #".* Test f\(\) in suite PredictablyFailingTests failed after .+ seconds with 5 issues \(including 3 known issues\)\."#),
+      ("g()", #".* Test g\(\) in suite PredictablyFailingTests failed after .+ seconds with 2 issues \(including 1 known issue\)\."#),
+      ("h()", #".* Test h\(\) in suite PredictablyFailingTests passed after .+ seconds with 1 warning\."#),
+      ("i()", #".* Test i\(\) in suite PredictablyFailingTests failed after .+ seconds with 2 issues \(including 1 warning\)\."#),
+      ("j()", #".* Test j\(\) in suite PredictablyFailingTests passed after .+ seconds with 1 warning and 1 known issue\."#),
+      ("k()", #".* Test k\(\) in suite PredictablyFailingTests passed after .+ seconds with 1 known issue\."#),
       ("PredictablyFailingTests", #".* Suite PredictablyFailingTests failed after .+ seconds with 16 issues \(including 3 warnings and 6 known issues\)\."#),
     ]
   )
@@ -749,6 +752,169 @@ struct EventRecorderTests {
     #expect(actualComments.starts(with: expectedComments))
   }
 
+  @Test("Same-named tests in different suites are differentiated in output")
+  func sameNamedTestsInDifferentSuites() async throws {
+    let recorder = Event.HumanReadableOutputRecorder()
+    let messages = Mutex<[Event.HumanReadableOutputRecorder.Message]>([])
+
+    var configuration = Configuration()
+    configuration.setTestFilter(
+      toInclude: [
+        Test.ID(type: FirstSuiteWithSharedNames.self),
+        Test.ID(type: SecondSuiteWithSharedNames.self),
+      ],
+      includeHiddenTests: true
+    )
+    configuration.eventHandler = { event, context in
+      let newMessages = recorder.record(event, in: context)
+      messages.withLock { $0 += newMessages }
+    }
+
+    let runner = await Runner(configuration: configuration)
+    await runner.run()
+
+    let strings = messages.rawValue.map(\.stringValue)
+    #expect(strings.contains("Suite FirstSuiteWithSharedNames started."))
+    #expect(strings.contains("Suite SecondSuiteWithSharedNames started."))
+    #expect(strings.contains("Test sharedTest() in suite FirstSuiteWithSharedNames started."))
+    #expect(strings.contains("Test sharedTest() in suite SecondSuiteWithSharedNames started."))
+    #expect(strings.contains { $0.hasPrefix("Test sharedTest() in suite FirstSuiteWithSharedNames passed after ") })
+    #expect(strings.contains { $0.hasPrefix("Test sharedTest() in suite SecondSuiteWithSharedNames passed after ") })
+    #expect(strings.contains(#"Test "Shared Display Name" in suite FirstSuiteWithSharedNames started."#))
+    #expect(strings.contains(#"Test "Shared Display Name" in suite SecondSuiteWithSharedNames started."#))
+  }
+
+  @Test("Same-named tests in different suites include full IDs in verbose output")
+  func sameNamedTestsInDifferentSuitesVerbose() async throws {
+    let recorder = Event.HumanReadableOutputRecorder()
+    let messages = Mutex<[Event.HumanReadableOutputRecorder.Message]>([])
+
+    var configuration = Configuration()
+    configuration.verbosity = 1
+    configuration.setTestFilter(
+      toInclude: [
+        Test.ID(type: FirstSuiteWithSharedNames.self),
+        Test.ID(type: SecondSuiteWithSharedNames.self),
+      ],
+      includeHiddenTests: true
+    )
+    configuration.eventHandler = { event, context in
+      let newMessages = recorder.record(event, in: context)
+      messages.withLock { $0 += newMessages }
+    }
+
+    let runner = await Runner(configuration: configuration)
+    await runner.run()
+
+    let firstSuite = try #require(await test(for: FirstSuiteWithSharedNames.self))
+    let secondSuite = try #require(await test(for: SecondSuiteWithSharedNames.self))
+    let firstTest = try #require(await testFunction(named: "sharedTest()", in: FirstSuiteWithSharedNames.self))
+    let secondTest = try #require(await testFunction(named: "sharedTest()", in: SecondSuiteWithSharedNames.self))
+    let firstNamed = try #require(await testFunction(named: "namedSharedTest()", in: FirstSuiteWithSharedNames.self))
+    let secondNamed = try #require(await testFunction(named: "namedSharedTest()", in: SecondSuiteWithSharedNames.self))
+
+    let strings = messages.rawValue.map(\.stringValue)
+    #expect(strings.contains("Suite \(firstSuite.id) started."))
+    #expect(strings.contains("Suite \(secondSuite.id) started."))
+    #expect(strings.contains("Test \(firstTest.id) started."))
+    #expect(strings.contains("Test \(secondTest.id) started."))
+    #expect(strings.contains(#"Test "Shared Display Name" (aka '\#(firstNamed.id)') started."#))
+    #expect(strings.contains(#"Test "Shared Display Name" (aka '\#(secondNamed.id)') started."#))
+  }
+
+  @Test("Nested suites qualify enclosing suite names")
+  func nestedSuiteQualification() async throws {
+    let defaultRecorder = Event.HumanReadableOutputRecorder()
+    let defaultMessages = Mutex<[String]>([])
+    var defaultConfig = Configuration()
+    defaultConfig.eventHandler = { event, context in
+      let strings = defaultRecorder.record(event, in: context).map(\.stringValue)
+      defaultMessages.withLock { $0 += strings }
+    }
+    await runTest(for: OuterSuiteForQualification.self, configuration: defaultConfig)
+
+    let defaultStrings = defaultMessages.rawValue
+    #expect(defaultStrings.contains("Suite OuterSuiteForQualification started."))
+    #expect(defaultStrings.contains("Suite InnerSuite in suite OuterSuiteForQualification started."))
+    #expect(defaultStrings.contains("Test leafTest() in suite OuterSuiteForQualification.InnerSuite started."))
+    #expect(defaultStrings.contains(#"Test "Custom Leaf" in suite OuterSuiteForQualification.InnerSuite started."#))
+
+    let verboseRecorder = Event.HumanReadableOutputRecorder()
+    let verboseMessages = Mutex<[String]>([])
+    var verboseConfig = Configuration()
+    verboseConfig.verbosity = 1
+    verboseConfig.eventHandler = { event, context in
+      let strings = verboseRecorder.record(event, in: context).map(\.stringValue)
+      verboseMessages.withLock { $0 += strings }
+    }
+    await runTest(for: OuterSuiteForQualification.self, configuration: verboseConfig)
+
+    let innerSuite = try #require(await test(for: OuterSuiteForQualification.InnerSuite.self))
+    let leafTest = try #require(await testFunction(named: "leafTest()", in: OuterSuiteForQualification.InnerSuite.self))
+    let customLeaf = try #require(await testFunction(named: "customLeafTest()", in: OuterSuiteForQualification.InnerSuite.self))
+
+    let verboseStrings = verboseMessages.rawValue
+    #expect(verboseStrings.contains("Suite \(innerSuite.id) started."))
+    #expect(verboseStrings.contains("Test \(leafTest.id) started."))
+    #expect(verboseStrings.contains(#"Test "Custom Leaf" (aka '\#(customLeaf.id)') started."#))
+  }
+
+  @Test("Free test functions are not qualified with a suite name")
+  func freeTestFunctionFormatting() async throws {
+    let defaultRecorder = Event.HumanReadableOutputRecorder()
+    let defaultMessages = Mutex<[String]>([])
+    var defaultConfig = Configuration()
+    defaultConfig.eventHandler = { event, context in
+      let strings = defaultRecorder.record(event, in: context).map(\.stringValue)
+      defaultMessages.withLock { $0 += strings }
+    }
+
+    await Runner(selecting: "freeTestForEventRecorder()", configuration: defaultConfig).run()
+    await Runner(selecting: "namedFreeTestForEventRecorder()", configuration: defaultConfig).run()
+
+    let defaultStrings = defaultMessages.rawValue
+    #expect(defaultStrings.contains("Test freeTestForEventRecorder() started."))
+    #expect(defaultStrings.contains(#"Test "Named Free Test" started."#))
+    #expect(!defaultStrings.contains { $0.contains(" in suite ") })
+
+    let verboseRecorder = Event.HumanReadableOutputRecorder()
+    let verboseMessages = Mutex<[String]>([])
+    var verboseConfig = Configuration()
+    verboseConfig.verbosity = 1
+    verboseConfig.eventHandler = { event, context in
+      let strings = verboseRecorder.record(event, in: context).map(\.stringValue)
+      verboseMessages.withLock { $0 += strings }
+    }
+
+    await Runner(selecting: "freeTestForEventRecorder()", configuration: verboseConfig).run()
+    await Runner(selecting: "namedFreeTestForEventRecorder()", configuration: verboseConfig).run()
+
+    let freeTest = try #require(await Test.all.first { $0.name == "freeTestForEventRecorder()" && $0.containingTypeInfo == nil })
+    let namedFreeTest = try #require(await Test.all.first { $0.name == "namedFreeTestForEventRecorder()" && $0.containingTypeInfo == nil })
+
+    let verboseStrings = verboseMessages.rawValue
+    #expect(verboseStrings.contains("Test \(freeTest.id) started."))
+    #expect(verboseStrings.contains(#"Test "Named Free Test" (aka '\#(namedFreeTest.id)') started."#))
+  }
+
+  @Test("Quiet output still identifies the suite when recording an issue")
+  func quietOutputIncludesSuiteOnIssue() async throws {
+    let recorder = Event.HumanReadableOutputRecorder()
+    let messages = Mutex<[String]>([])
+
+    var configuration = Configuration()
+    configuration.verbosity = -1
+    configuration.eventHandler = { event, context in
+      let strings = recorder.record(event, in: context).map(\.stringValue)
+      messages.withLock { $0 += strings }
+    }
+
+    await runTestFunction(named: "f()", in: PredictablyFailingTests.self, configuration: configuration)
+
+    let strings = messages.rawValue
+    #expect(strings.contains { $0.hasPrefix("Test f() in suite PredictablyFailingTests recorded an issue ") })
+  }
+
 #if !SWT_NO_ABI_JSON_SCHEMA
   @Test("HumanReadableOutputRecorder with encoded events")
   func encodedEvents() async throws {
@@ -793,6 +959,26 @@ struct EventRecorderTests {
     for (message, expectedMessage) in zip(messages, expectedMessages) {
       #expect(message.stringValue.contains(expectedMessage))
     }
+  }
+
+  @Test("HumanReadableOutputRecorder with encoded suite test events")
+  func encodedSuiteTestEvents() async throws {
+    let test = try #require(await testFunction(named: "sharedTest()", in: FirstSuiteWithSharedNames.self))
+    let encodedTest = ABI.EncodedTest<ABI.CurrentVersion>(encoding: test)
+    let encodedEvent = try #require(
+      ABI.EncodedEvent<ABI.CurrentVersion>(
+        encoding: Event(.testStarted, testID: test.id, testCaseID: nil),
+        in: Event.Context(test: test, testCase: nil, iteration: 0, configuration: nil),
+        messages: []
+      )
+    )
+
+    var context = ABI.Context()
+    _ = Test(decoding: encodedTest, in: &context)
+
+    let recorder = Event.HumanReadableOutputRecorder()
+    let message = try #require(recorder.record(encodedEvent, in: &context).first)
+    #expect(message.stringValue == "Test sharedTest() in suite FirstSuiteWithSharedNames started.")
   }
 #endif
 }
@@ -973,3 +1159,23 @@ struct EventRecorderTests {
     }
   }
 }
+
+@Suite(.hidden) struct FirstSuiteWithSharedNames {
+  @Test(.hidden) func sharedTest() {}
+  @Test("Shared Display Name", .hidden) func namedSharedTest() {}
+}
+
+@Suite(.hidden) struct SecondSuiteWithSharedNames {
+  @Test(.hidden) func sharedTest() {}
+  @Test("Shared Display Name", .hidden) func namedSharedTest() {}
+}
+
+@Suite(.hidden) struct OuterSuiteForQualification {
+  @Suite(.hidden) struct InnerSuite {
+    @Test(.hidden) func leafTest() {}
+    @Test("Custom Leaf", .hidden) func customLeafTest() {}
+  }
+}
+
+@Test(.hidden) func freeTestForEventRecorder() {}
+@Test("Named Free Test", .hidden) func namedFreeTestForEventRecorder() {}

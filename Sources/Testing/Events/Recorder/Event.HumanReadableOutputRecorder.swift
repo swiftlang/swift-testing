@@ -208,15 +208,30 @@ extension Test {
   ///   - verbosity: The verbosity with which to describe this test.
   ///
   /// - Returns: The name of this test, suitable for display to the user.
+  ///
+  /// If this test is contained in a suite, the name of that suite is included
+  /// so that tests with the same name in different suites can be told apart.
+  /// If `verbosity` is greater than `0`, the test's full ID is used instead.
   func humanReadableName(withVerbosity verbosity: Int = 0) -> String {
-    switch displayName {
-    case let .some(displayName) where verbosity > 0:
-      #""\#(displayName)" (aka '\#(name)')"#
-    case let .some(displayName):
+    if verbosity > 0 {
+      if let displayName {
+        return #""\#(displayName)" (aka '\#(id)')"#
+      }
+      return String(describing: id)
+    }
+
+    let baseName = if let displayName {
       #""\#(displayName)""#
-    default:
+    } else {
       name
     }
+
+    let enclosingSuiteComponents = id.nameComponents.dropLast()
+    if !enclosingSuiteComponents.isEmpty {
+      return "\(baseName) in suite \(enclosingSuiteComponents.joined(separator: "."))"
+    }
+
+    return baseName
   }
 }
 
