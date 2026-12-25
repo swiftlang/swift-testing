@@ -273,7 +273,6 @@ extension Configuration.TestFilter {
   }
 }
 
-@diagnose(StrictMemorySafety, as: ignored)
 extension Configuration.TestFilter.Kind {
   /// An operation which implements the filtering logic for this test filter
   /// kind.
@@ -299,17 +298,17 @@ extension Configuration.TestFilter.Kind {
 #if canImport(_StringProcessing)
       nonisolated(unsafe) let regexes = try idPatterns.map(Regex.init)
 #else
-      let regexes = idPatterns
+      @unsafe let regexes = idPatterns
 #endif
       return .function({ item in
         let id = String(describing: item.test.id)
-        return regexes.contains { id.contains($0) }
+        return unsafe regexes.contains { id.contains($0) }
       }, membership: membership)
     case let .tagPatterns(tagPatterns, membership):
 #if canImport(_StringProcessing)
       nonisolated(unsafe) let regexes = try tagPatterns.map(Regex.init)
 #else
-      let regexes = tagPatterns
+      @unsafe let regexes = tagPatterns
 #endif
       return .function({ item in
         let tagNames = item.tags.map { tag in
@@ -318,7 +317,7 @@ extension Configuration.TestFilter.Kind {
           }
         }
         return tagNames.contains { tagName in
-          regexes.contains { tagName.contains($0) }
+          unsafe regexes.contains { tagName.contains($0) }
         }
       }, membership: membership)
     case let .combination(lhs, rhs, op):
