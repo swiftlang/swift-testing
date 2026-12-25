@@ -868,7 +868,7 @@ extension Event.ConsoleOutputRecorder.Options {
     if let environmentVariable = Environment.flag(named: "SWT_SF_SYMBOLS_ENABLED") {
       result.useSFSymbols = environmentVariable
     } else {
-      result.useSFSymbols = (0 == access("/Library/Fonts/SF-Pro.ttf", F_OK))
+      result.useSFSymbols = (unsafe 0 == access("/Library/Fonts/SF-Pro.ttf", F_OK))
     }
 #endif
 
@@ -929,7 +929,7 @@ extension Event.ConsoleOutputRecorder.Options {
   private static var _terminalSupports256ColorANSIEscapeCodes: Bool {
 #if os(anyAppleOS) || os(Linux) || os(FreeBSD) || os(OpenBSD) || os(Android)
     if let termVariable = Environment.variable(named: "TERM") {
-      return strstr(termVariable, "256") != nil
+      return unsafe strstr(termVariable, "256") != nil
     }
     return false
 #elseif os(Windows)
@@ -951,7 +951,7 @@ extension Event.ConsoleOutputRecorder.Options {
   private static var _terminalSupportsTrueColorANSIEscapeCodes: Bool {
 #if os(anyAppleOS) || os(Linux) || os(FreeBSD) || os(OpenBSD) || os(Android)
     if let colortermVariable = Environment.variable(named: "COLORTERM") {
-      return strstr(colortermVariable, "truecolor") != nil
+      return unsafe strstr(colortermVariable, "truecolor") != nil
     }
     return false
 #elseif os(Windows)
@@ -985,9 +985,9 @@ extension Event.ConsoleOutputRecorder.Options {
   _ fileHandle: SWT_FILEHandle,
   _ outConsoleCapabilities: UnsafeMutablePointer<swift_testing_console_capabilities_t>
 ) -> CBool {
-  let fileHandle = FileHandle(unsafeCFILEHandle: fileHandle, closeWhenDone: false)
+  let fileHandle = unsafe FileHandle(unsafeCFILEHandle: fileHandle, closeWhenDone: false)
   let options = Event.ConsoleOutputRecorder.Options.for(fileHandle)
-  outConsoleCapabilities.initialize(
+  unsafe outConsoleCapabilities.initialize(
     to: swift_testing_console_capabilities_t(
       useANSIEscapeCodes: options.useANSIEscapeCodes ? 1 : 0,
       ansiColorBitDepth: CUnsignedInt(options.ansiColorBitDepth)
