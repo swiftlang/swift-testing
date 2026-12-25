@@ -58,7 +58,6 @@ extension Test.Case.__ArgumentList where S: ~Copyable, E: ~Copyable {
 /// - Warning: This function is used to implement the `@Test` macro. Do not use
 ///   it directly.
 @_disfavoredOverload
-@diagnose(StrictMemorySafety, as: ignored)
 public func __makeArgumentList<S>(_ arguments: S, parameterCount: Int = 1) -> Test.Case.__ArgumentList<S, S.Element> where S: Sequence {
   Test.Case.__ArgumentList(arguments) { element in
     if parameterCount > 1 {
@@ -66,7 +65,7 @@ public func __makeArgumentList<S>(_ arguments: S, parameterCount: Int = 1) -> Te
       let mirror = Mirror(reflectingForTest: element)
       assert(mirror.displayStyle == .tuple, "Expected the value '\(element)' of type '\(TypeInfo(describingTypeOf: element))' would be a tuple because it is passed to a test function expecting \(parameterCount) arguments. \(fileABugMessage)")
       return mirror.children.lazy
-        .map { unsafeBitCast($0.value, to: (any Sendable).self) }
+        .map { unsafe unsafeBitCast($0.value, to: (any Sendable).self) }
         .map { Test.Case.Argument.Value($0) }
 #else
       // We can't break down the tuple in Embedded Swift, but we can at
