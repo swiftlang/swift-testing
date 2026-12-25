@@ -61,38 +61,14 @@ nonisolated(nonsending) func entryPoint(passing args: __CommandLineArguments_v0?
     // Configure the event recorder to write events to stderr.
     let consoleOutputEnabled = Atomic(true)
     if configuration.verbosity > .min {
-      // Check for experimental console output flag
-      let useExperimentalConsoleOutput = (Environment.flag(named: "SWT_ENABLE_EXPERIMENTAL_CONSOLE_OUTPUT") == true)
-#if !SWT_NO_ABI_JSON_SCHEMA
-      if useExperimentalConsoleOutput {
-        // Use experimental AdvancedConsoleOutputRecorder
-        var advancedOptions = Event.AdvancedConsoleOutputRecorder<ABI.ExperimentalVersion>.Options()
-        advancedOptions.base = .forCurrentSystemConsole
-
-        let eventRecorder = Event.AdvancedConsoleOutputRecorder<ABI.ExperimentalVersion>(options: advancedOptions) { string in
-          writeToConsole(string)
-        }
-
-        configuration.eventHandler = { [oldEventHandler = configuration.eventHandler] event, context in
-          if consoleOutputEnabled.load(ordering: .sequentiallyConsistent) {
-            eventRecorder.record(event, in: context)
-          }
-          oldEventHandler(event, context)
-        }
+      let eventRecorder = Event.ConsoleOutputRecorder(options: .forCurrentSystemConsole) { string in
+        writeToConsole(string)
       }
-#endif
-
-      if !useExperimentalConsoleOutput {
-        // Use the standard console output recorder (default behavior)
-        let eventRecorder = Event.ConsoleOutputRecorder(options: .forCurrentSystemConsole) { string in
-          writeToConsole(string)
+      configuration.eventHandler = { [oldEventHandler = configuration.eventHandler] event, context in
+        if consoleOutputEnabled.load(ordering: .sequentiallyConsistent) {
+          eventRecorder.record(event, in: context)
         }
-        configuration.eventHandler = { [oldEventHandler = configuration.eventHandler] event, context in
-          if consoleOutputEnabled.load(ordering: .sequentiallyConsistent) {
-            eventRecorder.record(event, in: context)
-          }
-          oldEventHandler(event, context)
-        }
+        oldEventHandler(event, context)
       }
     }
 

@@ -44,7 +44,6 @@ add_library(Testing
   Events/Event.swift
   Events/Event.Metadata.swift
   Events/Event+FallbackEventHandler.swift
-  Events/Recorder/Event.AdvancedConsoleOutputRecorder.swift
   Events/Recorder/Event.ConsoleOutputRecorder.swift
   Events/Recorder/Event.HumanReadableOutputRecorder.swift
   Events/Recorder/Event.JUnitXMLRecorder.swift
