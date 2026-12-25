@@ -34,7 +34,7 @@ private let _task = Mutex<Task<Void, Never>?>(nil)
 @TaskLocal private var _inHeartbeat = false
 
 @c @implementation
-@diagnose(StrictMemorySafety, as: ignored)
+@unsafe
 public func swift_testing_embeddedMainWithCompletionHandler(
   _ argc: CInt = 0,
   _ argv: UnsafeMutablePointer<UnsafeMutablePointer<CChar>>? = nil,
@@ -42,28 +42,28 @@ public func swift_testing_embeddedMainWithCompletionHandler(
   _ context: UnsafeMutableRawPointer?,
   _ completionHandler: @escaping @convention(c) @Sendable (_ context: UnsafeMutableRawPointer?, _ exitCode: CInt) -> Void
 ) -> Void {
-  if argc > 0, let argv {
-    let argcArgv = swift_testing_argc_argv_t(argc: argc, argv: argv)
-    CommandLine._argcArgv.withLock { $0 = argcArgv }
+  if argc > 0, let argv = unsafe argv {
+    let argcArgv = unsafe swift_testing_argc_argv_t(argc: argc, argv: argv)
+    unsafe CommandLine._argcArgv.withLock { unsafe $0 = argcArgv }
   } else {
-    var argcArgv = swift_testing_argc_argv_t()
-    if _swift_testing_getArgcArgv(&argcArgv), argcArgv.argc > 0, argcArgv.argv != nil {
-      CommandLine._argcArgv.withLock { $0 = argcArgv }
+    var argcArgv = unsafe swift_testing_argc_argv_t()
+    if unsafe _swift_testing_getArgcArgv(&argcArgv), unsafe argcArgv.argc > 0, unsafe argcArgv.argv != nil {
+      unsafe CommandLine._argcArgv.withLock { unsafe $0 = argcArgv }
     }
   }
 
 #if !SWT_NO_ENVIRONMENT_VARIABLES
-  if let envp {
-    _ = Environment._unsafeAddress.compareExchange(expected: nil, desired: envp, ordering: .sequentiallyConsistent)
+  if let envp = unsafe envp {
+    _ = unsafe Environment._unsafeAddress.compareExchange(expected: nil, desired: envp, ordering: .sequentiallyConsistent)
   } else {
     var envp: UnsafeMutablePointer<UnsafeMutablePointer<CChar>?>?
-    if _swift_testing_getEnvironment(&envp), let envp {
-      _ = Environment._unsafeAddress.compareExchange(expected: nil, desired: envp, ordering: .sequentiallyConsistent)
+    if unsafe _swift_testing_getEnvironment(&envp), let envp = unsafe envp {
+      _ = unsafe Environment._unsafeAddress.compareExchange(expected: nil, desired: envp, ordering: .sequentiallyConsistent)
     }
   }
 #endif
 
-  nonisolated(unsafe) let context = context
+  nonisolated(unsafe) let context = unsafe context
   _task.withLock { task in
     task = Task {
       let exitCode = await entryPoint(passing: nil) { _, _ in
@@ -74,19 +74,19 @@ public func swift_testing_embeddedMainWithCompletionHandler(
         }
       }
       _task.withLock { $0 = nil }
-      completionHandler(context, exitCode)
+      unsafe completionHandler(context, exitCode)
     }
   }
 }
 
 @c @implementation
-@diagnose(StrictMemorySafety, as: ignored)
+@unsafe
 public func swift_testing_embeddedMain(
   _ argc: CInt = 0,
   _ argv: UnsafeMutablePointer<UnsafeMutablePointer<CChar>>? = nil,
   _ envp: UnsafeMutablePointer<UnsafeMutablePointer<CChar>?>? = nil
 ) -> Never {
-  swift_testing_embeddedMainWithCompletionHandler(argc, argv, envp, nil) { _, exitCode in
+  unsafe swift_testing_embeddedMainWithCompletionHandler(argc, argv, envp, nil) { _, exitCode in
     exit(exitCode)
   }
   _asyncMainDrainQueue()
@@ -99,24 +99,22 @@ public func swift_testing_embeddedCancel() {
 
 // MARK: - Argument storage
 
-@diagnose(StrictMemorySafety, as: ignored)
 extension CommandLine {
   /// Storage for ``arguments``.
   ///
   /// This property is internally accessible due to language constraints. Do not
   /// use it directly outside this file. Use ``arguments`` instead.
-  static let _argcArgv = Mutex(swift_testing_argc_argv_t())
+  static let _argcArgv = unsafe Mutex(swift_testing_argc_argv_t())
 }
 
 #if !SWT_NO_ENVIRONMENT_VARIABLES
-@diagnose(StrictMemorySafety, as: ignored)
 extension Environment {
   /// Storage for ``unsafeAddress``.
   ///
   /// This property is internally accessible due to language constraints. Do not
   /// use it directly outside this file. Use ``variable(named:)``,
   /// ``flag(named:)``, or ``get()`` instead.
-  static nonisolated(unsafe) let _unsafeAddress = Atomic<UnsafeMutablePointer<UnsafeMutablePointer<CChar>?>?>(nil)
+  static nonisolated(unsafe) let _unsafeAddress = unsafe Atomic<UnsafeMutablePointer<UnsafeMutablePointer<CChar>?>?>(nil)
 }
 #endif
 #endif

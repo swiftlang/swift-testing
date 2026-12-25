@@ -27,7 +27,6 @@ internal import _TestingInternals
 /// transcript of a test run. This function abstracts away the destination of
 /// console output which differs between non-Embedded Swift and Embedded Swift
 /// builds.
-@diagnose(StrictMemorySafety, as: ignored)
 @inline(always) func writeToConsole(_ string: String, useStandardOutputIfAvailable: Bool = false) {
   if string.isEmpty {
     return
@@ -47,7 +46,7 @@ internal import _TestingInternals
 #else
   var string = string
   string.withUTF8 { string in
-    _swift_testing_writeToConsole(string.baseAddress!, string.count)
+    unsafe _swift_testing_writeToConsole(string.baseAddress!, string.count)
   }
 #endif
 }
