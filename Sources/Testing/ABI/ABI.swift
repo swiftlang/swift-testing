@@ -345,14 +345,21 @@ private enum _MetadataKey: String, Sendable, CaseIterable {
 /// library without running any tests.
 ///
 /// - Parameters:
-///   - key: The name of the value of interest. See the `_MetadataKey`
-///     enumeration for a list of supported values.
+///   - key: The name of the value of interest as a UTF-8 C string. See the
+///   	`_MetadataKey` enumeration for a list of supported values.
 ///   - reserved: Reserved for future use. Pass `0`.
 ///
 /// - Returns: A pointer to a UTF-8 C string containing the JSON representation
 ///   of the requested information, or `nil` if that information was not
-///   available. The caller is responsible for freeing this memory with C's
-///   `free()` function.
+///   available.
+///
+/// The caller is responsible for freeing this memory with C's `free()`
+/// function. In Embedded Swift, this function relies on the Platform
+/// Abstraction Layer instead, and the caller should instead deallocate the
+/// result with [`deallocate()`](https://developer.apple.com/documentation/swift/unsafemutablepointer/deallocate())
+/// (if calling from Swift) or the function that the Platform Abstraction Layer
+/// uses to implement [`deallocate(capacity:)`](https://developer.apple.com/documentation/swift/unsafemutablepointer/deallocate())
+/// (if calling from C or another language).
 @c
 @usableFromInline
 @unsafe
@@ -361,23 +368,28 @@ func _swift_testing_copyMetadataValue(_ key: UnsafePointer<CChar>, _ reserved: U
     try? JSON.withEncoding(of: value) { json in
       let json = Span<CChar>(viewing: json.bytes)
       return json.withUnsafeBufferPointer { json in
+#if !hasFeature(Embedded)
         // The JSON produced by Foundation is not null-terminated, so to avoid
         // an intermediate copy we call `calloc()` instead of `strdup()`.
-        let result = calloc(json.count + 1, MemoryLayout<CChar>.stride)
-        guard let result = result?.assumingMemoryBound(to: CChar.self) else {
+        let result = unsafe calloc(json.count + 1, MemoryLayout<CChar>.stride)
+        guard let result = unsafe result?.assumingMemoryBound(to: CChar.self) else {
           return nil
         }
-        result.initialize(from: json.baseAddress!, count: json.count)
-        return result
+#else
+        let result = UnsafeMutablePointer<CChar>.allocate(capacity: json.count + 1)
+        unsafe result[json.count] = 0
+#endif
+        unsafe result.initialize(from: json.baseAddress!, count: json.count)
+        return unsafe result
       }
     }
   }
 
   switch String(validatingCString: key).flatMap(_MetadataKey.init) {
   case .minimumSupportedABIVersion:
-    return copyJSON(for: ABI.v0.versionNumber)
+    return unsafe copyJSON(for: ABI.v0.versionNumber)
   case .maximumSupportedABIVersion:
-    return copyJSON(for: ABI.CurrentVersion.versionNumber)
+    return unsafe copyJSON(for: ABI.CurrentVersion.versionNumber)
   case nil:
     return nil
   }

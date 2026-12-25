@@ -240,12 +240,21 @@ struct ABIEntryPointTests {
 #endif
 
   func decodeMetadataValue<T>(forKey key: String, ofType type: T.Type) throws -> T where T: Decodable {
-    let cString = try #require(_swift_testing_copyMetadataValue(key, 0))
+    let cString = try #require(unsafe _swift_testing_copyMetadataValue(key, 0))
     defer {
-      free(cString)
+#if !hasFeature(Embedded)
+      unsafe free(cString)
+#else
+      unsafe cString.deallocate()
+#endif
     }
-    let byteCount = strlen(cString)
-    return try JSON.decode(type, from: Span(viewing: UnsafeRawBufferPointer(start: cString, count: byteCount).bytes))
+#if !hasFeature(Embedded)
+    let byteCount = unsafe strlen(cString)
+#else
+    let byteCount = (0...).first { unsafe cString[$0] == 0 }!
+#endif
+    let buffer = unsafe UnsafeRawBufferPointer(start: cString, count: byteCount)
+    return try JSON.decode(type, from: Span(viewing: buffer.bytes))
   }
 
   @Test func copyMetadataValue() throws {
