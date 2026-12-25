@@ -589,14 +589,14 @@ extension TypeInfo.EncodedForm: Codable {}
 /// This function serves to make code that casts C function pointers more
 /// self-documenting. In debug builds, it checks that `type` is a C function
 /// type. In release builds, it behaves the same as `unsafeBitCast(_:to:)`.
-@diagnose(StrictMemorySafety, as: ignored)
+@unsafe
 func castCFunction<T>(at address: UnsafeRawPointer, to type: T.Type) -> T {
 #if DEBUG && !hasFeature(Embedded)
   if let mangledName = TypeInfo(describing: T.self).mangledName {
     precondition(mangledName.last == "C", "\(#function) should only be used to cast a pointer to a C function type.")
   }
 #endif
-  return unsafeBitCast(address, to: type)
+  return unsafe unsafeBitCast(address, to: type)
 }
 
 /// Cast the given C function pointer to a data pointer.
@@ -609,12 +609,12 @@ func castCFunction<T>(at address: UnsafeRawPointer, to type: T.Type) -> T {
 /// This function serves to make code that casts C function pointers more
 /// self-documenting. In debug builds, it checks that `function` is a C function
 /// pointer. In release builds, it behaves the same as `unsafeBitCast(_:to:)`.
-@diagnose(StrictMemorySafety, as: ignored)
+@unsafe
 func castCFunction<T>(_ function: T, to _: UnsafeRawPointer.Type) -> UnsafeRawPointer {
 #if DEBUG && !hasFeature(Embedded)
   if let mangledName = TypeInfo(describing: T.self).mangledName {
     precondition(mangledName.last == "C", "\(#function) should only be used to cast a C function.")
   }
 #endif
-  return unsafeBitCast(function, to: UnsafeRawPointer.self)
+  return unsafe unsafeBitCast(function, to: UnsafeRawPointer.self)
 }

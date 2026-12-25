@@ -13,7 +13,6 @@ private import _TestingInternals
 #if !SWT_NO_FILE_IO
 #if os(macOS) || (os(iOS) && targetEnvironment(macCatalyst)) || os(Linux) || os(FreeBSD) || os(OpenBSD)
 /// The path to the current user's home directory, if known.
-@diagnose(StrictMemorySafety, as: ignored)
 private var _homeDirectoryPath: String? {
 #if os(anyAppleOS)
   if let fixedHomeVariable = Environment.variable(named: "CFFIXED_USER_HOME") {
@@ -22,8 +21,8 @@ private var _homeDirectoryPath: String? {
 #endif
   return if let homeVariable = Environment.variable(named: "HOME") {
     homeVariable
-  } else if let pwd = getpwuid(geteuid()) {
-    String(validatingCString: pwd.pointee.pw_dir)
+  } else if let pwd = unsafe getpwuid(geteuid()) {
+    unsafe String(validatingCString: pwd.pointee.pw_dir)
   } else {
     nil
   }
@@ -32,15 +31,14 @@ private var _homeDirectoryPath: String? {
 
 #if os(Windows)
 /// The path to the current user's App Data directory, if known.
-@diagnose(StrictMemorySafety, as: ignored)
 private var _appDataDirectoryPath: String? {
   var appDataDirectoryPath: PWSTR? = nil
   var FOLDERID_LocalAppData = FOLDERID_LocalAppData
-  if S_OK == SHGetKnownFolderPath(&FOLDERID_LocalAppData, 0, nil, &appDataDirectoryPath), let appDataDirectoryPath {
+  if unsafe S_OK == SHGetKnownFolderPath(&FOLDERID_LocalAppData, 0, nil, &appDataDirectoryPath), let appDataDirectoryPath {
     defer {
-      CoTaskMemFree(appDataDirectoryPath)
+      unsafe CoTaskMemFree(appDataDirectoryPath)
     }
-    return String.decodeCString(appDataDirectoryPath, as: UTF16.self)?.result
+    return unsafe String.decodeCString(appDataDirectoryPath, as: UTF16.self)?.result
   }
   return nil
 }
