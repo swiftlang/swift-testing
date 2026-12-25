@@ -61,6 +61,7 @@ private nonisolated(unsafe) let RTLD_DEFAULT = unsafe ImageAddress(bitPattern: 0
 /// On Windows, there is no equivalent of `RTLD_DEFAULT`. It is simulated by
 /// calling `EnumProcessModules()` and iterating over the returned handles
 /// looking for one containing the given function.
+@unsafe
 func symbol(in handle: ImageAddress? = nil, named symbolName: String) -> UnsafeRawPointer? {
 #if os(anyAppleOS) || os(Linux) || os(FreeBSD) || os(OpenBSD) || os(Android)
   unsafe dlsym(handle ?? RTLD_DEFAULT, symbolName).map(UnsafeRawPointer.init)
