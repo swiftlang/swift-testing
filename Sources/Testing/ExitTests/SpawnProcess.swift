@@ -20,14 +20,39 @@ internal import _TestingInternals
 
 /// A platform-specific value identifying a process running on the current
 /// system.
+@safe struct ProcessID: Sendable, ~Copyable {
 #if os(anyAppleOS) || os(Linux) || os(FreeBSD) || os(OpenBSD)
-typealias ProcessID = pid_t
+  var rawValue: pid_t
 #elseif os(Windows)
-typealias ProcessID = HANDLE
+  nonisolated(unsafe) var rawValue: HANDLE
 #else
 #warning("Platform-specific implementation missing: process IDs unavailable")
-typealias ProcessID = Never
+  var rawValue: Never
 #endif
+
+  /// Make a copy of this instance.
+  ///
+  /// - Returns: A copy of this instance.
+  ///
+  /// This function is unsafe because if the caller is not careful, it could
+  /// cause the system to consume the same process ID twice, introducing a PID
+  /// reuse bug.
+  ///
+  /// - Bug: This function is needed because `ExitTest` consumes process IDs
+  ///   asynchronously in a structured child task, and we don't have call-once
+  ///   closures yet. Once we have call-once closures and `TaskGroup` adopts
+  ///   them, we can remove this function.
+  @unsafe borrowing func unsafeCopy() -> Self {
+#if os(anyAppleOS) || os(Linux) || os(FreeBSD) || os(OpenBSD)
+    Self(rawValue: rawValue)
+#elseif os(Windows)
+    unsafe Self(rawValue: rawValue)
+#else
+#warning("Platform-specific implementation missing: process IDs unavailable")
+    swt_unreachable()
+#endif
+  }
+}
 
 #if os(Linux) && !SWT_NO_DYNAMIC_LINKING
 /// Close file descriptors above a given value when spawing a new process.
@@ -36,9 +61,8 @@ typealias ProcessID = Never
 /// relatively recently and may not be available on all targets. Checking
 /// `__GLIBC_PREREQ()` is insufficient because `_DEFAULT_SOURCE` may not be
 /// defined at the point spawn.h is first included.
-@diagnose(StrictMemorySafety, as: ignored)
-private let _posix_spawn_file_actions_addclosefrom_np = symbol(named: "posix_spawn_file_actions_addclosefrom_np").map {
-  castCFunction(at: $0, to: (@convention(c) (UnsafeMutablePointer<posix_spawn_file_actions_t>, CInt) -> CInt).self)
+private let _posix_spawn_file_actions_addclosefrom_np = unsafe symbol(named: "posix_spawn_file_actions_addclosefrom_np").map {
+  unsafe castCFunction(at: $0, to: (@convention(c) (UnsafeMutablePointer<posix_spawn_file_actions_t>, CInt) -> CInt).self)
 }
 #endif
 
@@ -74,7 +98,6 @@ private let _startChildProcessesSuspended = Environment.flag(named: "SWT_START_C
 ///   resources.
 ///
 /// - Throws: Any error that prevented the process from spawning.
-@diagnose(StrictMemorySafety, as: ignored)
 func spawnExecutable(
   atPath executablePath: String,
   arguments: [String],
@@ -95,22 +118,22 @@ func spawnExecutable(
 #if os(anyAppleOS) || os(Linux) || os(FreeBSD) || os(OpenBSD)
   return try withUnsafeTemporaryAllocation(of: P<posix_spawn_file_actions_t>.self, capacity: 1) { fileActions in
     let fileActions = fileActions.baseAddress!
-    let fileActionsInitialized = posix_spawn_file_actions_init(fileActions)
+    let fileActionsInitialized = unsafe posix_spawn_file_actions_init(fileActions)
     guard 0 == fileActionsInitialized else {
       throw CError(rawValue: fileActionsInitialized)
     }
     defer {
-      _ = posix_spawn_file_actions_destroy(fileActions)
+      _ = unsafe posix_spawn_file_actions_destroy(fileActions)
     }
 
     return try withUnsafeTemporaryAllocation(of: P<posix_spawnattr_t>.self, capacity: 1) { attrs in
       let attrs = attrs.baseAddress!
-      let attrsInitialized = posix_spawnattr_init(attrs)
+      let attrsInitialized = unsafe posix_spawnattr_init(attrs)
       guard 0 == attrsInitialized else {
         throw CError(rawValue: attrsInitialized)
       }
       defer {
-        _ = posix_spawnattr_destroy(attrs)
+        _ = unsafe posix_spawnattr_destroy(attrs)
       }
 
       // Flags to set on the attributes value before spawning the process.
@@ -119,21 +142,21 @@ func spawnExecutable(
       // Reset signal handlers to their defaults.
       withUnsafeTemporaryAllocation(of: sigset_t.self, capacity: 1) { noSignals in
         let noSignals = noSignals.baseAddress!
-        sigemptyset(noSignals)
-        posix_spawnattr_setsigmask(attrs, noSignals)
+        unsafe sigemptyset(noSignals)
+        unsafe posix_spawnattr_setsigmask(attrs, noSignals)
         flags |= CShort(POSIX_SPAWN_SETSIGMASK)
       }
       withUnsafeTemporaryAllocation(of: sigset_t.self, capacity: 1) { allSignals in
         let allSignals = allSignals.baseAddress!
-        sigfillset(allSignals)
+        unsafe sigfillset(allSignals)
 #if os(OpenBSD)
         // On OpenBSD, attempting to set the signal handler for SIGKILL or
         // SIGSTOP will cause the child process of a call to posix_spawn() to
         // exit abnormally with exit code 127. See https://man.openbsd.org/sigaction.2#ERRORS
-        sigdelset(allSignals, SIGKILL)
-        sigdelset(allSignals, SIGSTOP)
+        unsafe sigdelset(allSignals, SIGKILL)
+        unsafe sigdelset(allSignals, SIGSTOP)
 #endif
-        posix_spawnattr_setsigdefault(attrs, allSignals);
+        unsafe posix_spawnattr_setsigdefault(attrs, allSignals);
         flags |= CShort(POSIX_SPAWN_SETSIGDEF)
       }
 
@@ -145,10 +168,10 @@ func spawnExecutable(
             throw SystemError(description: "A child process cannot inherit a file handle without an associated file descriptor. \(fileABugMessage)")
           }
           if let standardFD, standardFD != fd {
-            _ = posix_spawn_file_actions_adddup2(fileActions, fd, standardFD)
+            _ = unsafe posix_spawn_file_actions_adddup2(fileActions, fd, standardFD)
           } else {
 #if os(anyAppleOS)
-            _ = posix_spawn_file_actions_addinherit_np(fileActions, fd)
+            _ = unsafe posix_spawn_file_actions_addinherit_np(fileActions, fd)
 #else
             // posix_spawn_file_actions_adddup2() will automatically clear
             // FD_CLOEXEC after forking but before execing even if the old and
@@ -156,12 +179,12 @@ func spawnExecutable(
             // Glibc ≥ 2.29, FreeBSD, OpenBSD, and Android (Bionic) and is
             // standardized in POSIX.1-2024 (see https://pubs.opengroup.org/onlinepubs/9799919799/functions/posix_spawn_file_actions_adddup2.html
             // and https://www.austingroupbugs.net/view.php?id=411).
-            _ = posix_spawn_file_actions_adddup2(fileActions, fd, fd)
+            _ = unsafe posix_spawn_file_actions_adddup2(fileActions, fd, fd)
             if let glibcVersion, _slowPath(glibcVersion < VersionNumber(2, 29)) {
               // This system is using an older version of glibc that does not
               // implement FD_CLOEXEC clearing in posix_spawn_file_actions_adddup2(),
               // so we must clear it here in the parent process.
-              try setFD_CLOEXEC(false, onFileDescriptor: fd)
+              unsafe try setFD_CLOEXEC(false, onFileDescriptor: fd)
             }
 #endif
             highestFD = max(highestFD, fd)
@@ -173,7 +196,7 @@ func spawnExecutable(
           try inherit(fileHandle!, as: standardFD)
         } else if let standardFD {
           let mode = (standardFD == STDIN_FILENO) ? O_RDONLY : O_WRONLY
-          _ = posix_spawn_file_actions_addopen(fileActions, standardFD, "/dev/null", mode, 0)
+          _ = unsafe posix_spawn_file_actions_addopen(fileActions, standardFD, "/dev/null", mode, 0)
         }
       }
 
@@ -191,14 +214,14 @@ func spawnExecutable(
 #if !SWT_NO_DYNAMIC_LINKING
       // This platform doesn't have POSIX_SPAWN_CLOEXEC_DEFAULT, but we can at
       // least close all file descriptors higher than the highest inherited one.
-      _ = _posix_spawn_file_actions_addclosefrom_np?(fileActions, highestFD + 1)
+      _ = unsafe _posix_spawn_file_actions_addclosefrom_np?(fileActions, highestFD + 1)
 #endif
 #elseif os(FreeBSD)
       // Like Linux, this platform doesn't have POSIX_SPAWN_CLOEXEC_DEFAULT.
       // Unlike Linux, all non-EOL FreeBSD versions (≥13.1) support
       // `posix_spawn_file_actions_addclosefrom_np`, and FreeBSD does not use
       // glibc nor guard symbols behind `_DEFAULT_SOURCE`.
-      _ = posix_spawn_file_actions_addclosefrom_np(fileActions, highestFD + 1)
+      _ = unsafe posix_spawn_file_actions_addclosefrom_np(fileActions, highestFD + 1)
 #elseif os(OpenBSD)
       // OpenBSD does not have posix_spawn_file_actions_addclosefrom_np().
       // However, it does have closefrom(2), which we can call from within the
@@ -220,37 +243,37 @@ func spawnExecutable(
       // parent process. This ensures that, for example, we don't accidentally
       // spawn a child process as arm64e when the test target it needs to load
       // was only built for arm64 (this is particularly relevant to exit tests).
-      if let mh = _NSGetMachExecuteHeader() {
-        var types = [mh.pointee.cputype, CPU_TYPE_ANY]
-        var subtypes = [mh.pointee.cpusubtype, CPU_SUBTYPE_ANY]
+      if let mh = unsafe _NSGetMachExecuteHeader() {
+        var types = [unsafe mh.pointee.cputype, CPU_TYPE_ANY]
+        var subtypes = [unsafe mh.pointee.cpusubtype, CPU_SUBTYPE_ANY]
         assert(types.count == subtypes.count, "CPU type list \(types) has \(types.count) entries, but CPU subtype list \(subtypes) has \(subtypes.count) entries. \(fileABugMessage)")
-        posix_spawnattr_setarchpref_np(attrs, types.count, &types, &subtypes, nil)
+        unsafe posix_spawnattr_setarchpref_np(attrs, types.count, &types, &subtypes, nil)
       }
 #endif
 
       // Set flags; make sure to keep this call below any code that might modify
       // the flags mask!
-      _ = posix_spawnattr_setflags(attrs, flags)
+      _ = unsafe posix_spawnattr_setflags(attrs, flags)
 
-      var argv: [UnsafeMutablePointer<CChar>?] = [strdup(executablePath)]
-      argv += arguments.lazy.map { strdup($0) }
-      argv.append(nil)
+      var argv: [UnsafeMutablePointer<CChar>?] = unsafe [strdup(executablePath)]
+      unsafe argv += arguments.lazy.map { unsafe strdup($0) }
+      unsafe argv.append(nil)
       defer {
-        for arg in argv {
-          free(arg)
+        unsafe argv.forEach { arg in
+          unsafe free(arg)
         }
       }
 
-      var environ: [UnsafeMutablePointer<CChar>?] = environment.map { strdup("\($0.key)=\($0.value)") }
-      environ.append(nil)
+      var environ: [UnsafeMutablePointer<CChar>?] = unsafe environment.map { unsafe strdup("\($0.key)=\($0.value)") }
+      unsafe environ.append(nil)
       defer {
-        for environ in environ {
-          free(environ)
+        unsafe environ.forEach { environ in
+          unsafe free(environ)
         }
       }
 
       var pid = pid_t()
-      let processSpawned = posix_spawn(&pid, executablePath, fileActions, attrs, argv, environ)
+      let processSpawned = unsafe posix_spawn(&pid, executablePath, fileActions, attrs, argv, environ)
       guard 0 == processSpawned else {
         throw CError(rawValue: processSpawned)
       }
@@ -260,52 +283,53 @@ func spawnExecutable(
         _ = kill(pid, SIGCONT) // ignore-unacceptable-language
       }
 #endif
-      return pid
+      return ProcessID(rawValue: pid)
     }
   }
 #elseif os(Windows)
-  return try _withStartupInfoEx(attributeCount: 1) { startupInfo in
+  return unsafe try _withStartupInfoEx(attributeCount: 1) { startupInfo in
     func inherit(_ fileHandle: borrowing FileHandle) throws(any Error) -> HANDLE? {
       try fileHandle.withUnsafeWindowsHANDLE { windowsHANDLE in
-        guard let windowsHANDLE else {
+        guard let windowsHANDLE = unsafe windowsHANDLE else {
           throw SystemError(description: "A child process cannot inherit a file handle without an associated Windows handle. \(fileABugMessage)")
         }
 
         // Ensure the file handle can be inherited by the child process.
-        guard SetHandleInformation(windowsHANDLE, DWORD(HANDLE_FLAG_INHERIT), DWORD(HANDLE_FLAG_INHERIT)) else {
+        guard unsafe SetHandleInformation(windowsHANDLE, DWORD(HANDLE_FLAG_INHERIT), DWORD(HANDLE_FLAG_INHERIT)) else {
           throw Win32Error(rawValue: GetLastError())
         }
 
-        return windowsHANDLE
+        return unsafe windowsHANDLE
       }
     }
     func inherit(_ fileHandle: borrowing FileHandle?) throws(any Error) -> HANDLE? {
       if fileHandle != nil {
-        return try inherit(fileHandle!)
+        return unsafe try inherit(fileHandle!)
       } else {
         return nil
       }
     }
 
     // Forward standard I/O streams.
-    startupInfo.pointee.StartupInfo.hStdInput = try inherit(standardInput)
-    startupInfo.pointee.StartupInfo.hStdOutput = try inherit(standardOutput)
-    startupInfo.pointee.StartupInfo.hStdError = try inherit(standardError)
-    startupInfo.pointee.StartupInfo.dwFlags |= STARTF_USESTDHANDLES
+    unsafe startupInfo.pointee.StartupInfo.hStdInput = try inherit(standardInput)
+    unsafe startupInfo.pointee.StartupInfo.hStdOutput = try inherit(standardOutput)
+    unsafe startupInfo.pointee.StartupInfo.hStdError = try inherit(standardError)
+    unsafe startupInfo.pointee.StartupInfo.dwFlags |= STARTF_USESTDHANDLES
 
     // Ensure standard I/O streams and any explicitly added file handles are
     // inherited by the child process.
-    var inheritedHandles = [HANDLE?](repeating: nil, count: additionalFileHandles.count + 3)
-    inheritedHandles[0] = startupInfo.pointee.StartupInfo.hStdInput
-    inheritedHandles[1] = startupInfo.pointee.StartupInfo.hStdOutput
-    inheritedHandles[2] = startupInfo.pointee.StartupInfo.hStdError
+    var inheritedHandles = unsafe [HANDLE?](repeating: nil, count: additionalFileHandles.count + 3)
+    unsafe inheritedHandles[0] = startupInfo.pointee.StartupInfo.hStdInput
+    unsafe inheritedHandles[1] = startupInfo.pointee.StartupInfo.hStdOutput
+    unsafe inheritedHandles[2] = startupInfo.pointee.StartupInfo.hStdError
     for i in additionalFileHandles.indices {
-      inheritedHandles[i + 3] = try inherit(additionalFileHandles[i])
+      unsafe inheritedHandles[i + 3] = try inherit(additionalFileHandles[i])
     }
-    inheritedHandles = inheritedHandles.filter { $0 != nil }
+    unsafe inheritedHandles = inheritedHandles.filter { unsafe $0 != nil }
+    var inheritedHandlesSpan = unsafe inheritedHandles.mutableSpan
 
-    return try inheritedHandles.withUnsafeMutableBufferPointer { inheritedHandles in
-      _ = UpdateProcThreadAttribute(
+    return try inheritedHandlesSpan.withUnsafeMutableBufferPointer { inheritedHandles in
+      _ = unsafe UpdateProcThreadAttribute(
         startupInfo.pointee.lpAttributeList,
         0,
         swt_PROC_THREAD_ATTRIBUTE_HANDLE_LIST(),
@@ -321,9 +345,9 @@ func spawnExecutable(
       // CreateProcessW() may modify the command line argument, so we must make
       // a mutable copy of it. (environ is also passed as a mutable raw pointer,
       // but it is not documented as actually being mutated.)
-      let commandLineCopy = commandLine.withCString(encodedAs: UTF16.self) { _wcsdup($0) }
+      let commandLineCopy = commandLine.withCString(encodedAs: UTF16.self) { unsafe _wcsdup($0) }
       defer {
-        free(commandLineCopy)
+        unsafe free(commandLineCopy)
       }
 
       // On Windows, a process holds a reference to its current working
@@ -348,11 +372,11 @@ func spawnExecutable(
       // the debugger has a chance to attach to the child.
       flags |= DWORD(CREATE_SUSPENDED)
 
-      return try environ.withCString(encodedAs: UTF16.self) { environ in
+      let processHandle = try environ.withCString(encodedAs: UTF16.self) { environ in
         try workingDirectoryPath.withCString(encodedAs: UTF16.self) { workingDirectoryPath in
-          var processInfo = PROCESS_INFORMATION()
+          var processInfo = unsafe PROCESS_INFORMATION()
 
-          guard CreateProcessW(
+          guard unsafe CreateProcessW(
             nil,
             commandLineCopy,
             nil,
@@ -369,13 +393,14 @@ func spawnExecutable(
 
           if !_startChildProcessesSuspended {
             // Resume the process.
-            _ = ResumeThread(processInfo.hThread!)
+            _ = unsafe ResumeThread(processInfo.hThread!)
           }
 
-          _ = CloseHandle(processInfo.hThread)
-          return processInfo.hProcess!
+          _ = unsafe CloseHandle(processInfo.hThread)
+          return unsafe processInfo.hProcess!
         }
       }
+      return unsafe ProcessID(rawValue: processHandle)
     }
   }
 #else
@@ -400,14 +425,16 @@ func spawnExecutable(
 ///
 /// - Throws: Whatever is thrown while creating the startup info structure or
 ///   its attribute list, or whatever is thrown by `body`.
-@diagnose(StrictMemorySafety, as: ignored)
-private func _withStartupInfoEx<R, E>(attributeCount: Int = 0, _ body: (UnsafeMutablePointer<STARTUPINFOEXW>) throws(E) -> R) throws(any Error) -> R {
+private func _withStartupInfoEx<R, E>(
+  attributeCount: Int = 0,
+  _ body: (UnsafeMutablePointer<STARTUPINFOEXW>) throws(E) -> R
+) throws(any Error) -> R where R: ~Copyable {
   // Initialize the startup info structure.
-  var startupInfo = STARTUPINFOEXW()
-  startupInfo.StartupInfo.cb = DWORD(MemoryLayout.size(ofValue: startupInfo))
+  var startupInfo = unsafe STARTUPINFOEXW()
+  unsafe startupInfo.StartupInfo.cb = DWORD(MemoryLayout.size(ofValue: startupInfo))
 
   guard attributeCount > 0 else {
-    return try body(&startupInfo)
+    return unsafe try body(&startupInfo)
   }
 
   // Initialize an attribute list of sufficient size for the specified number of
@@ -416,18 +443,18 @@ private func _withStartupInfoEx<R, E>(attributeCount: Int = 0, _ body: (UnsafeMu
   // We *should* use the alignment of C's max_align_t, but it is defined using a
   // C++ using statement on Windows and isn't imported into Swift. So, 16 it is.
   var attributeListByteCount = SIZE_T(0)
-  _ = InitializeProcThreadAttributeList(nil, DWORD(attributeCount), 0, &attributeListByteCount)
+  _ = unsafe InitializeProcThreadAttributeList(nil, DWORD(attributeCount), 0, &attributeListByteCount)
   return try withUnsafeTemporaryAllocation(byteCount: Int(attributeListByteCount), alignment: 16) { attributeList in
     let attributeList = LPPROC_THREAD_ATTRIBUTE_LIST(attributeList.baseAddress!)
-    guard InitializeProcThreadAttributeList(attributeList, DWORD(attributeCount), 0, &attributeListByteCount) else {
+    guard unsafe InitializeProcThreadAttributeList(attributeList, DWORD(attributeCount), 0, &attributeListByteCount) else {
       throw Win32Error(rawValue: GetLastError())
     }
     defer {
-      DeleteProcThreadAttributeList(attributeList)
+      unsafe DeleteProcThreadAttributeList(attributeList)
     }
-    startupInfo.lpAttributeList = attributeList
+    unsafe startupInfo.lpAttributeList = attributeList
 
-    return try body(&startupInfo)
+    return unsafe try body(&startupInfo)
   }
 }
 
@@ -493,7 +520,6 @@ private func _escapeCommandLine(_ arguments: [String]) -> String {
 /// This function is a convenience that spawns the given process and waits for
 /// it to terminate. It is primarily for use by other targets in this package
 /// such as its cross-import overlays.
-@diagnose(StrictMemorySafety, as: ignored)
 package nonisolated(nonsending) func spawnExecutableAtPathAndWait(
   _ executablePath: String,
   arguments: [String] = [],

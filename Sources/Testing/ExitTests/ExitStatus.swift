@@ -104,16 +104,14 @@ extension ExitStatus: Equatable {}
 /// relatively recently and may not be available on all targets. Checking
 /// `__GLIBC_PREREQ()` is insufficient because `_GNU_SOURCE` may not be defined
 /// at the point string.h is first included.
-@diagnose(StrictMemorySafety, as: ignored)
-private let _sigabbrev_np = symbol(named: "sigabbrev_np").map {
-  castCFunction(at: $0, to: (@convention(c) (CInt) -> UnsafePointer<CChar>?).self)
+private let _sigabbrev_np = unsafe symbol(named: "sigabbrev_np").map {
+  unsafe castCFunction(at: $0, to: (@convention(c) (CInt) -> UnsafePointer<CChar>?).self)
 }
 #endif
 
 #if SWT_NO_PROCESS_SPAWNING
 @available(*, unavailable, message: "Exit tests are not available on this platform.")
 #endif
-@diagnose(StrictMemorySafety, as: ignored)
 extension ExitStatus: CustomStringConvertible {
   /// The name of the exit code or signal, if known.
   var name: String? {
@@ -121,16 +119,16 @@ extension ExitStatus: CustomStringConvertible {
 
     switch self {
     case let .exitCode(exitCode):
-      result = swt_getExitCodeName(exitCode).flatMap(String.init(validatingCString:))
+      result = unsafe swt_getExitCodeName(exitCode).flatMap(String.init(validatingCString:))
     case let .signal(signal):
 #if os(anyAppleOS) || os(FreeBSD) || os(OpenBSD) || os(Android)
 #if !SWT_NO_SYS_SIGNAME
       // These platforms define sys_signame with a size, which is imported
       // into Swift as a tuple.
-      result = withUnsafeBytes(of: sys_signame) { sys_signame in
-        sys_signame.withMemoryRebound(to: UnsafePointer<CChar>.self) { sys_signame in
+      result = unsafe withUnsafeBytes(of: sys_signame) { sys_signame in
+        unsafe sys_signame.withMemoryRebound(to: UnsafePointer<CChar>.self) { sys_signame in
           if signal > 0 && signal < sys_signame.count {
-            return String(validatingCString: sys_signame[Int(signal)])
+            return unsafe String(validatingCString: sys_signame[Int(signal)])
               .map { "SIG\($0.uppercasedASCII())" }
           }
           return nil
@@ -139,7 +137,7 @@ extension ExitStatus: CustomStringConvertible {
 #endif
 #elseif os(Linux)
 #if !SWT_NO_DYNAMIC_LINKING
-      result = _sigabbrev_np?(signal)
+      result = unsafe _sigabbrev_np?(signal)
         .flatMap(String.init(validatingCString:))
         .map { "SIG\($0)" }
 #endif
