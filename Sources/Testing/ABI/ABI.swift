@@ -363,6 +363,7 @@ private enum _MetadataKey: String, Sendable, CaseIterable {
 @c
 @usableFromInline
 @unsafe
+@diagnose(StrictMemorySafety, as: ignored)
 func _swift_testing_copyMetadataValue(_ key: UnsafePointer<CChar>, _ reserved: UInt) -> UnsafeMutablePointer<CChar>? {
   func copyJSON(for value: some JSON.Encodable) -> UnsafeMutablePointer<CChar>? {
     try? JSON.withEncoding(of: value) { json in
@@ -398,6 +399,7 @@ func _swift_testing_copyMetadataValue(_ key: UnsafePointer<CChar>, _ reserved: U
 // MARK: - Deprecated
 
 #if !SWT_NO_ABI_JSON_SCHEMA && !SWT_NO_CODABLE
+@diagnose(StrictMemorySafety, as: ignored)
 extension ABI {
   @available(*, deprecated, message: "Pass an instance of 'Span<UInt8>' instead of 'UnsafeRawBufferPointer'.")
   @unsafe public static func decodeEvent(fromRecordJSON recordJSON: UnsafeRawBufferPointer, in context: inout ABI.Context) -> (event: Event, context: Event.Context)? {
@@ -405,6 +407,7 @@ extension ABI {
   }
 }
 
+@diagnose(StrictMemorySafety, as: ignored)
 extension ABI.Version {
   @available(*, deprecated, message: "Pass an instance of 'Span<UInt8>' instead of 'UnsafeRawBufferPointer'.")
   @unsafe public static func decodeEvent(fromRecordJSON recordJSON: UnsafeRawBufferPointer, in context: inout ABI.Context) -> (event: Event, context: Event.Context)? {

@@ -247,6 +247,7 @@ extension ArraySlice<UInt8>: Attachable {
 ///   @Available(Swift, introduced: 6.2)
 ///   @Available(Xcode, introduced: 26.0)
 /// }
+@diagnose(StrictMemorySafety, as: ignored)
 extension String: Attachable {
   /// @Metadata {
   ///   @Available(Swift, introduced: 6.2)
@@ -264,6 +265,7 @@ extension String: Attachable {
 ///   @Available(Swift, introduced: 6.2)
 ///   @Available(Xcode, introduced: 26.0)
 /// }
+@diagnose(StrictMemorySafety, as: ignored)
 extension Substring: Attachable {
   /// @Metadata {
   ///   @Available(Swift, introduced: 6.2)

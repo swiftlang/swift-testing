@@ -273,6 +273,7 @@ extension Configuration.TestFilter {
   }
 }
 
+@diagnose(StrictMemorySafety, as: ignored)
 extension Configuration.TestFilter.Kind {
   /// An operation which implements the filtering logic for this test filter
   /// kind.

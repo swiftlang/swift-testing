@@ -22,6 +22,7 @@ private import _TestingInternals
 @_spi(Experimental) @_spi(ForToolsIntegrationOnly)
 public enum Interop: Sendable {}
 
+@diagnose(StrictMemorySafety, as: ignored)
 extension Interop {
   public enum Mode: String, Sendable, CaseIterable {
     /// The interop feature is not active.
@@ -70,6 +71,7 @@ extension Interop.Mode {
   }()
 }
 
+@diagnose(StrictMemorySafety, as: ignored)
 extension Event {
   /// Attempt to handle an event encoded as JSON as if it had been generated in
   /// the current testing context.

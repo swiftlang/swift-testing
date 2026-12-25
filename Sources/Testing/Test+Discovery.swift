@@ -11,6 +11,7 @@
 @_spi(Experimental) @_spi(ForToolsIntegrationOnly) private import _TestDiscovery
 private import _TestingInternals
 
+@diagnose(StrictMemorySafety, as: ignored)
 extension Test {
   /// A type that encapsulates test content records that produce instances of
   /// ``Test``.

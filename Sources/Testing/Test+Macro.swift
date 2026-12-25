@@ -549,6 +549,7 @@ extension Test {
 
 #if !hasFeature(Embedded)
 /// The `XCTest.XCTest` Objective-C class.
+@diagnose(StrictMemorySafety, as: ignored)
 let xcTestClass: AnyClass? = {
 #if _runtime(_ObjC)
   objc_getClass("XCTest") as? AnyClass

@@ -16,6 +16,7 @@ private import Synchronization
 
 /// A type representing a backtrace or stack trace.
 @_spi(ForToolsIntegrationOnly)
+@diagnose(StrictMemorySafety, as: ignored)
 public struct Backtrace: Sendable {
   /// A type describing an address in a backtrace.
   ///
@@ -127,6 +128,7 @@ extension Backtrace: Codable {
 // MARK: - Backtraces for thrown errors
 
 #if !hasFeature(Embedded)
+@diagnose(StrictMemorySafety, as: ignored)
 extension Backtrace {
   // MARK: - Error cache keys
 
@@ -173,7 +175,16 @@ extension Backtrace {
     ///   because doing so will cause Swift-native errors to be unboxed into
     ///   existential containers with different addresses.
     init(_ error: any Error) {
-      self.init(unsafeBitCast(error as any Error, to: UnsafeMutableRawPointer.self))
+      unsafe self.init(unsafeBitCast(error as any Error, to: UnsafeMutableRawPointer.self))
+    }
+
+    // WORKAROUND: https://github.com/swiftlang/swift/issues/95740
+    static func ==(lhs: Self, rhs: Self) -> Bool {
+      lhs._rawValue == rhs._rawValue
+    }
+
+    func hash(into hasher: inout Hasher) {
+      hasher.combine(_rawValue)
     }
   }
 

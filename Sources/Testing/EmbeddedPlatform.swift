@@ -27,6 +27,7 @@ internal import _TestingInternals
 /// transcript of a test run. This function abstracts away the destination of
 /// console output which differs between non-Embedded Swift and Embedded Swift
 /// builds.
+@diagnose(StrictMemorySafety, as: ignored)
 @inline(always) func writeToConsole(_ string: String, useStandardOutputIfAvailable: Bool = false) {
   if string.isEmpty {
     return
@@ -54,6 +55,7 @@ internal import _TestingInternals
 // MARK: - JSON output
 
 #if !SWT_NO_ABI_JSON_SCHEMA && (!SWT_NO_FILE_IO || hasFeature(Embedded))
+@diagnose(StrictMemorySafety, as: ignored)
 extension JSON {
   /// A type that manages writing JSON to some destination (typically a file).
   ///
