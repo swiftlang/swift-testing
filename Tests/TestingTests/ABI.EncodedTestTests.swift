@@ -63,6 +63,7 @@
       "Module.`foo.swift:1:1`/`test foo.swift:1:1`()/FooTests.swift:1:10",
       ["`foo.swift:1:1`"], "`test foo.swift:1:1`()"
     ),
+    ("Module.`Foo Tests\u{007F}`/`test \u{0019} foo`()/FooTests.swift:1:10", ["`Foo Tests\u{007F}`"], "`test \u{0019} foo`()"),
   ]) func `Handles raw identifiers`(
     id: String, components: [Substring], function: Substring
   ) throws {
