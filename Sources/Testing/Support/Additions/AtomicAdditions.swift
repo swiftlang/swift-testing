@@ -31,19 +31,18 @@ internal import Synchronization
 ///
 /// - ``Allocated``
 /// - ``Mutex``
-@diagnose(StrictMemorySafety, as: ignored)
-struct Atomic<Value>: ~Copyable {
+@safe struct Atomic<Value>: ~Copyable {
   /// Storage for the underlying atomic value.
   private nonisolated(unsafe) var _address: UnsafeMutablePointer<Value>
 
   init(_ value: consuming sending Value) {
-    _address = .allocate(capacity: 1)
-    _address.initialize(to: value)
+    unsafe _address = .allocate(capacity: 1)
+    unsafe _address.initialize(to: value)
   }
 
   deinit {
-    _address.deinitialize(count: 1)
-    _address.deallocate()
+    unsafe _address.deinitialize(count: 1)
+    unsafe _address.deallocate()
   }
 
   /// The orderings supported by this type.
@@ -59,57 +58,54 @@ extension Atomic: Sendable where Value: Sendable {}
 
 // MARK: - Atomic<Bool>
 
-@diagnose(StrictMemorySafety, as: ignored)
 extension Atomic where Value == Bool {
   func load(ordering: Ordering) -> Value {
-    swt_atomicLoad(_address)
+    unsafe swt_atomicLoad(_address)
   }
 
   func store(_ desired: consuming Value, ordering: Ordering) {
-    swt_atomicStore(_address, desired)
+    unsafe swt_atomicStore(_address, desired)
   }
 
   func compareExchange(expected: consuming Value, desired: consuming Value) -> (exchanged: Bool, original: Value) {
     var expected = expected
-    let exchanged = swt_atomicCompareExchange(_address, &expected, desired)
+    let exchanged = unsafe swt_atomicCompareExchange(_address, &expected, desired)
     return (exchanged, expected)
   }
 }
 
 // MARK: - Atomic<CInt>
 
-@diagnose(StrictMemorySafety, as: ignored)
 extension Atomic where Value == CInt {
   func load(ordering: Ordering) -> Value {
-    return swt_atomicLoad(_address)
+    return unsafe swt_atomicLoad(_address)
   }
 
   func store(_ desired: consuming Value, ordering: Ordering) {
-    swt_atomicStore(_address, desired)
+    unsafe swt_atomicStore(_address, desired)
   }
 
   func compareExchange(expected: consuming Value, desired: consuming Value, ordering: Ordering) -> (exchanged: Bool, original: Value) {
     var expected = expected
-    let exchanged = swt_atomicCompareExchange(_address, &expected, desired)
+    let exchanged = unsafe swt_atomicCompareExchange(_address, &expected, desired)
     return (exchanged, expected)
   }
 }
 
 // MARK: - Atomic<Int>
 
-@diagnose(StrictMemorySafety, as: ignored)
 extension Atomic where Value == Int {
   func load(ordering: Ordering) -> Value {
-    swt_atomicLoad(_address)
+    unsafe swt_atomicLoad(_address)
   }
 
   func store(_ desired: consuming Value, ordering: Ordering) {
-    swt_atomicStore(_address, desired)
+    unsafe swt_atomicStore(_address, desired)
   }
 
   func compareExchange(expected: consuming Value, desired: consuming Value, ordering: Ordering) -> (exchanged: Bool, original: Value) {
     var expected = expected
-    let exchanged = swt_atomicCompareExchange(_address, &expected, desired)
+    let exchanged = unsafe swt_atomicCompareExchange(_address, &expected, desired)
     return (exchanged, expected)
   }
 
