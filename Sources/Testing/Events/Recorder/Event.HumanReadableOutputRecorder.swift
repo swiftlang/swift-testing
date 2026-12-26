@@ -93,6 +93,76 @@ extension Event {
 
       /// Data tracked on a per-test basis.
       var testData = Graph<TestDataKey, TestData?>()
+
+      /// A key describing a test's unqualified human-readable name for
+      /// disambiguation.
+      struct TestNameKey: Hashable {
+        /// Whether or not the test represents a suite.
+        var isSuite: Bool
+
+        /// Whether or not the name was formatted for verbose output.
+        var isVerbose: Bool
+
+        /// The unqualified human-readable name of the test.
+        var baseName: String
+      }
+
+      /// The distinct enclosing suite paths discovered for each test name.
+      var enclosingSuitesByTestName = [TestNameKey: Set<[String]>]()
+
+      /// Record a discovered test so ambiguous names can be qualified by suite.
+      ///
+      /// - Parameters:
+      ///   - test: The discovered test.
+      mutating func recordDiscoveredTest(_ test: Test) {
+        let enclosingSuites = Array(test.id.nameComponents.dropLast())
+        let defaultName = test.humanReadableName(withVerbosity: 0)
+        enclosingSuitesByTestName[TestNameKey(isSuite: test.isSuite, isVerbose: false, baseName: defaultName), default: []]
+          .insert(enclosingSuites)
+        let verboseName = test.humanReadableName(withVerbosity: 1)
+        enclosingSuitesByTestName[TestNameKey(isSuite: test.isSuite, isVerbose: true, baseName: verboseName), default: []]
+          .insert(enclosingSuites)
+      }
+
+      /// Get the human-readable name for a test, qualifying by suite if needed.
+      ///
+      /// - Parameters:
+      ///   - test: The test to describe.
+      ///   - verbosity: The verbosity with which to describe `test`.
+      ///
+      /// - Returns: The human-readable name of `test`, with the minimal
+      ///   enclosing suite path appended if another discovered test in a
+      ///   different suite shares the same unqualified name.
+      func humanReadableName(for test: Test, verbosity: Int) -> String {
+        let baseName = test.humanReadableName(withVerbosity: verbosity)
+        let key = TestNameKey(isSuite: test.isSuite, isVerbose: verbosity > 0, baseName: baseName)
+        guard let collidingSuitePaths = enclosingSuitesByTestName[key],
+              collidingSuitePaths.count > 1 else {
+          return baseName
+        }
+
+        let enclosingSuites = Array(test.id.nameComponents.dropLast())
+        guard !enclosingSuites.isEmpty else {
+          return baseName
+        }
+
+        // Find the shortest suffix of enclosing suites that distinguishes this
+        // test from every other discovered suite path sharing the same name.
+        var suffixLength = 1
+        while suffixLength < enclosingSuites.count {
+          let suffix = enclosingSuites.suffix(suffixLength)
+          let isAmbiguous = collidingSuitePaths.contains { otherPath in
+            otherPath != enclosingSuites && otherPath.suffix(suffixLength).elementsEqual(suffix)
+          }
+          if !isAmbiguous {
+            break
+          }
+          suffixLength += 1
+        }
+
+        let suiteQualification = enclosingSuites.suffix(suffixLength).joined(separator: ".")
+        return "\(baseName) in suite \(suiteQualification)"
+      }
     }
 
     /// This event recorder's mutable context about events it has received,
@@ -208,30 +278,15 @@ extension Test {
   ///   - verbosity: The verbosity with which to describe this test.
   ///
   /// - Returns: The name of this test, suitable for display to the user.
-  ///
-  /// If this test is contained in a suite, the name of that suite is included
-  /// so that tests with the same name in different suites can be told apart.
-  /// If `verbosity` is greater than `0`, the test's full ID is used instead.
   func humanReadableName(withVerbosity verbosity: Int = 0) -> String {
-    if verbosity > 0 {
-      if let displayName {
-        return #""\#(displayName)" (aka '\#(id)')"#
-      }
-      return String(describing: id)
-    }
-
-    let baseName = if let displayName {
+    switch displayName {
+    case let .some(displayName) where verbosity > 0:
+      #""\#(displayName)" (aka '\#(name)')"#
+    case let .some(displayName):
       #""\#(displayName)""#
-    } else {
+    default:
       name
     }
-
-    let enclosingSuiteComponents = id.nameComponents.dropLast()
-    if !enclosingSuiteComponents.isEmpty {
-      return "\(baseName) in suite \(enclosingSuiteComponents.joined(separator: "."))"
-    }
-
-    return baseName
   }
 }
 
@@ -312,13 +367,17 @@ extension Event.HumanReadableOutputRecorder {
     let test = eventContext.test
     let testCase = eventContext.testCase
     let keyPath = eventContext.keyPath
-    let testName = test?.humanReadableName(withVerbosity: verbosity) ?? "«unknown»"
     let instant = event.instant
 
     // First, make any updates to the context/state associated with this
     // recorder.
     let context = _context.value.withLock { context in
       switch event.kind {
+      case .testDiscovered:
+        if let test {
+          context.recordDiscoveredTest(test)
+        }
+
       case .runStarted:
         context.runStartInstant = instant
 
@@ -385,6 +444,10 @@ extension Event.HumanReadableOutputRecorder {
     // A helper function for displaying test durations.
     func descriptionOfDuration(from start: Test.Clock.Instant, to end: Test.Clock.Instant) -> String {
       String(describing: TimeValue(rawValue: start.duration(to: end)))
+    }
+
+    var testName: String {
+      test.map { context.humanReadableName(for: $0, verbosity: verbosity) } ?? "«unknown»"
     }
 
     func testStartedMessage(for test: Test) -> String {
