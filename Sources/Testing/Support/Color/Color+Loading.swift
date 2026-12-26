@@ -34,7 +34,8 @@ private var _homeDirectoryPath: String? {
 private var _appDataDirectoryPath: String? {
   var appDataDirectoryPath: PWSTR? = nil
   var FOLDERID_LocalAppData = FOLDERID_LocalAppData
-  if unsafe S_OK == SHGetKnownFolderPath(&FOLDERID_LocalAppData, 0, nil, &appDataDirectoryPath), let appDataDirectoryPath {
+  if unsafe S_OK == SHGetKnownFolderPath(&FOLDERID_LocalAppData, 0, nil, &appDataDirectoryPath),
+     let appDataDirectoryPath = unsafe appDataDirectoryPath {
     defer {
       unsafe CoTaskMemFree(appDataDirectoryPath)
     }
