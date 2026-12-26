@@ -749,6 +749,88 @@ struct EventRecorderTests {
     #expect(actualComments.starts(with: expectedComments))
   }
 
+  private func _recordMessages(for suiteTypes: [Any.Type], verbosity: Int = 0) async -> [String] {
+    let recorder = Event.HumanReadableOutputRecorder()
+    let messages = Mutex<[String]>([])
+    var configuration = Configuration()
+    configuration.verbosity = verbosity
+    configuration.setTestFilter(toInclude: suiteTypes.map(Test.ID.init(type:)), includeHiddenTests: true)
+    configuration.eventHandler = { event, context in
+      let strings = recorder.record(event, in: context).map(\.stringValue)
+      messages.withLock { $0 += strings }
+    }
+    await Runner(configuration: configuration).run()
+    return messages.rawValue
+  }
+
+  @Test("Same-named tests in different suites are disambiguated only when needed")
+  func disambiguateSameNamedTestsInDifferentSuites() async throws {
+    let singleSuiteStrings = await _recordMessages(for: [FirstSuiteWithSharedNames.self])
+    #expect(singleSuiteStrings.contains("Test sharedTest() started."))
+    #expect(singleSuiteStrings.contains("Test uniqueInFirstSuite() started."))
+    #expect(!singleSuiteStrings.contains { $0.contains(" in suite ") })
+
+    let strings = await _recordMessages(for: [FirstSuiteWithSharedNames.self, SecondSuiteWithSharedNames.self])
+    #expect(strings.contains("Suite FirstSuiteWithSharedNames started."))
+    #expect(strings.contains("Suite SecondSuiteWithSharedNames started."))
+    #expect(strings.contains("Test uniqueInFirstSuite() started."))
+    #expect(strings.contains(#"Test "Unique Display Name" started."#))
+    #expect(!strings.contains { $0.contains("uniqueInFirstSuite() in suite") })
+    #expect(!strings.contains { $0.contains(#""Unique Display Name" in suite"#) })
+
+    #expect(strings.contains("Test sharedTest() in suite FirstSuiteWithSharedNames started."))
+    #expect(strings.contains("Test sharedTest() in suite SecondSuiteWithSharedNames started."))
+    #expect(strings.contains { $0.hasPrefix("Test sharedTest() in suite FirstSuiteWithSharedNames passed after ") })
+    #expect(strings.contains { $0.hasPrefix("Test sharedTest() in suite SecondSuiteWithSharedNames passed after ") })
+    #expect(strings.contains { $0.hasPrefix("Test sharedFailingTest() in suite FirstSuiteWithSharedNames recorded an issue ") })
+    #expect(strings.contains { $0.hasPrefix("Test sharedFailingTest() in suite SecondSuiteWithSharedNames recorded an issue ") })
+    #expect(strings.contains { $0.hasPrefix("Test sharedFailingTest() in suite FirstSuiteWithSharedNames failed after ") })
+    #expect(strings.contains { $0.hasPrefix("Test sharedFailingTest() in suite SecondSuiteWithSharedNames failed after ") })
+    #expect(strings.contains(#"Test "Shared Display Name" in suite FirstSuiteWithSharedNames started."#))
+    #expect(strings.contains(#"Test "Shared Display Name" in suite SecondSuiteWithSharedNames started."#))
+    #expect(strings.contains(#"Test "Shared Display Different Func" in suite FirstSuiteWithSharedNames started."#))
+    #expect(strings.contains(#"Test "Shared Display Different Func" in suite SecondSuiteWithSharedNames started."#))
+  }
+
+  @Test("Nested suites use the minimal enclosing suite path for disambiguation")
+  func disambiguateNestedSuitesMinimally() async throws {
+    let strings = await _recordMessages(for: [FirstOuterSuiteForDisambiguation.self, SecondOuterSuiteForDisambiguation.self])
+    #expect(strings.contains("Suite FirstOuterSuiteForDisambiguation started."))
+    #expect(strings.contains("Suite SecondOuterSuiteForDisambiguation started."))
+    #expect(strings.contains("Suite SharedInnerSuite in suite FirstOuterSuiteForDisambiguation started."))
+    #expect(strings.contains("Suite SharedInnerSuite in suite SecondOuterSuiteForDisambiguation started."))
+    #expect(strings.contains("Suite DistinctFirstInner started."))
+    #expect(strings.contains("Suite DistinctSecondInner started."))
+    #expect(strings.contains("Test nestedSharedTest() in suite FirstOuterSuiteForDisambiguation.SharedInnerSuite started."))
+    #expect(strings.contains("Test nestedSharedTest() in suite SecondOuterSuiteForDisambiguation.SharedInnerSuite started."))
+    #expect(strings.contains("Test onlyInFirstInner() started."))
+    #expect(strings.contains("Test distinctInnerSharedTest() in suite DistinctFirstInner started."))
+    #expect(strings.contains("Test distinctInnerSharedTest() in suite DistinctSecondInner started."))
+  }
+
+  @Test("Verbose output keeps human-readable names and disambiguates collisions")
+  func verboseOutputDisambiguatesWithoutRawTestIDs() async throws {
+    let strings = await _recordMessages(for: [FirstSuiteWithSharedNames.self, SecondSuiteWithSharedNames.self], verbosity: 1)
+    let firstSharedTest = try #require(await testFunction(named: "sharedTest()", in: FirstSuiteWithSharedNames.self))
+
+    #expect(strings.contains("Test uniqueInFirstSuite() started."))
+    #expect(strings.contains(#"Test "Unique Display Name" (aka 'uniqueInSecondSuite()') started."#))
+    #expect(strings.contains(#"Test "Shared Display Different Func" (aka 'firstDistinctFunc()') started."#))
+    #expect(strings.contains(#"Test "Shared Display Different Func" (aka 'secondDistinctFunc()') started."#))
+    #expect(strings.contains(#"Test "Shared Display Name" (aka 'namedSharedTest()') in suite FirstSuiteWithSharedNames started."#))
+    #expect(strings.contains(#"Test "Shared Display Name" (aka 'namedSharedTest()') in suite SecondSuiteWithSharedNames started."#))
+    #expect(strings.contains("Test sharedTest() in suite FirstSuiteWithSharedNames started."))
+    #expect(strings.contains("Test sharedTest() in suite SecondSuiteWithSharedNames started."))
+    #expect(!strings.contains { $0.contains(String(describing: firstSharedTest.id)) })
+  }
+
+  @Test("Quiet output still disambiguates colliding tests when recording an issue")
+  func quietOutputDisambiguatesCollidingIssues() async throws {
+    let strings = await _recordMessages(for: [FirstSuiteWithSharedNames.self, SecondSuiteWithSharedNames.self], verbosity: -1)
+    #expect(strings.contains { $0.hasPrefix("Test sharedFailingTest() in suite FirstSuiteWithSharedNames recorded an issue ") })
+    #expect(strings.contains { $0.hasPrefix("Test sharedFailingTest() in suite SecondSuiteWithSharedNames recorded an issue ") })
+  }
+
 #if !SWT_NO_ABI_JSON_SCHEMA
   @Test("HumanReadableOutputRecorder with encoded events")
   func encodedEvents() async throws {
@@ -793,6 +875,36 @@ struct EventRecorderTests {
     for (message, expectedMessage) in zip(messages, expectedMessages) {
       #expect(message.stringValue.contains(expectedMessage))
     }
+  }
+
+  @Test("HumanReadableOutputRecorder disambiguates colliding tests from JSON record stream")
+  func encodedRecordStreamDisambiguatesCollidingTests() async throws {
+    let recordLines = Mutex<[[UInt8]]>([])
+    var configuration = Configuration()
+    configuration.setTestFilter(
+      toInclude: [Test.ID(type: FirstSuiteWithSharedNames.self), Test.ID(type: SecondSuiteWithSharedNames.self)],
+      includeHiddenTests: true
+    )
+    configuration.eventHandler = ABI.CurrentVersion.eventHandler(encodeAsJSONLines: true) { recordJSON in
+      recordLines.withLock { $0.append(Array(recordJSON)) }
+    }
+    await Runner(configuration: configuration).run()
+
+    var abiContext = ABI.Context()
+    let recorder = Event.HumanReadableOutputRecorder()
+    var strings = [String]()
+    for line in recordLines.rawValue {
+      let decoded = line.withUnsafeBytes { bytes in
+        ABI.decodeEvent(fromRecordJSON: bytes, in: &abiContext)
+      }
+      if let (event, eventContext) = decoded {
+        strings += recorder.record(event, in: eventContext).map(\.stringValue)
+      }
+    }
+
+    #expect(strings.contains("Test uniqueInFirstSuite() started."))
+    #expect(strings.contains("Test sharedTest() in suite FirstSuiteWithSharedNames started."))
+    #expect(strings.contains("Test sharedTest() in suite SecondSuiteWithSharedNames started."))
   }
 #endif
 }
@@ -971,5 +1083,40 @@ struct EventRecorderTests {
       struct TheError: Error {}
       throw TheError()
     }
+  }
+}
+
+@Suite(.hidden) struct FirstSuiteWithSharedNames {
+  @Test(.hidden) func uniqueInFirstSuite() {}
+  @Test(.hidden) func sharedTest() {}
+  @Test("Shared Display Name", .hidden) func namedSharedTest() {}
+  @Test("Shared Display Different Func", .hidden) func firstDistinctFunc() {}
+  @Test(.hidden) func sharedFailingTest() { Issue.record("Failure in first suite") }
+}
+
+@Suite(.hidden) struct SecondSuiteWithSharedNames {
+  @Test("Unique Display Name", .hidden) func uniqueInSecondSuite() {}
+  @Test(.hidden) func sharedTest() {}
+  @Test("Shared Display Name", .hidden) func namedSharedTest() {}
+  @Test("Shared Display Different Func", .hidden) func secondDistinctFunc() {}
+  @Test(.hidden) func sharedFailingTest() { Issue.record("Failure in second suite") }
+}
+
+@Suite(.hidden) struct FirstOuterSuiteForDisambiguation {
+  @Suite(.hidden) struct SharedInnerSuite {
+    @Test(.hidden) func nestedSharedTest() {}
+    @Test(.hidden) func onlyInFirstInner() {}
+  }
+  @Suite(.hidden) struct DistinctFirstInner {
+    @Test(.hidden) func distinctInnerSharedTest() {}
+  }
+}
+
+@Suite(.hidden) struct SecondOuterSuiteForDisambiguation {
+  @Suite(.hidden) struct SharedInnerSuite {
+    @Test(.hidden) func nestedSharedTest() {}
+  }
+  @Suite(.hidden) struct DistinctSecondInner {
+    @Test(.hidden) func distinctInnerSharedTest() {}
   }
 }
