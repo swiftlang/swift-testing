@@ -14,6 +14,7 @@
 #endif
 public final class _AttachableImageWrapper<Image>: Sendable where Image: AttachableAsImage {
   /// The underlying image.
+  @safe
   public nonisolated(unsafe) let wrappedValue: Image
 
   /// The image format to use when encoding the represented image.

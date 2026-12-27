@@ -17,7 +17,7 @@ private import UniformTypeIdentifiers
 ///   @Available(Swift, introduced: 6.3)
 ///   @Available(Xcode, introduced: 26.4)
 /// }
-extension _AttachableImageWrapper: Attachable, @unsafe AttachableWrapper where Image: AttachableAsImage {
+extension _AttachableImageWrapper: Attachable, AttachableWrapper where Image: AttachableAsImage {
   /// Get the image format to use when encoding an image, substituting a
   /// concrete type for `UTType.image` in particular.
   ///

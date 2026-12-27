@@ -96,6 +96,7 @@ public protocol AttachableAsImage {
   ///
   /// This function is not part of the public interface of the testing library.
   /// It may be removed in a future update.
+  @unsafe
   func _copyAttachableValue() -> Self
 
   /// Manually deinitialize any resources associated with this image.
@@ -108,6 +109,7 @@ public protocol AttachableAsImage {
   ///
   /// This function is not part of the public interface of the testing library.
   /// It may be removed in a future update.
+  @unsafe
   func _deinitializeAttachableValue()
 }
 
@@ -116,9 +118,11 @@ public protocol AttachableAsImage {
 #endif
 @available(_uttypesAPI, *) // For DocC
 extension AttachableAsImage {
+  @safe
   public func _copyAttachableValue() -> Self {
     self
   }
 
+  @safe
   public func _deinitializeAttachableValue() {}
 }
