@@ -400,7 +400,7 @@ struct SwiftPMTests {
     let tempDirPath = try temporaryDirectory()
     let temporaryFilePath = appendPathComponent("\(UInt64.random(in: 0 ..< .max))", to: tempDirPath)
     defer {
-      _ = remove(temporaryFilePath)
+      _ = unsafe remove(temporaryFilePath)
     }
     do {
       let configuration = try configurationForEntryPoint(withArguments: ["PATH", "--xunit-output", temporaryFilePath])
@@ -425,7 +425,7 @@ struct SwiftPMTests {
       let tempDirPath = try temporaryDirectory()
       let attachmentsPath = appendPathComponent("swt_attachments_\(UInt64.random(in: 0 ..< .max))", to: tempDirPath)
       defer {
-        _ = remove(attachmentsPath)
+        _ = unsafe remove(attachmentsPath)
       }
       #expect(!fileExists(atPath: attachmentsPath))
       let configuration = try configurationForEntryPoint(withArguments: ["PATH", argumentName, attachmentsPath])
@@ -446,7 +446,7 @@ struct SwiftPMTests {
         Issue.record("Test setup failure.  Could not create file at \(attachmentPath).")
       }
       defer {
-        _ = remove(attachmentPath)
+        _ = unsafe remove(attachmentPath)
       }
       #expect(throws: (any Error).self, "Attachment path is: \(attachmentPath)") {
         _ = try configurationForEntryPoint(withArguments: ["PATH", "--attachments-path", attachmentPath])
@@ -474,7 +474,7 @@ struct SwiftPMTests {
     let tempDirPath = try temporaryDirectory()
     let temporaryFilePath = appendPathComponent("\(UInt64.random(in: 0 ..< .max))", to: tempDirPath)
     defer {
-      _ = remove(temporaryFilePath)
+      _ = unsafe remove(temporaryFilePath)
     }
     do {
       let fileHandle = try Testing.FileHandle(forWritingAtPath: temporaryFilePath)
@@ -572,7 +572,7 @@ struct SwiftPMTests {
     let tempDirPath = try temporaryDirectory()
     let temporaryFilePath = appendPathComponent("\(UInt64.random(in: 0 ..< .max))", to: tempDirPath)
     defer {
-      _ = remove(temporaryFilePath)
+      _ = unsafe remove(temporaryFilePath)
     }
 
     do {
@@ -621,7 +621,7 @@ struct SwiftPMTests {
     let tempDirPath = try temporaryDirectory()
     let temporaryFilePath = appendPathComponent("\(UInt64.random(in: 0 ..< .max))", to: tempDirPath)
     defer {
-      _ = remove(temporaryFilePath)
+      _ = unsafe remove(temporaryFilePath)
     }
     let testTimeLimit = 3
     let expectedArgs = ["argument1", "argument2"]
@@ -711,7 +711,7 @@ struct SwiftPMTests {
   func getVersionFromRecordJSON() throws {
     var json = #"{ "kind": "test", "version": "1.2.3", "payload": {} }"#
     let versionNumber = try json.withUTF8 { json in
-      try ABI.VersionNumber(fromRecordJSON: json.span)
+      try ABI.VersionNumber(fromRecordJSON: unsafe json.span)
     }
     #expect(versionNumber == ABI.VersionNumber(1, 2, 3))
   }

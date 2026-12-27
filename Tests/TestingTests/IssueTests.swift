@@ -158,6 +158,38 @@ final class IssueTests: XCTestCase {
     await fulfillment(of: [expectationFailed], timeout: 0.0)
   }
 
+  func testUnsafeExpressionsStillCaptureValues() async throws {
+    let expectationFailed = expectation(description: "Expectation failed")
+
+    var configuration = Configuration()
+    configuration.eventHandler = { event, _ in
+      guard case let .issueRecorded(issue) = event.kind else {
+        return
+      }
+      if case let .expectationFailed(expectation) = issue.kind {
+        expectationFailed.fulfill()
+        let equalsExpr = expectation.evaluatedExpression
+        XCTAssertEqual(equalsExpr.subexpressions.count, 2)
+        let lhs = equalsExpr.subexpressions[0]
+        let rhs = equalsExpr.subexpressions[1]
+        XCTAssertEqual(lhs.sourceCode, "f()")
+        XCTAssertEqual(rhs.sourceCode, "g()")
+        XCTAssertEqual(lhs.runtimeValue?.typeInfo, TypeInfo(describing: Int.self))
+        XCTAssertEqual(rhs.runtimeValue?.typeInfo, TypeInfo(describing: Int.self))
+        XCTAssertEqual(lhs.runtimeValue?.description, "1")
+        XCTAssertEqual(rhs.runtimeValue?.description, "2")
+      }
+    }
+
+    await Test {
+      @unsafe func f() -> Int { 1 }
+      @unsafe func g() -> Int { 2 }
+      #expect(unsafe f() == g())
+    }.run(configuration: configuration)
+
+    await fulfillment(of: [expectationFailed], timeout: 0.0)
+  }
+
   struct TypeWithMemberFunctions {
     static func f(_ x: Int) -> Bool { false }
     static func g(label x: Int) -> Bool { false }

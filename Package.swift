@@ -224,8 +224,7 @@ let package = Package(
       dependencies: [
         "Testing",
       ],
-      path: "Tests/_MemorySafeTestingTests",
-      swiftSettings: [.strictMemorySafety(),]
+      path: "Tests/_MemorySafeTestingTests"
     ),
 
     .macro(
@@ -477,10 +476,8 @@ extension Array where Element == PackageDescription.SwiftSetting {
 
 #if os(anyAppleOS) || compiler(>=6.5) // WORKAROUND: compiler crash on 6.4
     // Enable Strict Memory Safety in all non-test targets.
-    if !target.isTest {
-      result.append(.strictMemorySafety())
-      result.append(.treatWarning("StrictMemorySafety", as: .error))
-    }
+    result.append(.strictMemorySafety())
+    result.append(.treatWarning("StrictMemorySafety", as: .error))
 #endif
 
     // treatWarning(..., as: .warning) cannot be used in packages which are

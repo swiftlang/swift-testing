@@ -88,7 +88,7 @@
   @Test func `Cancelling a test by cancelling its task (throwing)`() async {
     await testCancellation(testCancelled: 1, testCaseCancelled: 1) { configuration in
       await Test {
-        withUnsafeCurrentTask { $0?.cancel() }
+        unsafe withUnsafeCurrentTask { unsafe $0?.cancel() }
         try Task.checkCancellation()
       }.run(configuration: configuration)
     }
@@ -97,7 +97,7 @@
   @Test func `Cancelling a test by cancelling its task (returning)`() async {
     await testCancellation(testCancelled: 1, testCaseCancelled: 1) { configuration in
       await Test {
-        withUnsafeCurrentTask { $0?.cancel() }
+        unsafe withUnsafeCurrentTask { unsafe $0?.cancel() }
       }.run(configuration: configuration)
     }
   }
@@ -166,7 +166,7 @@
     await testCancellation(testCancelled: 0, testCaseCancelled: 0) { configuration in
       await Test {
         await #expect(processExitsWith: .success) {
-          withUnsafeCurrentTask { $0?.cancel() }
+          unsafe withUnsafeCurrentTask { unsafe $0?.cancel() }
         }
         #expect(!Task.isCancelled)
         try Task.checkCancellation()
@@ -217,7 +217,7 @@ struct CancelledTrait: TestTrait {
       throw CancellationError()
     }
     if cancelsTask {
-      withUnsafeCurrentTask { $0?.cancel() }
+      unsafe withUnsafeCurrentTask { unsafe $0?.cancel() }
       try Task.checkCancellation()
     }
     try Test.cancel("Cancelled from trait")
@@ -226,7 +226,7 @@ struct CancelledTrait: TestTrait {
 
 func cancelledTestCases(cancelsTask: Bool) async throws -> EmptyCollection<Int> {
   if cancelsTask {
-    withUnsafeCurrentTask { $0?.cancel() }
+    unsafe withUnsafeCurrentTask { unsafe $0?.cancel() }
     try Task.checkCancellation()
   }
   try Test.cancel("Cancelled from trait")

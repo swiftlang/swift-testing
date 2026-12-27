@@ -507,7 +507,7 @@ struct EventRecorderTests {
       }
     }
     let delegate = JUnitDelegate()
-    parser.delegate = delegate
+    unsafe parser.delegate = delegate
 
     // Perform the parsing and propagate any errors that occurred.
     #expect(parser.parse())

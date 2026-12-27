@@ -17,7 +17,7 @@ import CryptoKit
 struct SHA256Tests {
   @Test(arguments: [
     [],
-    withUnsafeBytes(of: UInt64.random(in: 0 ..< .max), Array.init),
+    unsafe withUnsafeBytes(of: UInt64.random(in: 0 ..< .max), Array.init),
     Array(0..<20),
     Array("Hello, world".utf8),
     Array(#"{"key": "value", "key2": 123, "key3": null}"#.utf8),

@@ -59,11 +59,12 @@ struct Condition {
 /// - Parameters:
 ///   - expr: The condition expression to parse.
 ///   - macro: The macro expression being expanded.
+///   - effectKeywords: Any effect keywords affecting the macro expansion.
 ///   - context: The macro context in which the expression is being parsed.
 ///
 /// If `expr` is a trivial boolean expression, a diagnostic is emitted on the
 /// assumption that this is not what the developer intended.
-private func _diagnoseTrivialBooleanValue(from expr: ExprSyntax, for macro: some FreestandingMacroExpansionSyntax, in context: some MacroExpansionContext) {
+private func _diagnoseTrivialBooleanValue(from expr: ExprSyntax, for macro: some FreestandingMacroExpansionSyntax, effectKeywords: EffectKeywords, in context: some MacroExpansionContext) {
   if let literal = expr.as(BooleanLiteralExprSyntax.self) {
     switch literal.literal.tokenKind {
     case .keyword(.true):
@@ -141,22 +142,42 @@ func removeParentheses(from expr: ExprSyntax) -> ExprSyntax? {
 ///   - op: The operator expression.
 ///   - rhs: The right-hand operand expression.
 ///   - macro: The macro expression being expanded.
+///   - effectKeywords: Any effect keywords affecting the macro expansion.
 ///   - context: The macro context in which the expression is being parsed.
 ///
 /// - Returns: An instance of ``Condition`` describing `expr`.
 ///
 /// This function currently only recognizes and converts simple binary operator
 /// expressions. More complex expressions are treated as monolithic.
-private func _parseCondition(from expr: ExprSyntax, leftOperand lhs: ExprSyntax, operator op: BinaryOperatorExprSyntax, rightOperand rhs: ExprSyntax, for macro: some FreestandingMacroExpansionSyntax, in context: some MacroExpansionContext) -> Condition {
+private func _parseCondition(from expr: ExprSyntax, leftOperand lhs: ExprSyntax, operator op: BinaryOperatorExprSyntax, rightOperand rhs: ExprSyntax, for macro: some FreestandingMacroExpansionSyntax, effectKeywords: EffectKeywords, in context: some MacroExpansionContext) -> Condition {
+  let operationExpr: ExprSyntax = "$0 \(op.trimmed) $1()"
   return Condition(
     "__checkBinaryOperation",
     arguments: [
       Argument(expression: lhs),
-      Argument(expression: "{ $0 \(op.trimmed) $1() }"),
+      Argument(expression: "{ \(effectKeywords.apply(to: operationExpr)) }"),
       Argument(expression: rhs)
     ],
     expression: createExpressionExprForBinaryOperation(lhs, op, rhs)
   )
+}
+
+/// Parse a condition argument from an `unsafe` expression.
+///
+/// - Parameters:
+///   - expr: The `unsafe` expression.
+///   - macro: The macro expression being expanded.
+///   - effectKeywords: Any effect keywords affecting the macro expansion.
+///   - context: The macro context in which the expression is being parsed.
+///
+/// - Returns: An instance of ``Condition`` describing `expr`.
+///
+/// This function simply "peers through" the `unsafe` expression and parses its
+/// nested expression instead.
+private func _parseCondition(from expr: UnsafeExprSyntax, for macro: some FreestandingMacroExpansionSyntax, effectKeywords: EffectKeywords, in context: some MacroExpansionContext) -> Condition {
+  var result = _parseCondition(from: expr.expression, for: macro, effectKeywords: effectKeywords, in: context)
+  result.expression = createExpressionExprForEffectKeyword(.unsafe, wrapping: result.expression)
+  return result
 }
 
 /// Parse a condition argument from an `is` expression.
@@ -164,10 +185,11 @@ private func _parseCondition(from expr: ExprSyntax, leftOperand lhs: ExprSyntax,
 /// - Parameters:
 ///   - expr: The `is` expression.
 ///   - macro: The macro expression being expanded.
+///   - effectKeywords: Any effect keywords affecting the macro expansion.
 ///   - context: The macro context in which the expression is being parsed.
 ///
 /// - Returns: An instance of ``Condition`` describing `expr`.
-private func _parseCondition(from expr: IsExprSyntax, for macro: some FreestandingMacroExpansionSyntax, in context: some MacroExpansionContext) -> Condition {
+private func _parseCondition(from expr: IsExprSyntax, for macro: some FreestandingMacroExpansionSyntax, effectKeywords: EffectKeywords, in context: some MacroExpansionContext) -> Condition {
   let expression = expr.expression
   let type = expr.type
 
@@ -186,10 +208,11 @@ private func _parseCondition(from expr: IsExprSyntax, for macro: some Freestandi
 /// - Parameters:
 ///   - expr: The `as?` expression.
 ///   - macro: The macro expression being expanded.
+///   - effectKeywords: Any effect keywords affecting the macro expansion.
 ///   - context: The macro context in which the expression is being parsed.
 ///
 /// - Returns: An instance of ``Condition`` describing `expr`.
-private func _parseCondition(from expr: AsExprSyntax, for macro: some FreestandingMacroExpansionSyntax, in context: some MacroExpansionContext) -> Condition {
+private func _parseCondition(from expr: AsExprSyntax, for macro: some FreestandingMacroExpansionSyntax, effectKeywords: EffectKeywords, in context: some MacroExpansionContext) -> Condition {
   let expression = expr.expression
   let type = expr.type
 
@@ -229,10 +252,11 @@ private func _parseCondition(from expr: AsExprSyntax, for macro: some Freestandi
 /// - Parameters:
 ///   - expr: The closure expression.
 ///   - macro: The macro expression being expanded.
+///   - effectKeywords: Any effect keywords affecting the macro expansion.
 ///   - context: The macro context in which the expression is being parsed.
 ///
 /// - Returns: An instance of ``Condition`` describing `expr`.
-private func _parseCondition(from expr: ClosureExprSyntax, for macro: some FreestandingMacroExpansionSyntax, in context: some MacroExpansionContext) -> Condition {
+private func _parseCondition(from expr: ClosureExprSyntax, for macro: some FreestandingMacroExpansionSyntax, effectKeywords: EffectKeywords, in context: some MacroExpansionContext) -> Condition {
   if expr.signature == nil && expr.statements.count == 1, let item = expr.statements.first?.item {
     // TODO: capture closures as a different kind of Testing.Expression with a
     // separate subexpression per code item.
@@ -312,10 +336,11 @@ private func _exprFromOptionalChainedExpr(_ expr: some ExprSyntaxProtocol) -> (E
 /// - Parameters:
 ///   - expr: The function call expression.
 ///   - macro: The macro expression being expanded.
+///   - effectKeywords: Any effect keywords affecting the macro expansion.
 ///   - context: The macro context in which the expression is being parsed.
 ///
 /// - Returns: An instance of ``Condition`` describing `expr`.
-private func _parseCondition(from expr: FunctionCallExprSyntax, for macro: some FreestandingMacroExpansionSyntax, in context: some MacroExpansionContext) -> Condition {
+private func _parseCondition(from expr: FunctionCallExprSyntax, for macro: some FreestandingMacroExpansionSyntax, effectKeywords: EffectKeywords, in context: some MacroExpansionContext) -> Condition {
   // We do not support function calls with trailing closures because the
   // transform required to forward them requires more information than is
   // available solely from the syntax tree.
@@ -369,15 +394,13 @@ private func _parseCondition(from expr: FunctionCallExprSyntax, for macro: some 
     (baseExpr, questionMarks) = _exprFromOptionalChainedExpr(baseExpr)
     baseExprForExpression = baseExpr
 
+    let callExpr: ExprSyntax = "$0\(raw: questionMarks).\(functionName.trimmed)(\(LabeledExprListSyntax(indexedArguments)))"
+
     conditionArguments.append(Argument(expression: "\(baseExpr.trimmed).self")) // BUG: rdar://113152370
     conditionArguments.append(
       Argument(
         label: "calling",
-        expression: """
-        {
-          $0\(raw: questionMarks).\(functionName.trimmed)(\(LabeledExprListSyntax(indexedArguments)))
-        }
-        """
+        expression: "{ \(effectKeywords.apply(to: callExpr)) }"
       )
     )
   } else {
@@ -395,12 +418,14 @@ private func _parseCondition(from expr: FunctionCallExprSyntax, for macro: some 
       dot = .periodToken()
     }
 
+    let callExpr: ExprSyntax = "\(dot)\(functionName.trimmed)(\(LabeledExprListSyntax(indexedArguments)))"
+
     conditionArguments.append(
       Argument(
         label: "calling",
         expression: """
         { \(raw: parameterList)
-          \(dot)\(functionName.trimmed)(\(LabeledExprListSyntax(indexedArguments)))
+          \(effectKeywords.apply(to: callExpr))
         }
         """
       )
@@ -419,10 +444,11 @@ private func _parseCondition(from expr: FunctionCallExprSyntax, for macro: some 
 /// - Parameters:
 ///   - expr: The member access expression.
 ///   - macro: The macro expression being expanded.
+///   - effectKeywords: Any effect keywords affecting the macro expansion.
 ///   - context: The macro context in which the expression is being parsed.
 ///
 /// - Returns: An instance of ``Condition`` describing `expr`.
-private func _parseCondition(from expr: MemberAccessExprSyntax, for macro: some FreestandingMacroExpansionSyntax, in context: some MacroExpansionContext) -> Condition {
+private func _parseCondition(from expr: MemberAccessExprSyntax, for macro: some FreestandingMacroExpansionSyntax, effectKeywords: EffectKeywords, in context: some MacroExpansionContext) -> Condition {
   // Only handle member access expressions where the base expression is known
   // and where there are no argument names (which would otherwise indicate a
   // reference to a member function which wouldn't resolve to anything useful at
@@ -434,17 +460,19 @@ private func _parseCondition(from expr: MemberAccessExprSyntax, for macro: some 
   let questionMarks: String
   (baseExpr, questionMarks) = _exprFromOptionalChainedExpr(baseExpr)
 
+  let accessExpr: ExprSyntax = "$0\(raw: questionMarks).\(expr.declName.baseName)"
+
   return Condition(
     "__checkPropertyAccess",
     arguments: [
       Argument(expression: "\(baseExpr.trimmed).self"),
-      Argument(label: "getting", expression: "{ $0\(raw: questionMarks).\(expr.declName.baseName) }")
+      Argument(label: "getting", expression: "{ \(effectKeywords.apply(to: accessExpr)) }")
     ],
     expression: createExpressionExprForPropertyAccess(baseExpr, expr.declName)
   )
 }
 
-/// Parse a condition argument from a property access.
+/// Parse a condition argument from a negation operation.
 ///
 /// - Parameters:
 ///   - expr: The expression that was negated.
@@ -452,11 +480,12 @@ private func _parseCondition(from expr: MemberAccessExprSyntax, for macro: some 
 ///     parentheses (and the `!` operator was outside it.) This argument
 ///     affects how this expression is represented as a string.
 ///   - macro: The macro expression being expanded.
+///   - effectKeywords: Any effect keywords affecting the macro expansion.
 ///   - context: The macro context in which the expression is being parsed.
 ///
 /// - Returns: An instance of ``Condition`` describing `expr`.
-private func _parseCondition(negating expr: ExprSyntax, isParenthetical: Bool, for macro: some FreestandingMacroExpansionSyntax, in context: some MacroExpansionContext) -> Condition {
-  var result = _parseCondition(from: expr, for: macro, in: context)
+private func _parseCondition(negating expr: ExprSyntax, isParenthetical: Bool, for macro: some FreestandingMacroExpansionSyntax, effectKeywords: EffectKeywords, in context: some MacroExpansionContext) -> Condition {
+  var result = _parseCondition(from: expr, for: macro, effectKeywords: effectKeywords, in: context)
   result.expression = createExpressionExprForNegation(of: result.expression, isParenthetical: isParenthetical)
   result.negationCount += 1
   return result
@@ -467,18 +496,24 @@ private func _parseCondition(negating expr: ExprSyntax, isParenthetical: Bool, f
 /// - Parameters:
 ///   - expr: The condition expression to parse.
 ///   - macro: The macro expression being expanded.
+///   - effectKeywords: Any effect keywords affecting the macro expansion.
 ///   - context: The macro context in which the expression is being parsed.
 ///
 /// - Returns: An instance of ``Condition`` describing `expr`.
-private func _parseCondition(from expr: ExprSyntax, for macro: some FreestandingMacroExpansionSyntax, in context: some MacroExpansionContext) -> Condition {
+private func _parseCondition(from expr: ExprSyntax, for macro: some FreestandingMacroExpansionSyntax, effectKeywords: EffectKeywords, in context: some MacroExpansionContext) -> Condition {
   // Handle closures with a single expression in them (e.g. { $0.foo() })
   if let closureExpr = expr.as(ClosureExprSyntax.self) {
-    return _parseCondition(from: closureExpr, for: macro, in: context)
+    return _parseCondition(from: closureExpr, for: macro, effectKeywords: effectKeywords, in: context)
   }
 
   if let infixOperator = expr.as(InfixOperatorExprSyntax.self),
      let op = infixOperator.operator.as(BinaryOperatorExprSyntax.self) {
-    return _parseCondition(from: expr, leftOperand: infixOperator.leftOperand, operator: op, rightOperand: infixOperator.rightOperand, for: macro, in: context)
+    return _parseCondition(from: expr, leftOperand: infixOperator.leftOperand, operator: op, rightOperand: infixOperator.rightOperand, for: macro, effectKeywords: effectKeywords, in: context)
+  }
+
+  // Handle `unsafe` effect expressions.
+  if let unsafeExpr = expr.as(UnsafeExprSyntax.self) {
+    return _parseCondition(from: unsafeExpr, for: macro, effectKeywords: effectKeywords, in: context)
   }
 
   // Embedded Swift does not support full argument expansion. The patterns here
@@ -486,28 +521,28 @@ private func _parseCondition(from expr: ExprSyntax, for macro: some Freestanding
   if !context.isTargetEmbedded {
     // Handle `is` and `as?` expressions.
     if let isExpr = expr.as(IsExprSyntax.self) {
-      return _parseCondition(from: isExpr, for: macro, in: context)
+      return _parseCondition(from: isExpr, for: macro, effectKeywords: effectKeywords, in: context)
     } else if let asExpr = expr.as(AsExprSyntax.self) {
-      return _parseCondition(from: asExpr, for: macro, in: context)
+      return _parseCondition(from: asExpr, for: macro, effectKeywords: effectKeywords, in: context)
     }
 
     // Handle function calls and member accesses.
     if let functionCallExpr = expr.as(FunctionCallExprSyntax.self) {
-      return _parseCondition(from: functionCallExpr, for: macro, in: context)
+      return _parseCondition(from: functionCallExpr, for: macro, effectKeywords: effectKeywords, in: context)
     } else if let memberAccessExpr = expr.as(MemberAccessExprSyntax.self) {
-      return _parseCondition(from: memberAccessExpr, for: macro, in: context)
+      return _parseCondition(from: memberAccessExpr, for: macro, effectKeywords: effectKeywords, in: context)
     }
   }
 
   // Handle negation.
   if let negatedExpr = _negatedExpression(expr) {
-    return _parseCondition(negating: negatedExpr.0, isParenthetical: negatedExpr.isParenthetical, for: macro, in: context)
+    return _parseCondition(negating: negatedExpr.0, isParenthetical: negatedExpr.isParenthetical, for: macro, effectKeywords: effectKeywords, in: context)
   }
 
   // Parentheses are parsed as if they were tuples, so (true && false) appears
   // to the parser as a tuple containing one expression, `true && false`.
   if let expr = removeParentheses(from: expr) {
-    return _parseCondition(from: expr, for: macro, in: context)
+    return _parseCondition(from: expr, for: macro, effectKeywords: effectKeywords, in: context)
   }
 
   return Condition(expression: expr)
@@ -521,26 +556,30 @@ extension ConditionMacro {
   /// - Parameters:
   ///   - expr: The condition expression to parse.
   ///   - macro: The macro expression being expanded.
+  ///   - effectKeywords: Any effect keywords affecting the macro expansion.
   ///   - context: The macro context in which the expression is being parsed.
   ///
   /// - Returns: An instance of ``Condition`` describing `expr`.
-  static func parseCondition(from expr: ExprSyntax, for macro: some FreestandingMacroExpansionSyntax, in context: some MacroExpansionContext) -> Condition {
-    // If the condition involves the `unsafe`, `try`, or `await` keywords, assume
-    // we cannot expand it.
-    let effectKeywordsFromNode = findEffectKeywords(in: expr)
-    guard effectKeywordsFromNode.intersection([.unsafe, .try, .await]).isEmpty else {
+  static func parseCondition(from expr: ExprSyntax, for macro: some FreestandingMacroExpansionSyntax, effectKeywords: EffectKeywords, in context: some MacroExpansionContext) -> Condition {
+    // If the condition involves the `try` or `await` keywords, assume we cannot
+    // expand it. `unsafe` does not change the function color, so we do try to
+    // handle it appropriately.
+    guard effectKeywords.withinNode.intersection([.try, .await]).isEmpty else {
       return Condition(expression: expr)
     }
-    let effectKeywordsInLexicalContext = findEffectKeywords(in: context)
-    guard effectKeywordsInLexicalContext.intersection([.unsafe, .await]).isEmpty else {
+    guard effectKeywords.inLexicalContext.intersection([.await]).isEmpty else {
       return Condition(expression: expr)
     }
-    if !isThrowing && effectKeywordsInLexicalContext.contains(.try) {
+    if !isThrowing && effectKeywords.inLexicalContext.contains(.try) {
       return Condition(expression: expr)
     }
 
-    _diagnoseTrivialBooleanValue(from: expr, for: macro, in: context)
+    // The only keyword we actively handle, for now, is `unsafe`.
+    var effectKeywords = effectKeywords
+    effectKeywords.withinNode.formIntersection([.unsafe])
+    effectKeywords.inLexicalContext.formIntersection([.unsafe])
 
-    return _parseCondition(from: expr, for: macro, in: context)
+    _diagnoseTrivialBooleanValue(from: expr, for: macro, effectKeywords: effectKeywords, in: context)
+    return _parseCondition(from: expr, for: macro, effectKeywords: effectKeywords, in: context)
   }
 }

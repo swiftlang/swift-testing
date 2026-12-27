@@ -92,7 +92,7 @@ struct AttachmentTests {
     // Write the attachment to disk, then read it back.
     let filePath = try attachment.write(toFileInDirectoryAtPath: temporaryDirectory())
     defer {
-      remove(filePath)
+      unsafe remove(filePath)
     }
     try compare(attachableValue, toContentsOfFileAtPath: filePath)
   }
@@ -108,7 +108,7 @@ struct AttachmentTests {
     var createdFilePaths = [String]()
     defer {
       for filePath in createdFilePaths {
-        remove(filePath)
+        unsafe remove(filePath)
       }
     }
 
@@ -138,14 +138,14 @@ struct AttachmentTests {
     // available and we add a suffix.
     let originalFilePath = try attachment.write(toFileInDirectoryAtPath: temporaryDirectory())
     defer {
-      remove(originalFilePath)
+      unsafe remove(originalFilePath)
     }
 
     // Write the attachment to disk, then read it back.
     let suffix = String(UInt64.random(in: 0 ..< .max), radix: 36)
     let filePath = try attachment.write(toFileInDirectoryAtPath: temporaryDirectory(), appending: suffix)
     defer {
-      remove(filePath)
+      unsafe remove(filePath)
     }
     let filePathComponents = filePath.split { $0 == "/" || $0 == #"\"# }
     let fileName = try #require(filePathComponents.last)
@@ -174,7 +174,7 @@ struct AttachmentTests {
     // Write the attachment to disk, then read it back.
     let filePath = try attachment.write(toFileInDirectoryAtPath: temporaryDirectory())
     defer {
-      remove(filePath)
+      unsafe remove(filePath)
     }
     try compare(attachableValue, toContentsOfFileAtPath: filePath)
   }
@@ -196,7 +196,7 @@ struct AttachmentTests {
 
     let filePath = try attachment.write(toFileInDirectoryAtPath: temporaryDirectory())
     defer {
-      remove(filePath)
+      unsafe remove(filePath)
     }
     let file = try Testing.FileHandle(forReadingAtPath: filePath)
     #expect(try file.readToEnd() == ContiguousArray(string.utf8))
@@ -216,7 +216,7 @@ struct AttachmentTests {
         #expect(throws: Never.self) {
           let filePath = try #require(attachment.fileSystemPath)
           defer {
-            remove(filePath)
+            unsafe remove(filePath)
           }
           try compare(attachableValue, toContentsOfFileAtPath: filePath)
         }
@@ -385,9 +385,9 @@ struct AttachmentTests {
           #expect(throws: Never.self) {
             try attachment.withUnsafeBytes { buffer in
               #expect(buffer.count > 32)
-              #expect(buffer[0] == UInt8(ascii: "P"))
-              #expect(buffer[1] == UInt8(ascii: "K"))
-              #expect(buffer.contains("loremipsum.txt".utf8))
+              #expect(unsafe buffer[0] == UInt8(ascii: "P"))
+              #expect(unsafe buffer[1] == UInt8(ascii: "K"))
+              #expect(unsafe buffer.contains("loremipsum.txt".utf8))
             }
           }
           valueAttached()
@@ -481,9 +481,9 @@ struct AttachmentTests {
     }
 
     func open<T>(_ attachment: borrowing Attachment<T>) throws where T: Attachable {
-      try attachment.attachableValue.withUnsafeBytes(for: attachment) { bytes in
-        #expect(bytes.first == args.firstCharacter.asciiValue)
-        let decodedStringValue = try args.decode(Data(bytes))
+      try attachment.withUnsafeBytes { bytes in
+        #expect(unsafe bytes.first == args.firstCharacter.asciiValue)
+        let decodedStringValue = unsafe try args.decode(Data(bytes))
         #expect(decodedStringValue == "stringly speaking")
       }
 
@@ -527,8 +527,8 @@ struct AttachmentTests {
     let attachableValue = MyCodableAttachable(string: "stringly speaking")
     let attachment = try Attachment(encoding: attachableValue, as: .json)
     try attachment.withUnsafeBytes { bytes in
-      #expect(!bytes.isEmpty)
-      #expect(bytes[0] == UInt8(ascii: "{"))
+      #expect(unsafe !bytes.isEmpty)
+      #expect(unsafe bytes[0] == UInt8(ascii: "{"))
     }
   }
 
@@ -537,8 +537,8 @@ struct AttachmentTests {
     let attachableValue = MyCodableAttachable(string: "stringly speaking")
     let attachment = try Attachment(encoding: attachableValue, as: .propertyListFormat(.xml))
     try attachment.withUnsafeBytes { bytes in
-      #expect(!bytes.isEmpty)
-      #expect(bytes[0] == UInt8(ascii: "<"))
+      #expect(unsafe !bytes.isEmpty)
+      #expect(unsafe bytes[0] == UInt8(ascii: "<"))
     }
     let ext = (attachment.preferredName as NSString).pathExtension
     #expect(ext.caseInsensitiveCompare("plist") == .orderedSame)
@@ -549,8 +549,8 @@ struct AttachmentTests {
     let attachableValue = MyCodableAttachable(string: "stringly speaking")
     let attachment = try Attachment(encoding: attachableValue, named: "example.xml")
     try attachment.withUnsafeBytes { bytes in
-      #expect(!bytes.isEmpty)
-      #expect(bytes[0] == UInt8(ascii: "<"))
+      #expect(unsafe !bytes.isEmpty)
+      #expect(unsafe bytes[0] == UInt8(ascii: "<"))
     }
     let ext = (attachment.preferredName as NSString).pathExtension
     #expect(ext.caseInsensitiveCompare("xml") == .orderedSame)
@@ -561,8 +561,8 @@ struct AttachmentTests {
     let attachableValue = MyCodableAttachable(string: "stringly speaking")
     let attachment = try Attachment(encoding: attachableValue, using: PropertyListEncoder())
     try attachment.withUnsafeBytes { bytes in
-      #expect(!bytes.isEmpty)
-      #expect(bytes[0] == UInt8(ascii: "b"))
+      #expect(unsafe !bytes.isEmpty)
+      #expect(unsafe bytes[0] == UInt8(ascii: "b"))
     }
   }
 
@@ -571,8 +571,8 @@ struct AttachmentTests {
     let attachableValue = MyCodableAttachable(string: "stringly speaking")
     let attachment = try Attachment(encoding: attachableValue, using: JSONEncoder())
     try attachment.withUnsafeBytes { bytes in
-      #expect(!bytes.isEmpty)
-      #expect(bytes[0] == UInt8(ascii: "{"))
+      #expect(unsafe !bytes.isEmpty)
+      #expect(unsafe bytes[0] == UInt8(ascii: "{"))
     }
   }
 
@@ -583,8 +583,8 @@ struct AttachmentTests {
     let attachableValue = MyIsolatedCodable(string: "stringly speaking")
     let attachment = try Attachment(encoding: attachableValue, using: JSONEncoder())
     try attachment.withUnsafeBytes { bytes in
-      #expect(!bytes.isEmpty)
-      #expect(bytes[0] == UInt8(ascii: "{"))
+      #expect(unsafe !bytes.isEmpty)
+      #expect(unsafe bytes[0] == UInt8(ascii: "{"))
     }
   }
 #endif
@@ -599,7 +599,7 @@ struct AttachmentTests {
     let attachment = try await Attachment(exporting: value, as: .plainText)
     #expect(value == attachment.attachableValue)
     try attachment.withUnsafeBytes { bytes in
-      #expect(Array(bytes) == Array(MyTransferable.stringValue.utf8))
+      #expect(unsafe Array(bytes) == Array(MyTransferable.stringValue.utf8))
     }
   }
 
@@ -638,7 +638,7 @@ extension AttachmentTests {
       #expect(value.estimatedAttachmentByteCount == 6)
       let attachment = Attachment(value)
       try attachment.withUnsafeBytes { buffer in
-        #expect(buffer.elementsEqual("abc123".utf8))
+        #expect(unsafe buffer.elementsEqual("abc123".utf8))
         #expect(buffer.count == 6)
       }
     }
@@ -691,7 +691,7 @@ extension AttachmentTests {
       let size = CGSize(width: 32.0, height: 32.0)
       let rgb = CGColorSpaceCreateDeviceRGB()
       let bitmapInfo = CGImageAlphaInfo.premultipliedFirst.rawValue
-      guard let context = CGContext(
+      guard let context = unsafe CGContext(
         data: nil,
         width: Int(size.width),
         height: Int(size.height),
@@ -702,7 +702,7 @@ extension AttachmentTests {
       ) else {
         throw ImageTestError.couldNotCreateCGContext
       }
-      guard let gradient = CGGradient(
+      guard let gradient = unsafe CGGradient(
         colorsSpace: rgb,
         colors: [
           CGColor(red: 1.0, green: 0.0, blue: 0.0, alpha: 1.0),
@@ -1109,7 +1109,7 @@ extension AttachmentTests {
       #expect(attachment != nil)
       try attachment?.withUnsafeBytes { bytes in
         #expect(bytes.count == expectedBytes.count)
-        #expect(bytes.elementsEqual(expectedBytes))
+        #expect(unsafe bytes.elementsEqual(expectedBytes))
       }
     }
   }
@@ -1135,7 +1135,7 @@ extension AttachmentTests {
     #expect(attachment != nil)
     try attachment?.withUnsafeBytes { bytes in
       #expect(bytes.count == 6)
-      #expect(bytes.elementsEqual("abc123".utf8))
+      #expect(unsafe bytes.elementsEqual("abc123".utf8))
     }
   }
 
@@ -1147,7 +1147,7 @@ extension AttachmentTests {
     #expect(attachment != nil)
     try attachment?.withUnsafeBytes { bytes in
       #expect(bytes.count == 6)
-      #expect(bytes.elementsEqual([1, 2, 3, 4, 5, 6]))
+      #expect(unsafe bytes.elementsEqual([1, 2, 3, 4, 5, 6]))
     }
   }
 
@@ -1196,7 +1196,7 @@ struct MyAttachable: Attachable, ~Copyable {
 
     var string = string
     return try string.withUTF8 { buffer in
-      try body(.init(buffer))
+      unsafe try body(.init(buffer))
     }
   }
 }
@@ -1211,7 +1211,7 @@ struct MySendableAttachable: Attachable, Sendable {
     #expect(attachment.attachableValue.string == string)
     var string = string
     return try string.withUTF8 { buffer in
-      try body(.init(buffer))
+      unsafe try body(.init(buffer))
     }
   }
 }
@@ -1222,7 +1222,7 @@ struct MySendableAttachableWithDefaultByteCount: Attachable, Sendable {
   func withUnsafeBytes<R>(for attachment: borrowing Attachment<Self>, _ body: (UnsafeRawBufferPointer) throws -> R) throws -> R {
     var string = string
     return try string.withUTF8 { buffer in
-      try body(.init(buffer))
+      unsafe try body(.init(buffer))
     }
   }
 }

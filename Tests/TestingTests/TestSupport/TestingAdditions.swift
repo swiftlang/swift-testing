@@ -476,7 +476,7 @@ extension JSON {
 #if os(anyAppleOS)
     var json = json
     return try json.withUTF8 { json in
-      try JSON.decode(T.self, from: json.span)
+      try JSON.decode(T.self, from: unsafe json.span)
     }
 #else
     try JSON.decode(T.self, from: json.utf8Span.span)

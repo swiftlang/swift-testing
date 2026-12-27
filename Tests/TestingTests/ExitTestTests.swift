@@ -22,7 +22,7 @@ private let exit = Testing.exit
     #expect(String(describing: ExitStatus.exitCode(EXIT_SUCCESS)) == ".exitCode(EXIT_SUCCESS)")
     #expect(String(describing: ExitStatus.exitCode(EXIT_FAILURE)) == ".exitCode(EXIT_FAILURE)")
 
-    if let EX_IOERR = swt_EX_IOERR()?.pointee {
+    if let EX_IOERR = unsafe swt_EX_IOERR()?.pointee {
       let exitStatus = ExitStatus.exitCode(EX_IOERR)
       #expect(exitStatus.code == EX_IOERR)
       #expect(String(describing: exitStatus) == ".exitCode(EX_IOERR)")
@@ -303,7 +303,7 @@ private let exit = Testing.exit
         }
         #expect(throws: Never.self) {
           try attachment.withUnsafeBytes { bytes in
-            #expect(Array(bytes) == Self.attachmentPayload)
+            #expect(unsafe Array(bytes) == Self.attachmentPayload)
           }
         }
         #expect(attachment.preferredName == "my attachment.bytes")

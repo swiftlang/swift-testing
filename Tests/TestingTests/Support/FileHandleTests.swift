@@ -22,7 +22,7 @@ struct FileHandleTests {
     // This test function doesn't really do much other than check that the
     // standard I/O files can be accessed.
     fileHandle.withUnsafeCFILEHandle { fileHandle in
-      #expect(EOF != feof(fileHandle))
+      #expect(unsafe EOF != feof(fileHandle))
     }
   }
 
@@ -48,7 +48,7 @@ struct FileHandleTests {
   @Test("Init from invalid file descriptor")
   func invalidFileDescriptor() throws {
     #expect(throws: CError.self) {
-      _ = try FileHandle(unsafePOSIXFileDescriptor: -1, options: [])
+      _ = unsafe try FileHandle(unsafePOSIXFileDescriptor: -1, options: [])
     }
   }
 #endif
@@ -158,11 +158,11 @@ struct FileHandleTests {
 
     var primary: CInt = 0
     var secondary: CInt = 0
-    try #require(0 == openpty(&primary, &secondary, nil, nil, nil))
+    try #require(unsafe 0 == openpty(&primary, &secondary, nil, nil, nil))
     close(secondary)
-    let file = try #require(fdopen(primary, "wb"))
+    let file = unsafe try #require(fdopen(primary, "wb"))
 #endif
-    let fileHandle = FileHandle(unsafeCFILEHandle: file, closeWhenDone: true)
+    let fileHandle = unsafe FileHandle(unsafeCFILEHandle: file, closeWhenDone: true)
     #expect(Bool(fileHandle.isTTY))
   }
 #endif
@@ -211,8 +211,8 @@ struct FileHandleTests {
   // fmemopen(), so there is no need for this test.
   @Test("fmemopen()'ed file is not a TTY or pipe")
   func fmemopenedFile() throws {
-    let file = try #require(fmemopen(nil, 1, "wb+"))
-    let fileHandle = FileHandle(unsafeCFILEHandle: file, closeWhenDone: true)
+    let file = unsafe try #require(fmemopen(nil, 1, "wb+"))
+    let fileHandle = unsafe FileHandle(unsafeCFILEHandle: file, closeWhenDone: true)
     #expect(!Bool(fileHandle.isTTY))
 #if !SWT_NO_PIPES
     #expect(!Bool(fileHandle.isPipe))
@@ -239,13 +239,13 @@ extension FileHandle {
 #if os(Windows)
     let tmpFile: SWT_FILEHandle = try {
       var file: SWT_FILEHandle?
-      try #require(0 == tmpfile_s(&file))
+      try #require(unsafe 0 == tmpfile_s(&file))
       return file!
     }()
 #else
-    let tmpFile = try #require(tmpfile())
+    let tmpFile = unsafe try #require(tmpfile())
 #endif
-    return FileHandle(unsafeCFILEHandle: tmpFile, closeWhenDone: true)
+    return unsafe FileHandle(unsafeCFILEHandle: tmpFile, closeWhenDone: true)
   }
 
   static func null(options: FileHandle.OpenOptions) throws -> FileHandle {
@@ -271,7 +271,7 @@ func withTemporaryPath<R>(_ body: (_ path: String) throws -> R) throws -> R {
   let path = appendPathComponent("file_named_\(UInt64.random(in: 0 ..< .max))", to: try temporaryDirectory())
 #endif
   defer {
-    _ = remove(path)
+    _ = unsafe remove(path)
   }
   return try body(path)
 }
@@ -279,8 +279,8 @@ func withTemporaryPath<R>(_ body: (_ path: String) throws -> R) throws -> R {
 func temporaryDirectory() throws -> String {
 #if os(anyAppleOS)
   try withUnsafeTemporaryAllocation(of: CChar.self, capacity: Int(PATH_MAX)) { buffer in
-    if 0 != confstr(_CS_DARWIN_USER_TEMP_DIR, buffer.baseAddress, buffer.count) {
-      return String(cString: buffer.baseAddress!)
+    if unsafe 0 != confstr(_CS_DARWIN_USER_TEMP_DIR, buffer.baseAddress, buffer.count) {
+      return unsafe String(cString: buffer.baseAddress!)
     }
     return try #require(Environment.variable(named: "TMPDIR"))
   }
@@ -291,31 +291,31 @@ func temporaryDirectory() throws -> String {
 #elseif os(Windows)
   try withUnsafeTemporaryAllocation(of: CWideChar.self, capacity: Int(MAX_PATH + 1)) { buffer in
     // NOTE: GetTempPath2W() was introduced in Windows 10 Build 20348.
-    if 0 == GetTempPathW(DWORD(buffer.count), buffer.baseAddress) {
+    if unsafe 0 == GetTempPathW(DWORD(buffer.count), buffer.baseAddress) {
       throw Win32Error(rawValue: GetLastError())
     }
-    return try #require(String.decodeCString(buffer.baseAddress, as: UTF16.self)?.result)
+    return try #require(unsafe String.decodeCString(buffer.baseAddress, as: UTF16.self)?.result)
   }
 #endif
 }
 
 #if os(anyAppleOS) || os(FreeBSD) || os(OpenBSD)
 func fileHandleForCloseMonitoring(with confirmation: Confirmation) throws -> FileHandle {
-  let context = Unmanaged.passRetained(confirmation as AnyObject).toOpaque()
-  let file = try #require(
+  let context = unsafe Unmanaged.passRetained(confirmation as AnyObject).toOpaque()
+  let file = unsafe try #require(
     funopen(
       context,
       { _, _, _ in 0 },
       nil,
       nil,
       { context in
-        let confirmation = Unmanaged<AnyObject>.fromOpaque(context!).takeRetainedValue() as! Confirmation
+        let confirmation = unsafe Unmanaged<AnyObject>.fromOpaque(context!).takeRetainedValue() as! Confirmation
         confirmation()
         return 0
       }
     ) as SWT_FILEHandle?
   )
-  return FileHandle(unsafeCFILEHandle: file, closeWhenDone: false)
+  return unsafe FileHandle(unsafeCFILEHandle: file, closeWhenDone: false)
 }
 #elseif os(Linux) && !SWT_NO_DYNAMIC_LINKING
 func fileHandleForCloseMonitoring(with confirmation: Confirmation) throws -> FileHandle {
