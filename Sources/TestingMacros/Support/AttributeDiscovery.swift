@@ -179,7 +179,7 @@ struct AttributeInfo {
         }
 
         // If the argument expression is an array literal (peering through
-        // effectful keyword wrapper expressions), explicitly specify the
+        // effect keyword wrapper expressions), explicitly specify the
         // expression type to help the type checker.
         var argumentExpr = argument.expression.trimmed
         if let parameters,

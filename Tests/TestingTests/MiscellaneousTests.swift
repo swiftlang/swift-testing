@@ -282,7 +282,7 @@ extension Bool {
   func throwingValue() throws -> Bool { self }
 }
 
-@Test(.hidden) func `Effectful keywords are found in the lexical context of an expression macro`() throws {
+@Test(.hidden) func `Effect keywords are found in the lexical context of an expression macro`() throws {
   try #expect(true.throwingValue())
 }
 
@@ -654,9 +654,9 @@ struct MiscellaneousTests {
 
   @Test("failureBreakpoint() call")
   func failureBreakpointCall() {
-    failureBreakpointValue = 1
+    unsafe failureBreakpointValue = 1
     failureBreakpoint()
-    #expect(failureBreakpointValue == 0)
+    #expect(unsafe failureBreakpointValue == 0)
   }
 
   @Test("Repeated calls to #expect() run in reasonable time", .disabled("time-sensitive"))

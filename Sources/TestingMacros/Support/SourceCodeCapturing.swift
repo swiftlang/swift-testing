@@ -117,3 +117,20 @@ func createExpressionExprForPropertyAccess(_ value: ExprSyntax, _ keyPath: DeclR
 func createExpressionExprForNegation(of expression: ExprSyntax, isParenthetical: Bool) -> ExprSyntax {
   ".__fromNegation(\(expression.trimmed), \(literal: isParenthetical))"
 }
+
+/// Get a swift-syntax expression initializing an instance of `__Expression`
+/// from an arbitrary sequence of syntax nodes representing an effect keyword
+/// expression such as `UnsafeExprSyntax`.
+///
+/// - Parameters:
+///   - keyword: The effect keyword.
+///   - expression: An expression representing a previously-initialized instance
+///     of `__Expression` (that is, not the expression in source, but the result
+///     of a call to ``createExpressionExpr(from:)`` etc.)
+///
+/// - Returns: An expression value that initializes an instance of
+///   `__Expression` for the specified syntax nodes.
+func createExpressionExprForEffectKeyword(_ keyword: Keyword, wrapping expression: ExprSyntax) -> ExprSyntax {
+  let token: TokenSyntax = .keyword(keyword)
+  return ".__fromEffectKeyword(\(literal: token.text), \(expression.trimmed))"
+}

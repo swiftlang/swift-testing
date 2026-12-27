@@ -29,9 +29,9 @@ struct EventHandlingInteropTests {
 
   private static let capturingHandler: SWTFallbackEventHandler = {
     schemaVersion, recordJSONBaseAddress, recordJSONByteCount, _ in
-    let version = String(cString: schemaVersion)
-    let recordJSON = UnsafeRawBufferPointer(start: recordJSONBaseAddress, count: recordJSONByteCount)
-    let record = String(decoding: recordJSON, as: UTF8.self)
+    let version = unsafe String(cString: schemaVersion)
+    let recordJSON = unsafe UnsafeRawBufferPointer(start: recordJSONBaseAddress, count: recordJSONByteCount)
+    let record = unsafe String(decoding: recordJSON, as: UTF8.self)
     Self.handlerContents.withLock {
       $0 = (version: version, record: record)
     }
@@ -90,8 +90,8 @@ struct EventHandlingInteropTests {
 
       let handlerAfter = _swift_testing_getFallbackEventHandler()
 
-      #expect(handlerBefore == nil, "There should be no handler before running the test")
-      #expect(handlerAfter != nil, "There should be a handler after running the test")
+      #expect(unsafe handlerBefore == nil, "There should be no handler before running the test")
+      #expect(unsafe handlerAfter != nil, "There should be a handler after running the test")
     }
   }
 
@@ -106,8 +106,9 @@ struct EventHandlingInteropTests {
     await #expect(processExitsWith: .success) {
       // Install a handler that shouldn't ever get called.
       try #require(
-        _swift_testing_installFallbackEventHandler(Self.unusableHandler),
-        "Installation of fallback handler should succeed")
+        unsafe _swift_testing_installFallbackEventHandler(Self.unusableHandler),
+        "Installation of fallback handler should succeed"
+      )
 
       // Record an issue in a detached task, which should be forwarded to Configuration.all
       // and NOT the installed fallback event handler.
@@ -167,7 +168,7 @@ struct EventHandlingInteropTests {
 
       let currentHandler = _swift_testing_getFallbackEventHandler()
       #expect(
-        currentHandler == nil,
+        unsafe currentHandler == nil,
         "Fallback event handler should not be installed if interop mode is none"
       )
     }
@@ -177,7 +178,7 @@ struct EventHandlingInteropTests {
     await #expect(processExitsWith: .success) {
       Self.setInteropMode(.none)
 
-      try #require(_swift_testing_installFallbackEventHandler(Self.unusableHandler))
+      try #require(unsafe _swift_testing_installFallbackEventHandler(Self.unusableHandler))
 
       // Force the event to be handled by the fallback event handler
       Configuration.removeAll()
@@ -271,8 +272,9 @@ struct EventHandlingInteropTests {
       Configuration.removeAll()
       Self.setInteropMode(.complete)
       try #require(
-        _swift_testing_installFallbackEventHandler(Self.capturingHandler),
-        "Installation of fallback handler should succeed")
+        unsafe _swift_testing_installFallbackEventHandler(Self.capturingHandler),
+        "Installation of fallback handler should succeed"
+      )
 
       await Task.detached {
         Event.post(.issueRecorded(Issue(kind: .system, severity: .warning)), configuration: nil)
@@ -322,7 +324,7 @@ struct EventHandlingInteropTests {
 /// - Parameter payload: Optional payload to use instead of generating a standard one.
 private func _FakeXCTFail(payload: [UInt8]? = nil, severity: Issue.Severity = .error) throws {
   // A fallback event handler must be installed ahead of time
-  let currentHandler = try #require(_swift_testing_getFallbackEventHandler())
+  let currentHandler = unsafe try #require(_swift_testing_getFallbackEventHandler())
 
   func wrapInEncodedEvent(issue: Issue) throws -> [UInt8] {
     let event = Event(.issueRecorded(issue), testID: nil, testCaseID: nil, instant: .now)
@@ -336,7 +338,7 @@ private func _FakeXCTFail(payload: [UInt8]? = nil, severity: Issue.Severity = .e
 
   encodedIssue.withUnsafeBufferPointer { ptr in
     let vers = String(describing: ABI.CurrentVersion.versionNumber)
-    currentHandler(vers, ptr.baseAddress!, ptr.count, nil)
+    unsafe currentHandler(vers, ptr.baseAddress!, ptr.count, nil)
   }
 }
 #endif

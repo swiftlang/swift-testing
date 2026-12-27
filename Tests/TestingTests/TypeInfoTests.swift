@@ -166,7 +166,7 @@ struct TypeInfoTests {
   @Test(
     arguments: [
       SomeEnum.self,
-      UnsafeCurrentTask.self,
+      unsafe UnsafeCurrentTask.self,
       (@convention(thin) () -> ()).self,
     ] as [Any.Type]
   ) func isNotSwiftTuple(type: Any.Type) {
@@ -192,7 +192,7 @@ struct TypeInfoTests {
     arguments: [
       String.self,
       SomeEnum.self,
-      UnsafeCurrentTask.self,
+      unsafe UnsafeCurrentTask.self,
     ] as [Any.Type]
   ) func isNotFunction(type: Any.Type) {
     let typeInfo = TypeInfo(describing: type)

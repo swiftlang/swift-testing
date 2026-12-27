@@ -37,7 +37,7 @@ struct `Color tests` {
       try fileHandle.write(ContiguousArray(jsonContent.utf8).span)
     }
     defer {
-      _ = remove(jsonPath)
+      _ = unsafe remove(jsonPath)
     }
 
     let tagColors = try loadTagColors(fromFileInDirectoryAtPath: tempDirPath)
@@ -62,11 +62,8 @@ struct `Color tests` {
 
   @Test(arguments: [##""#NOTHEX""##, #""garbageColorName""#])
   func `Invalid color decoding`(colorJSON: String) throws {
-    var colorJSON = colorJSON
-    colorJSON.withUTF8 { colorJSON in
-      _ = #expect(throws: (any Error).self) {
-        _ = try JSON.decode(Color.self, from: colorJSON.span)
-      }
+    _ = #expect(throws: (any Error).self) {
+      _ = try JSON.decode(Color.self, from: colorJSON)
     }
   }
 #endif
