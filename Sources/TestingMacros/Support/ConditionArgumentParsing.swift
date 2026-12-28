@@ -162,6 +162,24 @@ private func _parseCondition(from expr: ExprSyntax, leftOperand lhs: ExprSyntax,
   )
 }
 
+/// Parse a condition argument from a `try` expression.
+///
+/// - Parameters:
+///   - expr: The `try` expression.
+///   - macro: The macro expression being expanded.
+///   - effectKeywords: Any effect keywords affecting the macro expansion.
+///   - context: The macro context in which the expression is being parsed.
+///
+/// - Returns: An instance of ``Condition`` describing `expr`.
+///
+/// This function simply "peers through" the `unsafe` expression and parses its
+/// nested expression instead.
+private func _parseCondition(from expr: TryExprSyntax, for macro: some FreestandingMacroExpansionSyntax, effectKeywords: EffectKeywords, in context: some MacroExpansionContext) -> Condition {
+  var result = _parseCondition(from: expr.expression, for: macro, effectKeywords: effectKeywords, in: context)
+  result.expression = createExpressionExprForEffectKeyword(.try, wrapping: result.expression)
+  return result
+}
+
 /// Parse a condition argument from an `unsafe` expression.
 ///
 /// - Parameters:
@@ -511,8 +529,10 @@ private func _parseCondition(from expr: ExprSyntax, for macro: some Freestanding
     return _parseCondition(from: expr, leftOperand: infixOperator.leftOperand, operator: op, rightOperand: infixOperator.rightOperand, for: macro, effectKeywords: effectKeywords, in: context)
   }
 
-  // Handle `unsafe` effect expressions.
-  if let unsafeExpr = expr.as(UnsafeExprSyntax.self) {
+  // Handle effect expressions.
+  if let tryExpr = expr.as(TryExprSyntax.self) {
+    return _parseCondition(from: tryExpr, for: macro, effectKeywords: effectKeywords, in: context)
+  } else if let unsafeExpr = expr.as(UnsafeExprSyntax.self) {
     return _parseCondition(from: unsafeExpr, for: macro, effectKeywords: effectKeywords, in: context)
   }
 
@@ -561,23 +581,13 @@ extension ConditionMacro {
   ///
   /// - Returns: An instance of ``Condition`` describing `expr`.
   static func parseCondition(from expr: ExprSyntax, for macro: some FreestandingMacroExpansionSyntax, effectKeywords: EffectKeywords, in context: some MacroExpansionContext) -> Condition {
-    // If the condition involves the `try` or `await` keywords, assume we cannot
-    // expand it. `unsafe` does not change the function color, so we do try to
-    // handle it appropriately.
-    guard effectKeywords.withinNode.intersection([.try, .await]).isEmpty else {
+    // If the condition involves the `await` keyword, assume we cannot expand it.
+    if effectKeywords.withinNode.contains(.await) {
       return Condition(expression: expr)
     }
-    guard effectKeywords.inLexicalContext.intersection([.await]).isEmpty else {
+    if effectKeywords.inLexicalContext.contains(.await) {
       return Condition(expression: expr)
     }
-    if !isThrowing && effectKeywords.inLexicalContext.contains(.try) {
-      return Condition(expression: expr)
-    }
-
-    // The only keyword we actively handle, for now, is `unsafe`.
-    var effectKeywords = effectKeywords
-    effectKeywords.withinNode.formIntersection([.unsafe])
-    effectKeywords.inLexicalContext.formIntersection([.unsafe])
 
     _diagnoseTrivialBooleanValue(from: expr, for: macro, effectKeywords: effectKeywords, in: context)
     return _parseCondition(from: expr, for: macro, effectKeywords: effectKeywords, in: context)

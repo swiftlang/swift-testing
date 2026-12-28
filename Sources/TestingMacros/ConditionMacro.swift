@@ -216,10 +216,6 @@ extension ConditionMacro {
       var effectKeywords = effectKeywords
       effectKeywords.withinNode.subtract(effectKeywords.inLexicalContext)
       effectKeywords.inLexicalContext = []
-
-      // For now, only handle `unsafe` and ignore other keywords.
-      effectKeywords.withinNode.formIntersection([.unsafe])
-
       result = effectKeywords.apply(to: result)
     }
 
