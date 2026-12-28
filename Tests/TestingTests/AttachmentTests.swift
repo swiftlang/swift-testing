@@ -900,16 +900,16 @@ extension AttachmentTests {
 
 #if canImport(WinSDK) && canImport(_Testing_WinSDK)
     private func copyHICON() throws -> HICON {
-      try #require(LoadIconA(nil, swt_IDI_SHIELD()))
+      unsafe try #require(LoadIconA(nil, swt_IDI_SHIELD()))
     }
 
     @MainActor @Test func attachHICON() throws {
-      let icon = try copyHICON()
+      let icon = unsafe try copyHICON()
       defer {
-        DestroyIcon(icon)
+        unsafe DestroyIcon(icon)
       }
 
-      let attachment = Attachment(icon, named: "diamond.jpeg")
+      let attachment = Attachment(unsafe icon, named: "diamond.jpeg")
       try attachment.withUnsafeBytes { buffer in
         #expect(buffer.count > 32)
       }
@@ -918,38 +918,38 @@ extension AttachmentTests {
     private func copyHBITMAP() throws -> HBITMAP {
       let (width, height) = (GetSystemMetrics(SM_CXICON), GetSystemMetrics(SM_CYICON))
 
-      let icon = try copyHICON()
+      let icon = unsafe try copyHICON()
       defer {
-        DestroyIcon(icon)
+        unsafe DestroyIcon(icon)
       }
 
-      let screenDC = try #require(GetDC(nil))
+      let screenDC = unsafe try #require(GetDC(nil))
       defer {
-        ReleaseDC(nil, screenDC)
+        unsafe ReleaseDC(nil, screenDC)
       }
 
-      let dc = try #require(CreateCompatibleDC(nil))
+      let dc = unsafe try #require(CreateCompatibleDC(nil))
       defer {
-        DeleteDC(dc)
+        unsafe DeleteDC(dc)
       }
 
-      let bitmap = try #require(CreateCompatibleBitmap(screenDC, width, height))
-      let oldSelectedObject = SelectObject(dc, bitmap)
+      let bitmap = unsafe try #require(CreateCompatibleBitmap(screenDC, width, height))
+      let oldSelectedObject = unsafe SelectObject(dc, bitmap)
       defer {
-        _ = SelectObject(dc, oldSelectedObject)
+        _ = unsafe SelectObject(dc, oldSelectedObject)
       }
-      DrawIcon(dc, 0, 0, icon)
+      unsafe DrawIcon(dc, 0, 0, icon)
 
-      return bitmap
+      return unsafe bitmap
     }
 
     @MainActor @Test func attachHBITMAP() throws {
-      let bitmap = try copyHBITMAP()
+      let bitmap = unsafe try copyHBITMAP()
       defer {
-        DeleteObject(bitmap)
+        unsafe DeleteObject(bitmap)
       }
 
-      let attachment = Attachment(bitmap, named: "diamond.png")
+      let attachment = Attachment(unsafe bitmap, named: "diamond.png")
       try attachment.withUnsafeBytes { buffer in
         #expect(buffer.count > 32)
       }
@@ -957,12 +957,12 @@ extension AttachmentTests {
     }
 
     @MainActor @Test func attachHBITMAPAsJPEG() throws {
-      let bitmap = try copyHBITMAP()
+      let bitmap = unsafe try copyHBITMAP()
       defer {
-        DeleteObject(bitmap)
+        unsafe DeleteObject(bitmap)
       }
-      let hiFi = Attachment(bitmap, named: "hifi", as: .jpeg(withEncodingQuality: 1.0))
-      let loFi = Attachment(bitmap, named: "lofi", as: .jpeg(withEncodingQuality: 0.1))
+      let hiFi = Attachment(unsafe bitmap, named: "hifi", as: .jpeg(withEncodingQuality: 1.0))
+      let loFi = Attachment(unsafe bitmap, named: "lofi", as: .jpeg(withEncodingQuality: 0.1))
 
       try hiFi.withUnsafeBytes { hiFi in
         try loFi.withUnsafeBytes { loFi in
@@ -973,31 +973,31 @@ extension AttachmentTests {
     }
 
     private func copyIWICBitmap() throws -> UnsafeMutablePointer<IWICBitmap> {
-      let factory = try IWICImagingFactory.create()
+      let factory = unsafe try IWICImagingFactory.create()
       defer {
-        _ = factory.pointee.lpVtbl.pointee.Release(factory)
+        _ = unsafe factory.pointee.lpVtbl.pointee.Release(factory)
       }
 
-      let bitmap = try copyHBITMAP()
+      let bitmap = unsafe try copyHBITMAP()
       defer {
-        DeleteObject(bitmap)
+        unsafe DeleteObject(bitmap)
       }
 
       var wicBitmap: UnsafeMutablePointer<IWICBitmap>?
-      let rCreate = factory.pointee.lpVtbl.pointee.CreateBitmapFromHBITMAP(factory, bitmap, nil, WICBitmapUsePremultipliedAlpha, &wicBitmap)
-      guard rCreate == S_OK, let wicBitmap else {
+      let rCreate = unsafe factory.pointee.lpVtbl.pointee.CreateBitmapFromHBITMAP(factory, bitmap, nil, WICBitmapUsePremultipliedAlpha, &wicBitmap)
+      guard rCreate == S_OK, let wicBitmap = unsafe wicBitmap else {
         throw ImageAttachmentError.comObjectCreationFailed(IWICBitmap.self, rCreate)
       }
-      return wicBitmap
+      return unsafe wicBitmap
     }
 
     @MainActor @Test func attachIWICBitmap() throws {
-      let wicBitmap = try copyIWICBitmap()
+      let wicBitmap = unsafe try copyIWICBitmap()
       defer {
-        _ = wicBitmap.pointee.lpVtbl.pointee.Release(wicBitmap)
+        _ = unsafe wicBitmap.pointee.lpVtbl.pointee.Release(wicBitmap)
       }
 
-      let attachment = Attachment(wicBitmap, named: "diamond.png")
+      let attachment = Attachment(unsafe wicBitmap, named: "diamond.png")
       try attachment.withUnsafeBytes { buffer in
         #expect(buffer.count > 32)
       }
@@ -1005,12 +1005,12 @@ extension AttachmentTests {
     }
 
     @MainActor @Test func attachIWICBitmapSource() throws {
-      let wicBitmapSource = try copyIWICBitmap().cast(to: IWICBitmapSource.self)
+      let wicBitmapSource = unsafe try copyIWICBitmap().cast(to: IWICBitmapSource.self)
       defer {
-        _ = wicBitmapSource.pointee.lpVtbl.pointee.Release(wicBitmapSource)
+        _ = unsafe wicBitmapSource.pointee.lpVtbl.pointee.Release(wicBitmapSource)
       }
 
-      let attachment = Attachment(wicBitmapSource, named: "diamond.png")
+      let attachment = Attachment(unsafe wicBitmapSource, named: "diamond.png")
       try attachment.withUnsafeBytes { buffer in
         #expect(buffer.count > 32)
       }

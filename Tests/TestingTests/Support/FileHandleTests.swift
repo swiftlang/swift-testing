@@ -326,7 +326,7 @@ func fileHandleForCloseMonitoring(with confirmation: Confirmation) throws -> Fil
     try Test.cancel("fopencookie() not available")
   }
   let context = unsafe Unmanaged.passRetained(confirmation as AnyObject).toOpaque()
-  var functions = unsafe SWT_cookie_io_functions_t()
+  var functions = SWT_cookie_io_functions_t()
   unsafe functions.read = { _, _, _ in 0 }
   unsafe functions.close = { context in
     let confirmation = unsafe Unmanaged<AnyObject>.fromOpaque(context!).takeRetainedValue() as! Confirmation
