@@ -263,7 +263,7 @@ func withTemporaryPath<R>(_ body: (_ path: String) throws -> R) throws -> R {
   // capacity of FileHandle to open a file for reading or writing and we need a
   // temporary file to write to.
 #if os(Windows)
-  let path = unsafe try String(unsafeUninitializedCapacity: 1024) { buffer in
+  let path = try String(unsafeUninitializedCapacity: 1024) { buffer in
     try #require(unsafe 0 == tmpnam_s(buffer.baseAddress!, buffer.count))
     return unsafe strnlen(buffer.baseAddress!, buffer.count)
   }
