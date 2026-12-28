@@ -58,7 +58,7 @@ struct FileHandleTests {
   func initFromFileHANDLE() throws {
     try withTemporaryPath { path in
       try path.withCString(encodedAs: UTF16.self) { path in
-        let windowsHANDLE = try #require(
+        let windowsHANDLE = unsafe try #require(
           CreateFileW(
             path,
             GENERIC_READ,
@@ -69,12 +69,12 @@ struct FileHandleTests {
             nil
           )
         )
-        if windowsHANDLE == INVALID_HANDLE_VALUE {
+        if unsafe windowsHANDLE == INVALID_HANDLE_VALUE {
           throw Win32Error(rawValue: GetLastError())
         }
-        let fileHandle = try FileHandle(unsafeWindowsHANDLE: windowsHANDLE, options: [.readAccess])
+        let fileHandle = unsafe try FileHandle(unsafeWindowsHANDLE: windowsHANDLE, options: [.readAccess])
         fileHandle.withUnsafeWindowsHANDLE { ownedHANDLE in
-          #expect(windowsHANDLE == ownedHANDLE)
+          #expect(unsafe windowsHANDLE == ownedHANDLE)
         }
       }
     }
@@ -84,7 +84,7 @@ struct FileHandleTests {
   func fileHANDLE() throws {
     let fileHandle = try FileHandle.temporary()
     try fileHandle.withUnsafeWindowsHANDLE { handle in
-      try #require(handle != nil)
+      try #require(unsafe handle != nil)
     }
   }
 #endif
@@ -240,7 +240,7 @@ extension FileHandle {
     let tmpFile: SWT_FILEHandle = try {
       var file: SWT_FILEHandle?
       try #require(unsafe 0 == tmpfile_s(&file))
-      return file!
+      return unsafe file!
     }()
 #else
     let tmpFile = unsafe try #require(tmpfile())
@@ -263,9 +263,9 @@ func withTemporaryPath<R>(_ body: (_ path: String) throws -> R) throws -> R {
   // capacity of FileHandle to open a file for reading or writing and we need a
   // temporary file to write to.
 #if os(Windows)
-  let path = try String(unsafeUninitializedCapacity: 1024) { buffer in
-    try #require(0 == tmpnam_s(buffer.baseAddress!, buffer.count))
-    return strnlen(buffer.baseAddress!, buffer.count)
+  let path = unsafe try String(unsafeUninitializedCapacity: 1024) { buffer in
+    try #require(unsafe 0 == tmpnam_s(buffer.baseAddress!, buffer.count))
+    return unsafe strnlen(buffer.baseAddress!, buffer.count)
   }
 #else
   let path = appendPathComponent("file_named_\(UInt64.random(in: 0 ..< .max))", to: try temporaryDirectory())
@@ -319,22 +319,22 @@ func fileHandleForCloseMonitoring(with confirmation: Confirmation) throws -> Fil
 }
 #elseif os(Linux) && !SWT_NO_DYNAMIC_LINKING
 func fileHandleForCloseMonitoring(with confirmation: Confirmation) throws -> FileHandle {
-  let fopencookie = symbol(named: "fopencookie").map {
-    castCFunction(at: $0, to: (@convention(c) (UnsafeMutableRawPointer?, UnsafePointer<CChar>, SWT_cookie_io_functions_t) -> SWT_FILEHandle?).self)
+  let fopencookie = unsafe symbol(named: "fopencookie").map {
+    unsafe castCFunction(at: $0, to: (@convention(c) (UnsafeMutableRawPointer?, UnsafePointer<CChar>, SWT_cookie_io_functions_t) -> SWT_FILEHandle?).self)
   }
-  guard let fopencookie else {
+  guard let fopencookie = unsafe fopencookie else {
     try Test.cancel("fopencookie() not available")
   }
-  let context = Unmanaged.passRetained(confirmation as AnyObject).toOpaque()
-  var functions = SWT_cookie_io_functions_t()
-  functions.read = { _, _, _ in 0 }
-  functions.close = { context in
-    let confirmation = Unmanaged<AnyObject>.fromOpaque(context!).takeRetainedValue() as! Confirmation
+  let context = unsafe Unmanaged.passRetained(confirmation as AnyObject).toOpaque()
+  var functions = unsafe SWT_cookie_io_functions_t()
+  unsafe functions.read = { _, _, _ in 0 }
+  unsafe functions.close = { context in
+    let confirmation = unsafe Unmanaged<AnyObject>.fromOpaque(context!).takeRetainedValue() as! Confirmation
     confirmation()
     return 0
   }
-  let file = try #require(fopencookie(context, "rb", functions))
-  return FileHandle(unsafeCFILEHandle: file, closeWhenDone: false)
+  let file = unsafe try #require(fopencookie(context, "rb", functions))
+  return unsafe FileHandle(unsafeCFILEHandle: file, closeWhenDone: false)
 }
 #endif
 #endif
