@@ -480,7 +480,7 @@ extension Array where Element == PackageDescription.SwiftSetting {
     result.append(.treatWarning("StrictMemorySafety", as: .error))
 #else
     // Temporarily call out this target until we drop 6.4 builds.
-    if target.name == "_MemorySafeTestingTests" {
+    if target.name == "MemorySafeTestingTests" {
       result.append(.strictMemorySafety())
     }
 #endif
