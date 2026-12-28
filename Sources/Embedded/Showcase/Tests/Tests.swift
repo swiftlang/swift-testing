@@ -73,4 +73,11 @@ extension Tag {
     let loremIpsum = "Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore et dolore magna aliqua."
     Attachment.record(loremIpsum, named: "Lorem Ipsum.txt")
   }
+
+  struct NonCopyableValue: ~Copyable {}
+  borrowing func nonCopyableNilValue() -> NonCopyableValue? { nil }
+
+  @Test func requireNonCopyableValue() throws {
+    let _ = try #require(self.nonCopyableNilValue())
+  }
 }

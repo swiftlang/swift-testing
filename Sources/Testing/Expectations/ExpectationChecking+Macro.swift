@@ -68,7 +68,7 @@ public func __checkValue(
   mismatchedExitConditionDescription: @autoclosure () -> String? = nil,
   comments: @autoclosure () -> [Comment],
   isRequired: Bool,
-  sourceLocation: SourceLocation
+  sourceLocation: @autoclosure () -> SourceLocation
 ) -> Result<Void, any Error> {
   lazy var expression = expression()
 
@@ -94,7 +94,7 @@ public func __checkValue(
   // If the current event handler is not configured to handle events of this
   // kind, this event is discarded.
   func makeExpectation() -> Expectation {
-    Expectation(evaluatedExpression: expression, isPassing: condition, isRequired: isRequired, sourceLocation: sourceLocation)
+    Expectation(evaluatedExpression: expression, isPassing: condition, isRequired: isRequired, sourceLocation: sourceLocation())
   }
   if _slowPath(Configuration.deliverExpectationCheckedEvents) {
     let expectation = makeExpectation()
@@ -116,7 +116,7 @@ public func __checkValue(
   // Ensure the backtrace is captured here so it has fewer extraneous frames
   // from the testing framework which aren't relevant to the user.
   let backtrace = Backtrace.current()
-  let issue = Issue(kind: .expectationFailed(expectation), comments: comments(), sourceContext: .init(backtrace: backtrace, sourceLocation: sourceLocation))
+  let issue = Issue(kind: .expectationFailed(expectation), comments: comments(), sourceContext: .init(backtrace: backtrace, sourceLocation: expectation.sourceLocation))
   issue.record()
 
   return .failure(ExpectationFailedError(expectation: expectation))
@@ -132,7 +132,7 @@ public nonisolated(nonsending) func __checkValueAsync(
   mismatchedExitConditionDescription: @autoclosure () -> String? = nil,
   comments: @autoclosure () -> [Comment],
   isRequired: Bool,
-  sourceLocation: SourceLocation
+  sourceLocation: @autoclosure () -> SourceLocation
 ) async -> Result<Void, any Error> {
   __checkValue(
     condition,
@@ -144,7 +144,7 @@ public nonisolated(nonsending) func __checkValueAsync(
     mismatchedExitConditionDescription: mismatchedExitConditionDescription(),
     comments: comments(),
     isRequired: isRequired,
-    sourceLocation: sourceLocation
+    sourceLocation: sourceLocation()
   )
 }
 
@@ -228,7 +228,7 @@ private nonisolated(nonsending) func _callBinaryOperator<T, U, R, E>(
   negationCount: Int = 0,
   comments: @autoclosure () -> [Comment],
   isRequired: Bool,
-  sourceLocation: SourceLocation
+  sourceLocation: @autoclosure () -> SourceLocation
 ) throws(E) -> Result<Void, any Error> {
   let (condition, rhs) = try _callBinaryOperator(lhs, op, rhs)
   return __checkValue(
@@ -238,7 +238,7 @@ private nonisolated(nonsending) func _callBinaryOperator<T, U, R, E>(
     expressionWithCapturedRuntimeValues: expression().capturingRuntimeValues(condition, lhs, rhs),
     comments: comments(),
     isRequired: isRequired,
-    sourceLocation: sourceLocation
+    sourceLocation: sourceLocation()
   )
 }
 
@@ -259,7 +259,7 @@ private nonisolated(nonsending) func _callBinaryOperator<T, U, R, E>(
   negationCount: Int = 0,
   comments: @autoclosure () -> [Comment],
   isRequired: Bool,
-  sourceLocation: SourceLocation
+  sourceLocation: @autoclosure () -> SourceLocation
 ) async throws(E) -> Result<Void, any Error> {
   let (condition, rhs) = try await _callBinaryOperator(lhs, op, rhs)
   return __checkValue(
@@ -269,7 +269,7 @@ private nonisolated(nonsending) func _callBinaryOperator<T, U, R, E>(
     expressionWithCapturedRuntimeValues: expression().capturingRuntimeValues(condition, lhs, rhs),
     comments: comments(),
     isRequired: isRequired,
-    sourceLocation: sourceLocation
+    sourceLocation: sourceLocation()
   )
 }
 
@@ -292,7 +292,7 @@ public func __checkBinaryOperation<T, U, E>(
   negationCount: Int = 0,
   comments: @autoclosure () -> [Comment],
   isRequired: Bool,
-  sourceLocation: SourceLocation
+  sourceLocation: @autoclosure () -> SourceLocation
 ) throws(E) -> Result<Void, any Error> where T: CustomTestStringConvertible, U: CustomTestStringConvertible {
   let (condition, rhs) = try _callBinaryOperator(lhs, op, rhs)
   return __checkValue(
@@ -302,7 +302,7 @@ public func __checkBinaryOperation<T, U, E>(
     expressionWithCapturedRuntimeValues: expression().capturingRuntimeValues(condition, lhs, rhs),
     comments: comments(),
     isRequired: isRequired,
-    sourceLocation: sourceLocation
+    sourceLocation: sourceLocation()
   )
 }
 
@@ -324,7 +324,7 @@ public nonisolated(nonsending) func __checkBinaryOperationAsync<T, U, E>(
   negationCount: Int = 0,
   comments: @autoclosure () -> [Comment],
   isRequired: Bool,
-  sourceLocation: SourceLocation
+  sourceLocation: @autoclosure () -> SourceLocation
 ) async throws(E) -> Result<Void, any Error> where T: CustomTestStringConvertible, U: CustomTestStringConvertible {
   let (condition, rhs) = try await _callBinaryOperator(lhs, op, rhs)
   return __checkValue(
@@ -334,7 +334,7 @@ public nonisolated(nonsending) func __checkBinaryOperationAsync<T, U, E>(
     expressionWithCapturedRuntimeValues: expression().capturingRuntimeValues(condition, lhs, rhs),
     comments: comments(),
     isRequired: isRequired,
-    sourceLocation: sourceLocation
+    sourceLocation: sourceLocation()
   )
 }
 #endif
@@ -354,14 +354,14 @@ public nonisolated(nonsending) func __checkBinaryOperationAsync<T, U, E>(
 /// - Warning: This function is used to implement the `#expect()` and
 ///   `#require()` macros. Do not call it directly.
 @_disfavoredOverload
-public func __checkFunctionCall<T, each U>(
-  _ lhs: T, calling functionCall: (T, repeat each U) throws -> Bool, _ arguments: repeat each U,
+public func __checkFunctionCall<T, each U, E>(
+  _ lhs: T, calling functionCall: (T, repeat each U) throws(E) -> Bool, _ arguments: repeat each U,
   expression: @autoclosure () -> __Expression,
   negationCount: Int = 0,
   comments: @autoclosure () -> [Comment],
   isRequired: Bool,
-  sourceLocation: SourceLocation
-) rethrows -> Result<Void, any Error> {
+  sourceLocation: @autoclosure () -> SourceLocation
+) throws(E) -> Result<Void, any Error> {
   let condition = try functionCall(lhs, repeat each arguments)
   return __checkValue(
     condition,
@@ -370,7 +370,7 @@ public func __checkFunctionCall<T, each U>(
     expressionWithCapturedRuntimeValues: expression().capturingRuntimeValues(condition, lhs, repeat each arguments),
     comments: comments(),
     isRequired: isRequired,
-    sourceLocation: sourceLocation
+    sourceLocation: sourceLocation()
   )
 }
 
@@ -392,7 +392,7 @@ public nonisolated(nonsending) func __checkFunctionCallAsync<T, each U, E>(
   negationCount: Int = 0,
   comments: @autoclosure () -> [Comment],
   isRequired: Bool,
-  sourceLocation: SourceLocation
+  sourceLocation: @autoclosure () -> SourceLocation
 ) async throws(E) -> Result<Void, any Error> {
   let condition = try await functionCall(lhs, repeat each arguments)
   return __checkValue(
@@ -402,7 +402,7 @@ public nonisolated(nonsending) func __checkFunctionCallAsync<T, each U, E>(
     expressionWithCapturedRuntimeValues: expression().capturingRuntimeValues(condition, lhs, repeat each arguments),
     comments: comments(),
     isRequired: isRequired,
-    sourceLocation: sourceLocation
+    sourceLocation: sourceLocation()
   )
 }
 
@@ -416,14 +416,14 @@ public nonisolated(nonsending) func __checkFunctionCallAsync<T, each U, E>(
 ///
 /// - Warning: This function is used to implement the `#expect()` and
 ///   `#require()` macros. Do not call it directly.
-public func __checkFunctionCall<T, Arg0>(
-  _ lhs: T, calling functionCall: (T, Arg0) throws -> Bool, _ argument0: Arg0,
+public func __checkFunctionCall<T, Arg0, E>(
+  _ lhs: T, calling functionCall: (T, Arg0) throws(E) -> Bool, _ argument0: Arg0,
   expression: @autoclosure () -> __Expression,
   negationCount: Int = 0,
   comments: @autoclosure () -> [Comment],
   isRequired: Bool,
-  sourceLocation: SourceLocation
-) rethrows -> Result<Void, any Error> {
+  sourceLocation: @autoclosure () -> SourceLocation
+) throws(E) -> Result<Void, any Error> {
   let condition = try functionCall(lhs, argument0)
   return __checkValue(
     condition,
@@ -432,7 +432,7 @@ public func __checkFunctionCall<T, Arg0>(
     expressionWithCapturedRuntimeValues: expression().capturingRuntimeValues(condition, lhs, argument0),
     comments: comments(),
     isRequired: isRequired,
-    sourceLocation: sourceLocation
+    sourceLocation: sourceLocation()
   )
 }
 
@@ -451,7 +451,7 @@ public nonisolated(nonsending) func __checkFunctionCallAsync<T, Arg0, E>(
   negationCount: Int = 0,
   comments: @autoclosure () -> [Comment],
   isRequired: Bool,
-  sourceLocation: SourceLocation
+  sourceLocation: @autoclosure () -> SourceLocation
 ) async throws(E) -> Result<Void, any Error> {
   let condition = try await functionCall(lhs, argument0)
   return __checkValue(
@@ -461,7 +461,7 @@ public nonisolated(nonsending) func __checkFunctionCallAsync<T, Arg0, E>(
     expressionWithCapturedRuntimeValues: expression().capturingRuntimeValues(condition, lhs, argument0),
     comments: comments(),
     isRequired: isRequired,
-    sourceLocation: sourceLocation
+    sourceLocation: sourceLocation()
   )
 }
 
@@ -474,14 +474,14 @@ public nonisolated(nonsending) func __checkFunctionCallAsync<T, Arg0, E>(
 ///
 /// - Warning: This function is used to implement the `#expect()` and
 ///   `#require()` macros. Do not call it directly.
-public func __checkFunctionCall<T, Arg0, Arg1>(
-  _ lhs: T, calling functionCall: (T, Arg0, Arg1) throws -> Bool, _ argument0: Arg0, _ argument1: Arg1,
+public func __checkFunctionCall<T, Arg0, Arg1, E>(
+  _ lhs: T, calling functionCall: (T, Arg0, Arg1) throws(E) -> Bool, _ argument0: Arg0, _ argument1: Arg1,
   expression: @autoclosure () -> __Expression,
   negationCount: Int = 0,
   comments: @autoclosure () -> [Comment],
   isRequired: Bool,
-  sourceLocation: SourceLocation
-) rethrows -> Result<Void, any Error> {
+  sourceLocation: @autoclosure () -> SourceLocation
+) throws(E) -> Result<Void, any Error> {
   let condition = try functionCall(lhs, argument0, argument1)
   return __checkValue(
     condition,
@@ -490,7 +490,7 @@ public func __checkFunctionCall<T, Arg0, Arg1>(
     expressionWithCapturedRuntimeValues: expression().capturingRuntimeValues(condition, lhs, argument0, argument1),
     comments: comments(),
     isRequired: isRequired,
-    sourceLocation: sourceLocation
+    sourceLocation: sourceLocation()
   )
 }
 
@@ -509,7 +509,7 @@ public nonisolated(nonsending) func __checkFunctionCallAsync<T, Arg0, Arg1, E>(
   negationCount: Int = 0,
   comments: @autoclosure () -> [Comment],
   isRequired: Bool,
-  sourceLocation: SourceLocation
+  sourceLocation: @autoclosure () -> SourceLocation
 ) async throws(E) -> Result<Void, any Error> {
   let condition = try await functionCall(lhs, argument0, argument1)
   return __checkValue(
@@ -519,7 +519,7 @@ public nonisolated(nonsending) func __checkFunctionCallAsync<T, Arg0, Arg1, E>(
     expressionWithCapturedRuntimeValues: expression().capturingRuntimeValues(condition, lhs, argument0, argument1),
     comments: comments(),
     isRequired: isRequired,
-    sourceLocation: sourceLocation
+    sourceLocation: sourceLocation()
   )
 }
 
@@ -532,14 +532,14 @@ public nonisolated(nonsending) func __checkFunctionCallAsync<T, Arg0, Arg1, E>(
 ///
 /// - Warning: This function is used to implement the `#expect()` and
 ///   `#require()` macros. Do not call it directly.
-public func __checkFunctionCall<T, Arg0, Arg1, Arg2>(
-  _ lhs: T, calling functionCall: (T, Arg0, Arg1, Arg2) throws -> Bool, _ argument0: Arg0, _ argument1: Arg1, _ argument2: Arg2,
+public func __checkFunctionCall<T, Arg0, Arg1, Arg2, E>(
+  _ lhs: T, calling functionCall: (T, Arg0, Arg1, Arg2) throws(E) -> Bool, _ argument0: Arg0, _ argument1: Arg1, _ argument2: Arg2,
   expression: @autoclosure () -> __Expression,
   negationCount: Int = 0,
   comments: @autoclosure () -> [Comment],
   isRequired: Bool,
-  sourceLocation: SourceLocation
-) rethrows -> Result<Void, any Error> {
+  sourceLocation: @autoclosure () -> SourceLocation
+) throws(E) -> Result<Void, any Error> {
   let condition = try functionCall(lhs, argument0, argument1, argument2)
   return __checkValue(
     condition,
@@ -548,7 +548,7 @@ public func __checkFunctionCall<T, Arg0, Arg1, Arg2>(
     expressionWithCapturedRuntimeValues: expression().capturingRuntimeValues(condition, lhs, argument0, argument1, argument2),
     comments: comments(),
     isRequired: isRequired,
-    sourceLocation: sourceLocation
+    sourceLocation: sourceLocation()
   )
 }
 
@@ -567,7 +567,7 @@ public nonisolated(nonsending) func __checkFunctionCallAsync<T, Arg0, Arg1, Arg2
   negationCount: Int = 0,
   comments: @autoclosure () -> [Comment],
   isRequired: Bool,
-  sourceLocation: SourceLocation
+  sourceLocation: @autoclosure () -> SourceLocation
 ) async throws(E) -> Result<Void, any Error> {
   let condition = try await functionCall(lhs, argument0, argument1, argument2)
   return __checkValue(
@@ -577,7 +577,7 @@ public nonisolated(nonsending) func __checkFunctionCallAsync<T, Arg0, Arg1, Arg2
     expressionWithCapturedRuntimeValues: expression().capturingRuntimeValues(condition, lhs, argument0, argument1, argument2),
     comments: comments(),
     isRequired: isRequired,
-    sourceLocation: sourceLocation
+    sourceLocation: sourceLocation()
   )
 }
 
@@ -590,14 +590,14 @@ public nonisolated(nonsending) func __checkFunctionCallAsync<T, Arg0, Arg1, Arg2
 ///
 /// - Warning: This function is used to implement the `#expect()` and
 ///   `#require()` macros. Do not call it directly.
-public func __checkFunctionCall<T, Arg0, Arg1, Arg2, Arg3>(
-  _ lhs: T, calling functionCall: (T, Arg0, Arg1, Arg2, Arg3) throws -> Bool, _ argument0: Arg0, _ argument1: Arg1, _ argument2: Arg2, _ argument3: Arg3,
+public func __checkFunctionCall<T, Arg0, Arg1, Arg2, Arg3, E>(
+  _ lhs: T, calling functionCall: (T, Arg0, Arg1, Arg2, Arg3) throws(E) -> Bool, _ argument0: Arg0, _ argument1: Arg1, _ argument2: Arg2, _ argument3: Arg3,
   expression: @autoclosure () -> __Expression,
   negationCount: Int = 0,
   comments: @autoclosure () -> [Comment],
   isRequired: Bool,
-  sourceLocation: SourceLocation
-) rethrows -> Result<Void, any Error> {
+  sourceLocation: @autoclosure () -> SourceLocation
+) throws(E) -> Result<Void, any Error> {
   let condition = try functionCall(lhs, argument0, argument1, argument2, argument3)
   return __checkValue(
     condition,
@@ -606,7 +606,7 @@ public func __checkFunctionCall<T, Arg0, Arg1, Arg2, Arg3>(
     expressionWithCapturedRuntimeValues: expression().capturingRuntimeValues(condition, lhs, argument0, argument1, argument2, argument3),
     comments: comments(),
     isRequired: isRequired,
-    sourceLocation: sourceLocation
+    sourceLocation: sourceLocation()
   )
 }
 
@@ -625,7 +625,7 @@ public nonisolated(nonsending) func __checkFunctionCallAsync<T, Arg0, Arg1, Arg2
   negationCount: Int = 0,
   comments: @autoclosure () -> [Comment],
   isRequired: Bool,
-  sourceLocation: SourceLocation
+  sourceLocation: @autoclosure () -> SourceLocation
 ) async throws(E) -> Result<Void, any Error> {
   let condition = try await functionCall(lhs, argument0, argument1, argument2, argument3)
   return __checkValue(
@@ -635,7 +635,7 @@ public nonisolated(nonsending) func __checkFunctionCallAsync<T, Arg0, Arg1, Arg2
     expressionWithCapturedRuntimeValues: expression().capturingRuntimeValues(condition, lhs, argument0, argument1, argument2, argument3),
     comments: comments(),
     isRequired: isRequired,
-    sourceLocation: sourceLocation
+    sourceLocation: sourceLocation()
   )
 }
 #endif
@@ -651,14 +651,14 @@ public nonisolated(nonsending) func __checkFunctionCallAsync<T, Arg0, Arg1, Arg2
 ///
 /// - Warning: This function is used to implement the `#expect()` and
 ///   `#require()` macros. Do not call it directly.
-public func __checkInoutFunctionCall<T, /*each*/ U>(
-  _ lhs: T, calling functionCall: (T, inout /*repeat each*/ U) throws -> Bool, _ arguments: inout /*repeat each*/ U,
+public func __checkInoutFunctionCall<T, /*each*/ U, E>(
+  _ lhs: T, calling functionCall: (T, inout /*repeat each*/ U) throws(E) -> Bool, _ arguments: inout /*repeat each*/ U,
   expression: @autoclosure () -> __Expression,
   negationCount: Int = 0,
   comments: @autoclosure () -> [Comment],
   isRequired: Bool,
-  sourceLocation: SourceLocation
-) rethrows -> Result<Void, any Error> {
+  sourceLocation: @autoclosure () -> SourceLocation
+) throws(E) -> Result<Void, any Error> {
   let condition = try functionCall(lhs, /*repeat each*/ &arguments)
   return __checkValue(
     condition,
@@ -667,7 +667,7 @@ public func __checkInoutFunctionCall<T, /*each*/ U>(
     expressionWithCapturedRuntimeValues: expression().capturingRuntimeValues(condition, lhs, /*repeat each*/ arguments),
     comments: comments(),
     isRequired: isRequired,
-    sourceLocation: sourceLocation
+    sourceLocation: sourceLocation()
   )
 }
 
@@ -688,7 +688,7 @@ public nonisolated(nonsending) func __checkInoutFunctionCallAsync<T, /*each*/ U,
   negationCount: Int = 0,
   comments: @autoclosure () -> [Comment],
   isRequired: Bool,
-  sourceLocation: SourceLocation
+  sourceLocation: @autoclosure () -> SourceLocation
 ) async throws(E) -> Result<Void, any Error> {
   let condition = try await functionCall(lhs, /*repeat each*/ &arguments)
   return __checkValue(
@@ -698,9 +698,11 @@ public nonisolated(nonsending) func __checkInoutFunctionCallAsync<T, /*each*/ U,
     expressionWithCapturedRuntimeValues: expression().capturingRuntimeValues(condition, lhs, /*repeat each*/ arguments),
     comments: comments(),
     isRequired: isRequired,
-    sourceLocation: sourceLocation
+    sourceLocation: sourceLocation()
   )
 }
+
+// MARK: - Function calls returning optionals
 
 /// Check that an expectation has passed after a condition has been evaluated
 /// and throw an error if it failed.
@@ -715,14 +717,14 @@ public nonisolated(nonsending) func __checkInoutFunctionCallAsync<T, /*each*/ U,
 /// - Warning: This function is used to implement the `#expect()` and
 ///   `#require()` macros. Do not call it directly.
 @_disfavoredOverload
-public func __checkFunctionCall<T, each U, R>(
-  _ lhs: T, calling functionCall: (T, repeat each U) throws -> R?, _ arguments: repeat each U,
+public func __checkFunctionCall<T, each U, R, E>(
+  _ lhs: T, calling functionCall: (T, repeat each U) throws(E) -> R?, _ arguments: repeat each U,
   expression: @autoclosure () -> __Expression,
   negationCount: Int = 0,
   comments: @autoclosure () -> [Comment],
   isRequired: Bool,
-  sourceLocation: SourceLocation
-) rethrows -> Result<R, any Error> {
+  sourceLocation: @autoclosure () -> SourceLocation
+) throws(E) -> Result<R, any Error> {
   let optionalValue = try functionCall(lhs, repeat each arguments)
   return __checkValue(
     optionalValue,
@@ -731,7 +733,7 @@ public func __checkFunctionCall<T, each U, R>(
     expressionWithCapturedRuntimeValues: expression().capturingRuntimeValues(optionalValue, lhs, repeat each arguments),
     comments: comments(),
     isRequired: isRequired,
-    sourceLocation: sourceLocation
+    sourceLocation: sourceLocation()
   )
 }
 
@@ -754,7 +756,7 @@ public nonisolated(nonsending) func __checkFunctionCallAsync<T, each U, R, E>(
   negationCount: Int = 0,
   comments: @autoclosure () -> [Comment],
   isRequired: Bool,
-  sourceLocation: SourceLocation
+  sourceLocation: @autoclosure () -> SourceLocation
 ) async throws(E) -> Result<R, any Error> {
   let optionalValue = try await functionCall(lhs, repeat each arguments)
   return __checkValue(
@@ -764,7 +766,7 @@ public nonisolated(nonsending) func __checkFunctionCallAsync<T, each U, R, E>(
     expressionWithCapturedRuntimeValues: expression().capturingRuntimeValues(optionalValue, lhs, repeat each arguments),
     comments: comments(),
     isRequired: isRequired,
-    sourceLocation: sourceLocation
+    sourceLocation: sourceLocation()
   )
 }
 
@@ -778,14 +780,14 @@ public nonisolated(nonsending) func __checkFunctionCallAsync<T, each U, R, E>(
 ///
 /// - Warning: This function is used to implement the `#expect()` and
 ///   `#require()` macros. Do not call it directly.
-public func __checkFunctionCall<T, Arg0, R>(
-  _ lhs: T, calling functionCall: (T, Arg0) throws -> R?, _ argument0: Arg0,
+public func __checkFunctionCall<T, Arg0, R, E>(
+  _ lhs: T, calling functionCall: (T, Arg0) throws(E) -> R?, _ argument0: Arg0,
   expression: @autoclosure () -> __Expression,
   negationCount: Int = 0,
   comments: @autoclosure () -> [Comment],
   isRequired: Bool,
-  sourceLocation: SourceLocation
-) rethrows -> Result<R, any Error> {
+  sourceLocation: @autoclosure () -> SourceLocation
+) throws(E) -> Result<R, any Error> {
   let optionalValue = try functionCall(lhs, argument0)
   return __checkValue(
     optionalValue,
@@ -794,7 +796,7 @@ public func __checkFunctionCall<T, Arg0, R>(
     expressionWithCapturedRuntimeValues: expression().capturingRuntimeValues(optionalValue, lhs, argument0),
     comments: comments(),
     isRequired: isRequired,
-    sourceLocation: sourceLocation
+    sourceLocation: sourceLocation()
   )
 }
 
@@ -813,7 +815,7 @@ public nonisolated(nonsending) func __checkFunctionCallAsync<T, Arg0, R, E>(
   negationCount: Int = 0,
   comments: @autoclosure () -> [Comment],
   isRequired: Bool,
-  sourceLocation: SourceLocation
+  sourceLocation: @autoclosure () -> SourceLocation
 ) async throws(E) -> Result<R, any Error> {
   let optionalValue = try await functionCall(lhs, argument0)
   return __checkValue(
@@ -823,7 +825,7 @@ public nonisolated(nonsending) func __checkFunctionCallAsync<T, Arg0, R, E>(
     expressionWithCapturedRuntimeValues: expression().capturingRuntimeValues(optionalValue, lhs, argument0),
     comments: comments(),
     isRequired: isRequired,
-    sourceLocation: sourceLocation
+    sourceLocation: sourceLocation()
   )
 }
 
@@ -836,14 +838,14 @@ public nonisolated(nonsending) func __checkFunctionCallAsync<T, Arg0, R, E>(
 ///
 /// - Warning: This function is used to implement the `#expect()` and
 ///   `#require()` macros. Do not call it directly.
-public func __checkFunctionCall<T, Arg0, Arg1, R>(
-  _ lhs: T, calling functionCall: (T, Arg0, Arg1) throws -> R?, _ argument0: Arg0, _ argument1: Arg1,
+public func __checkFunctionCall<T, Arg0, Arg1, R, E>(
+  _ lhs: T, calling functionCall: (T, Arg0, Arg1) throws(E) -> R?, _ argument0: Arg0, _ argument1: Arg1,
   expression: @autoclosure () -> __Expression,
   negationCount: Int = 0,
   comments: @autoclosure () -> [Comment],
   isRequired: Bool,
-  sourceLocation: SourceLocation
-) rethrows -> Result<R, any Error> {
+  sourceLocation: @autoclosure () -> SourceLocation
+) throws(E) -> Result<R, any Error> {
   let optionalValue = try functionCall(lhs, argument0, argument1)
   return __checkValue(
     optionalValue,
@@ -852,7 +854,7 @@ public func __checkFunctionCall<T, Arg0, Arg1, R>(
     expressionWithCapturedRuntimeValues: expression().capturingRuntimeValues(optionalValue, lhs, argument0, argument1),
     comments: comments(),
     isRequired: isRequired,
-    sourceLocation: sourceLocation
+    sourceLocation: sourceLocation()
   )
 }
 
@@ -871,7 +873,7 @@ public nonisolated(nonsending) func __checkFunctionCallAsync<T, Arg0, Arg1, R, E
   negationCount: Int = 0,
   comments: @autoclosure () -> [Comment],
   isRequired: Bool,
-  sourceLocation: SourceLocation
+  sourceLocation: @autoclosure () -> SourceLocation
 ) async throws(E) -> Result<R, any Error> {
   let optionalValue = try await functionCall(lhs, argument0, argument1)
   return __checkValue(
@@ -881,7 +883,7 @@ public nonisolated(nonsending) func __checkFunctionCallAsync<T, Arg0, Arg1, R, E
     expressionWithCapturedRuntimeValues: expression().capturingRuntimeValues(optionalValue, lhs, argument0, argument1),
     comments: comments(),
     isRequired: isRequired,
-    sourceLocation: sourceLocation
+    sourceLocation: sourceLocation()
   )
 }
 
@@ -894,14 +896,14 @@ public nonisolated(nonsending) func __checkFunctionCallAsync<T, Arg0, Arg1, R, E
 ///
 /// - Warning: This function is used to implement the `#expect()` and
 ///   `#require()` macros. Do not call it directly.
-public func __checkFunctionCall<T, Arg0, Arg1, Arg2, R>(
-  _ lhs: T, calling functionCall: (T, Arg0, Arg1, Arg2) throws -> R?, _ argument0: Arg0, _ argument1: Arg1, _ argument2: Arg2,
+public func __checkFunctionCall<T, Arg0, Arg1, Arg2, R, E>(
+  _ lhs: T, calling functionCall: (T, Arg0, Arg1, Arg2) throws(E) -> R?, _ argument0: Arg0, _ argument1: Arg1, _ argument2: Arg2,
   expression: @autoclosure () -> __Expression,
   negationCount: Int = 0,
   comments: @autoclosure () -> [Comment],
   isRequired: Bool,
-  sourceLocation: SourceLocation
-) rethrows -> Result<R, any Error> {
+  sourceLocation: @autoclosure () -> SourceLocation
+) throws(E) -> Result<R, any Error> {
   let optionalValue = try functionCall(lhs, argument0, argument1, argument2)
   return __checkValue(
     optionalValue,
@@ -910,7 +912,7 @@ public func __checkFunctionCall<T, Arg0, Arg1, Arg2, R>(
     expressionWithCapturedRuntimeValues: expression().capturingRuntimeValues(optionalValue, lhs, argument0, argument1, argument2),
     comments: comments(),
     isRequired: isRequired,
-    sourceLocation: sourceLocation
+    sourceLocation: sourceLocation()
   )
 }
 
@@ -929,7 +931,7 @@ public nonisolated(nonsending) func __checkFunctionCallAsync<T, Arg0, Arg1, Arg2
   negationCount: Int = 0,
   comments: @autoclosure () -> [Comment],
   isRequired: Bool,
-  sourceLocation: SourceLocation
+  sourceLocation: @autoclosure () -> SourceLocation
 ) async throws(E) -> Result<R, any Error> {
   let optionalValue = try await functionCall(lhs, argument0, argument1, argument2)
   return __checkValue(
@@ -939,7 +941,7 @@ public nonisolated(nonsending) func __checkFunctionCallAsync<T, Arg0, Arg1, Arg2
     expressionWithCapturedRuntimeValues: expression().capturingRuntimeValues(optionalValue, lhs, argument0, argument1, argument2),
     comments: comments(),
     isRequired: isRequired,
-    sourceLocation: sourceLocation
+    sourceLocation: sourceLocation()
   )
 }
 
@@ -952,14 +954,14 @@ public nonisolated(nonsending) func __checkFunctionCallAsync<T, Arg0, Arg1, Arg2
 ///
 /// - Warning: This function is used to implement the `#expect()` and
 ///   `#require()` macros. Do not call it directly.
-public func __checkFunctionCall<T, Arg0, Arg1, Arg2, Arg3, R>(
-  _ lhs: T, calling functionCall: (T, Arg0, Arg1, Arg2, Arg3) throws -> R?, _ argument0: Arg0, _ argument1: Arg1, _ argument2: Arg2, _ argument3: Arg3,
+public func __checkFunctionCall<T, Arg0, Arg1, Arg2, Arg3, R, E>(
+  _ lhs: T, calling functionCall: (T, Arg0, Arg1, Arg2, Arg3) throws(E) -> R?, _ argument0: Arg0, _ argument1: Arg1, _ argument2: Arg2, _ argument3: Arg3,
   expression: @autoclosure () -> __Expression,
   negationCount: Int = 0,
   comments: @autoclosure () -> [Comment],
   isRequired: Bool,
-  sourceLocation: SourceLocation
-) rethrows -> Result<R, any Error> {
+  sourceLocation: @autoclosure () -> SourceLocation
+) throws(E) -> Result<R, any Error> {
   let optionalValue = try functionCall(lhs, argument0, argument1, argument2, argument3)
   return __checkValue(
     optionalValue,
@@ -968,7 +970,7 @@ public func __checkFunctionCall<T, Arg0, Arg1, Arg2, Arg3, R>(
     expressionWithCapturedRuntimeValues: expression().capturingRuntimeValues(optionalValue, lhs, argument0, argument1, argument2, argument3),
     comments: comments(),
     isRequired: isRequired,
-    sourceLocation: sourceLocation
+    sourceLocation: sourceLocation()
   )
 }
 
@@ -987,7 +989,7 @@ public nonisolated(nonsending) func __checkFunctionCallAsync<T, Arg0, Arg1, Arg2
   negationCount: Int = 0,
   comments: @autoclosure () -> [Comment],
   isRequired: Bool,
-  sourceLocation: SourceLocation
+  sourceLocation: @autoclosure () -> SourceLocation
 ) async throws(E) -> Result<R, any Error> {
   let optionalValue = try await functionCall(lhs, argument0, argument1, argument2, argument3)
   return __checkValue(
@@ -997,7 +999,7 @@ public nonisolated(nonsending) func __checkFunctionCallAsync<T, Arg0, Arg1, Arg2
     expressionWithCapturedRuntimeValues: expression().capturingRuntimeValues(optionalValue, lhs, argument0, argument1, argument2, argument3),
     comments: comments(),
     isRequired: isRequired,
-    sourceLocation: sourceLocation
+    sourceLocation: sourceLocation()
   )
 }
 #endif
@@ -1014,14 +1016,14 @@ public nonisolated(nonsending) func __checkFunctionCallAsync<T, Arg0, Arg1, Arg2
 ///
 /// - Warning: This function is used to implement the `#expect()` and
 ///   `#require()` macros. Do not call it directly.
-public func __checkInoutFunctionCall<T, /*each*/ U, R>(
-  _ lhs: T, calling functionCall: (T, inout /*repeat each*/ U) throws -> R?, _ arguments: inout /*repeat each*/ U,
+public func __checkInoutFunctionCall<T, /*each*/ U, R, E>(
+  _ lhs: T, calling functionCall: (T, inout /*repeat each*/ U) throws(E) -> R?, _ arguments: inout /*repeat each*/ U,
   expression: @autoclosure () -> __Expression,
   negationCount: Int = 0,
   comments: @autoclosure () -> [Comment],
   isRequired: Bool,
-  sourceLocation: SourceLocation
-) rethrows -> Result<R, any Error> {
+  sourceLocation: @autoclosure () -> SourceLocation
+) throws(E) -> Result<R, any Error> {
   let optionalValue = try functionCall(lhs, /*repeat each*/ &arguments)
   return __checkValue(
     optionalValue,
@@ -1030,7 +1032,7 @@ public func __checkInoutFunctionCall<T, /*each*/ U, R>(
     expressionWithCapturedRuntimeValues: expression().capturingRuntimeValues(optionalValue, lhs, /*repeat each*/ arguments),
     comments: comments(),
     isRequired: isRequired,
-    sourceLocation: sourceLocation
+    sourceLocation: sourceLocation()
   )
 }
 
@@ -1052,7 +1054,7 @@ public nonisolated(nonsending) func __checkInoutFunctionCallAsync<T, /*each*/ U,
   negationCount: Int = 0,
   comments: @autoclosure () -> [Comment],
   isRequired: Bool,
-  sourceLocation: SourceLocation
+  sourceLocation: @autoclosure () -> SourceLocation
 ) async throws(E) -> Result<R, any Error> {
   let optionalValue = try await functionCall(lhs, /*repeat each*/ &arguments)
   return __checkValue(
@@ -1062,7 +1064,7 @@ public nonisolated(nonsending) func __checkInoutFunctionCallAsync<T, /*each*/ U,
     expressionWithCapturedRuntimeValues: expression().capturingRuntimeValues(optionalValue, lhs, /*repeat each*/ arguments),
     comments: comments(),
     isRequired: isRequired,
-    sourceLocation: sourceLocation
+    sourceLocation: sourceLocation()
   )
 }
 
@@ -1085,7 +1087,7 @@ public func __checkPropertyAccess<T, E>(
   negationCount: Int = 0,
   comments: @autoclosure () -> [Comment],
   isRequired: Bool,
-  sourceLocation: SourceLocation
+  sourceLocation: @autoclosure () -> SourceLocation
 ) throws(E) -> Result<Void, any Error> {
   let condition = try memberAccess(lhs)
   return __checkValue(
@@ -1095,7 +1097,7 @@ public func __checkPropertyAccess<T, E>(
     expressionWithCapturedRuntimeValues: expression().capturingRuntimeValues(condition, lhs, condition),
     comments: comments(),
     isRequired: isRequired,
-    sourceLocation: sourceLocation
+    sourceLocation: sourceLocation()
   )
 }
 
@@ -1116,7 +1118,7 @@ public nonisolated(nonsending) func __checkPropertyAccessAsync<T, E>(
   negationCount: Int = 0,
   comments: @autoclosure () -> [Comment],
   isRequired: Bool,
-  sourceLocation: SourceLocation
+  sourceLocation: @autoclosure () -> SourceLocation
 ) async throws(E) -> Result<Void, any Error> {
   let condition = try await memberAccess(lhs)
   return __checkValue(
@@ -1126,7 +1128,7 @@ public nonisolated(nonsending) func __checkPropertyAccessAsync<T, E>(
     expressionWithCapturedRuntimeValues: expression().capturingRuntimeValues(condition, lhs, condition),
     comments: comments(),
     isRequired: isRequired,
-    sourceLocation: sourceLocation
+    sourceLocation: sourceLocation()
   )
 }
 
@@ -1148,7 +1150,7 @@ public func __checkPropertyAccess<T, U, E>(
   negationCount: Int = 0,
   comments: @autoclosure () -> [Comment],
   isRequired: Bool,
-  sourceLocation: SourceLocation
+  sourceLocation: @autoclosure () -> SourceLocation
 ) throws(E) -> Result<U, any Error> {
   let optionalValue = try memberAccess(lhs)
   return __checkValue(
@@ -1158,7 +1160,7 @@ public func __checkPropertyAccess<T, U, E>(
     expressionWithCapturedRuntimeValues: expression().capturingRuntimeValues(optionalValue, lhs, optionalValue as U??),
     comments: comments(),
     isRequired: isRequired,
-    sourceLocation: sourceLocation
+    sourceLocation: sourceLocation()
   )
 }
 
@@ -1180,7 +1182,7 @@ public nonisolated(nonsending) func __checkPropertyAccessAsync<T, U, E>(
   negationCount: Int = 0,
   comments: @autoclosure () -> [Comment],
   isRequired: Bool,
-  sourceLocation: SourceLocation
+  sourceLocation: @autoclosure () -> SourceLocation
 ) async throws(E) -> Result<U, any Error> {
   let optionalValue = try await memberAccess(lhs)
   return __checkValue(
@@ -1190,7 +1192,7 @@ public nonisolated(nonsending) func __checkPropertyAccessAsync<T, U, E>(
     expressionWithCapturedRuntimeValues: expression().capturingRuntimeValues(optionalValue, lhs, optionalValue as U??),
     comments: comments(),
     isRequired: isRequired,
-    sourceLocation: sourceLocation
+    sourceLocation: sourceLocation()
   )
 }
 
@@ -1208,7 +1210,7 @@ public func __checkCast<V, T>(
   negationCount: Int = 0,
   comments: @autoclosure () -> [Comment],
   isRequired: Bool,
-  sourceLocation: SourceLocation
+  sourceLocation: @autoclosure () -> SourceLocation
 ) -> Result<Void, any Error> {
   let condition = value is T
   return __checkValue(
@@ -1219,7 +1221,7 @@ public func __checkCast<V, T>(
     difference: nil,
     comments: comments(),
     isRequired: isRequired,
-    sourceLocation: sourceLocation
+    sourceLocation: sourceLocation()
   )
 }
 
@@ -1237,7 +1239,7 @@ public nonisolated(nonsending) func __checkCastAsync<V, T>(
   negationCount: Int = 0,
   comments: @autoclosure () -> [Comment],
   isRequired: Bool,
-  sourceLocation: SourceLocation
+  sourceLocation: @autoclosure () -> SourceLocation
 ) async -> Result<Void, any Error> {
   __checkCast(
     value,
@@ -1246,7 +1248,7 @@ public nonisolated(nonsending) func __checkCastAsync<V, T>(
     negationCount: negationCount,
     comments: comments(),
     isRequired: isRequired,
-    sourceLocation: sourceLocation
+    sourceLocation: sourceLocation()
   )
 }
 #endif
@@ -1272,7 +1274,7 @@ public func __checkValue<T>(
   expressionWithCapturedRuntimeValues: @autoclosure () -> __Expression? = nil,
   comments: @autoclosure () -> [Comment],
   isRequired: Bool,
-  sourceLocation: SourceLocation
+  sourceLocation: @autoclosure () -> SourceLocation
 ) -> Result<T, any Error> {
   // The double-optional below is because capturingRuntimeValue() takes optional
   // values and interprets nil as "no value available". Rather, if optionalValue
@@ -1287,7 +1289,7 @@ public func __checkValue<T>(
     expressionWithCapturedRuntimeValues: (expressionWithCapturedRuntimeValues() ?? expression()).capturingRuntimeValues(optionalValue as T??),
     comments: comments(),
     isRequired: isRequired,
-    sourceLocation: sourceLocation
+    sourceLocation: sourceLocation()
   ).map {
     unsafe optionalValue.unsafelyUnwrapped
   }
@@ -1312,7 +1314,7 @@ public nonisolated(nonsending) func __checkValueAsync<T>(
   expressionWithCapturedRuntimeValues: @autoclosure () -> __Expression? = nil,
   comments: @autoclosure () -> [Comment],
   isRequired: Bool,
-  sourceLocation: SourceLocation
+  sourceLocation: @autoclosure () -> SourceLocation
 ) async -> Result<T, any Error> {
   __checkValue(
     optionalValue,
@@ -1321,7 +1323,7 @@ public nonisolated(nonsending) func __checkValueAsync<T>(
     expressionWithCapturedRuntimeValues: expressionWithCapturedRuntimeValues(),
     comments: comments(),
     isRequired: isRequired,
-    sourceLocation: sourceLocation
+    sourceLocation: sourceLocation()
   )
 }
 
@@ -1345,7 +1347,7 @@ public nonisolated(nonsending) func __checkValueAsync<T>(
   negationCount: Int = 0,
   comments: @autoclosure () -> [Comment],
   isRequired: Bool,
-  sourceLocation: SourceLocation
+  sourceLocation: @autoclosure () -> SourceLocation
 ) throws(E) -> Result<T, any Error> {
   let (optionalValue, rhs) = try _callBinaryOperator(lhs, op, rhs)
   return __checkValue(
@@ -1355,7 +1357,7 @@ public nonisolated(nonsending) func __checkValueAsync<T>(
     expressionWithCapturedRuntimeValues: expression().capturingRuntimeValues(optionalValue, lhs as T??, rhs as T??),
     comments: comments(),
     isRequired: isRequired,
-    sourceLocation: sourceLocation
+    sourceLocation: sourceLocation()
   )
 }
 
@@ -1379,7 +1381,7 @@ public nonisolated(nonsending) func __checkValueAsync<T>(
   negationCount: Int = 0,
   comments: @autoclosure () -> [Comment],
   isRequired: Bool,
-  sourceLocation: SourceLocation
+  sourceLocation: @autoclosure () -> SourceLocation
 ) async throws(E) -> Result<T, any Error> {
   let (optionalValue, rhs) = try await _callBinaryOperator(lhs, op, rhs)
   return __checkValue(
@@ -1389,7 +1391,7 @@ public nonisolated(nonsending) func __checkValueAsync<T>(
     expressionWithCapturedRuntimeValues: expression().capturingRuntimeValues(optionalValue, lhs as T??, rhs as T??),
     comments: comments(),
     isRequired: isRequired,
-    sourceLocation: sourceLocation
+    sourceLocation: sourceLocation()
   )
 }
 
@@ -1415,7 +1417,7 @@ public func __checkBinaryOperation<T, E>(
   negationCount: Int = 0,
   comments: @autoclosure () -> [Comment],
   isRequired: Bool,
-  sourceLocation: SourceLocation
+  sourceLocation: @autoclosure () -> SourceLocation
 ) throws(E) -> Result<T, any Error> where T: CustomTestStringConvertible {
   let (optionalValue, rhs) = try _callBinaryOperator(lhs, op, rhs)
   return __checkValue(
@@ -1425,7 +1427,7 @@ public func __checkBinaryOperation<T, E>(
     expressionWithCapturedRuntimeValues: expression().capturingRuntimeValues(optionalValue, lhs as T??, rhs as T??),
     comments: comments(),
     isRequired: isRequired,
-    sourceLocation: sourceLocation
+    sourceLocation: sourceLocation()
   )
 }
 
@@ -1450,7 +1452,7 @@ public nonisolated(nonsending) func __checkBinaryOperationAsync<T, E>(
   negationCount: Int = 0,
   comments: @autoclosure () -> [Comment],
   isRequired: Bool,
-  sourceLocation: SourceLocation
+  sourceLocation: @autoclosure () -> SourceLocation
 ) async throws(E) -> Result<T, any Error> where T: CustomTestStringConvertible {
   let (optionalValue, rhs) = try await _callBinaryOperator(lhs, op, rhs)
   return __checkValue(
@@ -1460,7 +1462,7 @@ public nonisolated(nonsending) func __checkBinaryOperationAsync<T, E>(
     expressionWithCapturedRuntimeValues: expression().capturingRuntimeValues(optionalValue, lhs as T??, rhs as T??),
     comments: comments(),
     isRequired: isRequired,
-    sourceLocation: sourceLocation
+    sourceLocation: sourceLocation()
   )
 }
 #endif
@@ -1480,7 +1482,7 @@ public func __checkCast<V, T>(
   negationCount: Int = 0,
   comments: @autoclosure () -> [Comment],
   isRequired: Bool,
-  sourceLocation: SourceLocation
+  sourceLocation: @autoclosure () -> SourceLocation
 ) -> Result<T, any Error> {
   // NOTE: this call to __checkValue() does not go through the optional
   // bottleneck because we do not want to capture the nil value on failure (it
@@ -1493,7 +1495,7 @@ public func __checkCast<V, T>(
     expressionWithCapturedRuntimeValues: expression().capturingRuntimeValues(optionalValue, value, type(of: value as Any)),
     comments: comments(),
     isRequired: isRequired,
-    sourceLocation: sourceLocation
+    sourceLocation: sourceLocation()
   ).map {
     unsafe optionalValue.unsafelyUnwrapped
   }
@@ -1513,7 +1515,7 @@ public func __checkCastAsync<V, T>(
   negationCount: Int = 0,
   comments: @autoclosure () -> [Comment],
   isRequired: Bool,
-  sourceLocation: SourceLocation
+  sourceLocation: @autoclosure () -> SourceLocation
 ) -> Result<T, any Error> {
   __checkCast(
     value,
@@ -1522,7 +1524,7 @@ public func __checkCastAsync<V, T>(
     negationCount: negationCount,
     comments: comments(),
     isRequired: isRequired,
-    sourceLocation: sourceLocation
+    sourceLocation: sourceLocation()
   )
 }
 #endif
@@ -1543,7 +1545,7 @@ public func __checkClosureCall<E>(
   expression: @autoclosure () -> __Expression,
   comments: @autoclosure () -> [Comment],
   isRequired: Bool,
-  sourceLocation: SourceLocation
+  sourceLocation: @autoclosure () -> SourceLocation
 ) -> Result<E?, any Error> where E: Error {
   if errorType == Never.self {
     __checkClosureCall(
@@ -1552,7 +1554,7 @@ public func __checkClosureCall<E>(
       expression: expression(),
       comments: comments(),
       isRequired: isRequired,
-      sourceLocation: sourceLocation
+      sourceLocation: sourceLocation()
     ).map { _ in nil }
   } else {
     __checkClosureCall(
@@ -1562,7 +1564,7 @@ public func __checkClosureCall<E>(
       expression: expression(),
       comments: comments(),
       isRequired: isRequired,
-      sourceLocation: sourceLocation
+      sourceLocation: sourceLocation()
     ).map { $0 as? E }
   }
 }
@@ -1575,14 +1577,13 @@ public func __checkClosureCall<E>(
 ///
 /// - Warning: This function is used to implement the `#expect()` and
 ///   `#require()` macros. Do not call it directly.
-public func __checkClosureCall<E>(
+public nonisolated(nonsending) func __checkClosureCall<E>(
   throws errorType: E.Type,
   performing body: () async throws -> sending some Any,
   expression: @autoclosure () -> __Expression,
   comments: @autoclosure () -> [Comment],
   isRequired: Bool,
-  isolation: isolated (any Actor)? = #isolation,
-  sourceLocation: SourceLocation
+  sourceLocation: @autoclosure () -> SourceLocation
 ) async -> Result<E?, any Error> where E: Error {
   if errorType == Never.self {
     await __checkClosureCall(
@@ -1591,8 +1592,7 @@ public func __checkClosureCall<E>(
       expression: expression(),
       comments: comments(),
       isRequired: isRequired,
-      isolation: isolation,
-      sourceLocation: sourceLocation
+      sourceLocation: sourceLocation()
     ).map { _ in nil }
   } else {
     await __checkClosureCall(
@@ -1602,8 +1602,7 @@ public func __checkClosureCall<E>(
       expression: expression(),
       comments: comments(),
       isRequired: isRequired,
-      isolation: isolation,
-      sourceLocation: sourceLocation
+      sourceLocation: sourceLocation()
     ).map { $0 as? E }
   }
 }
@@ -1624,7 +1623,7 @@ public func __checkClosureCall(
   expression: @autoclosure () -> __Expression,
   comments: @autoclosure () -> [Comment],
   isRequired: Bool,
-  sourceLocation: SourceLocation
+  sourceLocation: @autoclosure () -> SourceLocation
 ) -> Result<Void, any Error> {
   var success = true
   var expressionWithCaptures: __Expression? = nil
@@ -1644,7 +1643,7 @@ public func __checkClosureCall(
     mismatchedErrorDescription: mismatchExplanationValue,
     comments: comments(),
     isRequired: isRequired,
-    sourceLocation: sourceLocation
+    sourceLocation: sourceLocation()
   ).map { _ in }
 }
 
@@ -1657,14 +1656,13 @@ public func __checkClosureCall(
 ///
 /// - Warning: This function is used to implement the `#expect()` and
 ///   `#require()` macros. Do not call it directly.
-public func __checkClosureCall(
+public nonisolated(nonsending) func __checkClosureCall(
   throws _: Never.Type,
   performing body: () async throws -> sending some Any,
   expression: @autoclosure () -> __Expression,
   comments: @autoclosure () -> [Comment],
   isRequired: Bool,
-  isolation: isolated (any Actor)? = #isolation,
-  sourceLocation: SourceLocation
+  sourceLocation: @autoclosure () -> SourceLocation
 ) async -> Result<Void, any Error> {
   var success = true
   var expressionWithCaptures: __Expression? = nil
@@ -1684,7 +1682,7 @@ public func __checkClosureCall(
     mismatchedErrorDescription: mismatchExplanationValue,
     comments: comments(),
     isRequired: isRequired,
-    sourceLocation: sourceLocation
+    sourceLocation: sourceLocation()
   ).map { _ in }
 }
 
@@ -1703,7 +1701,7 @@ public func __checkClosureCall<E>(
   expression: @autoclosure () -> __Expression,
   comments: @autoclosure () -> [Comment],
   isRequired: Bool,
-  sourceLocation: SourceLocation
+  sourceLocation: @autoclosure () -> SourceLocation
 ) -> Result<E?, any Error> where E: Error & Equatable {
   __checkClosureCall(
     performing: body,
@@ -1712,7 +1710,7 @@ public func __checkClosureCall<E>(
     expression: expression(),
     comments: comments(),
     isRequired: isRequired,
-    sourceLocation: sourceLocation
+    sourceLocation: sourceLocation()
   ).map { $0 as? E }
 }
 
@@ -1723,14 +1721,13 @@ public func __checkClosureCall<E>(
 ///
 /// - Warning: This function is used to implement the `#expect()` and
 ///   `#require()` macros. Do not call it directly.
-public func __checkClosureCall<E>(
+public nonisolated(nonsending) func __checkClosureCall<E>(
   throws error: E,
   performing body: () async throws -> sending some Any,
   expression: @autoclosure () -> __Expression,
   comments: @autoclosure () -> [Comment],
   isRequired: Bool,
-  isolation: isolated (any Actor)? = #isolation,
-  sourceLocation: SourceLocation
+  sourceLocation: @autoclosure () -> SourceLocation
 ) async -> Result<E?, any Error> where E: Error & Equatable {
   await __checkClosureCall(
     performing: body,
@@ -1739,8 +1736,7 @@ public func __checkClosureCall<E>(
     expression: expression(),
     comments: comments(),
     isRequired: isRequired,
-    isolation: isolation,
-    sourceLocation: sourceLocation
+    sourceLocation: sourceLocation()
   ).map { $0 as? E }
 }
 
@@ -1759,7 +1755,7 @@ public func __checkClosureCall<R>(
   expression: @autoclosure () -> __Expression,
   comments: @autoclosure () -> [Comment],
   isRequired: Bool,
-  sourceLocation: SourceLocation
+  sourceLocation: @autoclosure () -> SourceLocation
 ) -> Result<(any Error)?, any Error> {
   var errorMatches = false
   var mismatchExplanationValue: String? = nil
@@ -1776,7 +1772,7 @@ public func __checkClosureCall<R>(
   } catch {
     caughtError = error
     expressionWithCaptures = expression().capturingRuntimeValues(error as any Error)
-    let secondError = Issue.withErrorRecording(at: sourceLocation) {
+    let secondError = Issue.withErrorRecording(at: sourceLocation()) {
       errorMatches = try errorMatcher(error)
     }
     if let secondError {
@@ -1793,7 +1789,7 @@ public func __checkClosureCall<R>(
     mismatchedErrorDescription: mismatchExplanationValue,
     comments: comments(),
     isRequired: isRequired,
-    sourceLocation: sourceLocation
+    sourceLocation: sourceLocation()
   ).map { caughtError }
 }
 
@@ -1803,15 +1799,14 @@ public func __checkClosureCall<R>(
 ///
 /// - Warning: This function is used to implement the `#expect()` and
 ///   `#require()` macros. Do not call it directly.
-public func __checkClosureCall<R>(
+public nonisolated(nonsending) func __checkClosureCall<R>(
   performing body: () async throws -> sending R,
   throws errorMatcher: (any Error) async throws -> Bool,
   mismatchExplanation: ((any Error) -> String)? = nil,
   expression: @autoclosure () -> __Expression,
   comments: @autoclosure () -> [Comment],
   isRequired: Bool,
-  isolation: isolated (any Actor)? = #isolation,
-  sourceLocation: SourceLocation
+  sourceLocation: @autoclosure () -> SourceLocation
 ) async -> Result<(any Error)?, any Error> {
   var errorMatches = false
   var mismatchExplanationValue: String? = nil
@@ -1828,7 +1823,7 @@ public func __checkClosureCall<R>(
   } catch {
     caughtError = error
     expressionWithCaptures = expression().capturingRuntimeValues(error as any Error)
-    let secondError = await Issue.withErrorRecording(at: sourceLocation) {
+    let secondError = await Issue.withErrorRecording(at: sourceLocation()) {
       errorMatches = try await errorMatcher(error)
     }
     if let secondError {
@@ -1845,7 +1840,7 @@ public func __checkClosureCall<R>(
     mismatchedErrorDescription: mismatchExplanationValue,
     comments: comments(),
     isRequired: isRequired,
-    sourceLocation: sourceLocation
+    sourceLocation: sourceLocation()
   ).map { caughtError }
 }
 
@@ -1860,7 +1855,7 @@ public func __checkClosureCall<R>(
 ///
 /// - Warning: This function is used to implement the `#expect()` and
 ///   `#require()` macros. Do not call it directly.
-public func __checkClosureCall(
+public nonisolated(nonsending) func __checkClosureCall(
   identifiedBy exitTestID: (UInt64, UInt64, UInt64, UInt64),
   processExitsWith expectedExitCondition: ExitTest.Condition,
   observing observedValues: [any PartialKeyPath<ExitTest.Result> & Sendable] = [],
@@ -1868,8 +1863,7 @@ public func __checkClosureCall(
   expression: @autoclosure () -> __Expression,
   comments: @autoclosure () -> [Comment],
   isRequired: Bool,
-  isolation: isolated (any Actor)? = #isolation,
-  sourceLocation: SourceLocation
+  sourceLocation: @autoclosure () -> SourceLocation
 ) async -> Result<ExitTest.Result?, any Error> {
   await callExitTest(
     identifiedBy: exitTestID,
@@ -1879,7 +1873,7 @@ public func __checkClosureCall(
     expression: expression(),
     comments: comments(),
     isRequired: isRequired,
-    sourceLocation: sourceLocation
+    sourceLocation: sourceLocation()
   )
 }
 
@@ -1891,7 +1885,7 @@ public func __checkClosureCall(
 ///
 /// - Warning: This function is used to implement the `#expect()` and
 ///   `#require()` macros. Do not call it directly.
-public func __checkClosureCall<each T>(
+public nonisolated(nonsending) func __checkClosureCall<each T>(
   identifiedBy exitTestID: (UInt64, UInt64, UInt64, UInt64),
   encodingCapturedValues capturedValues: (repeat each T),
   processExitsWith expectedExitCondition: ExitTest.Condition,
@@ -1900,8 +1894,7 @@ public func __checkClosureCall<each T>(
   expression: @autoclosure () -> __Expression,
   comments: @autoclosure () -> [Comment],
   isRequired: Bool,
-  isolation: isolated (any Actor)? = #isolation,
-  sourceLocation: SourceLocation
+  sourceLocation: @autoclosure () -> SourceLocation
 ) async -> Result<ExitTest.Result?, any Error> where repeat each T: Codable & Sendable {
   await callExitTest(
     identifiedBy: exitTestID,
@@ -1911,7 +1904,7 @@ public func __checkClosureCall<each T>(
     expression: expression(),
     comments: comments(),
     isRequired: isRequired,
-    sourceLocation: sourceLocation
+    sourceLocation: sourceLocation()
   )
 }
 #endif

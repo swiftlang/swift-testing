@@ -8,30 +8,28 @@
 // See https://swift.org/CONTRIBUTORS.txt for Swift project authors
 //
 
-extension Result {
+extension Result where Success: ~Copyable {
   /// Handle this instance as if it were returned from a call to `#expect()`.
   ///
   /// - Warning: This function is used to implement the `#expect()` and
   ///   `#require()` macros. Do not call it directly.
-  @inlinable public func __expected() where Success == Void {}
+  @inlinable public consuming func __expected() where Success == Void {}
 
   /// Handle this instance as if it were returned from a call to `#require()`.
   ///
   /// - Warning: This function is used to implement the `#expect()` and
   ///   `#require()` macros. Do not call it directly.
-  @inlinable public func __required() throws -> Success {
+  @inlinable public consuming func __required() throws(Failure) -> Success {
     try get()
   }
-}
 
-// MARK: - Optional success values
+  // MARK: - Optional success values
 
-extension Result {
   /// Handle this instance as if it were returned from a call to `#expect()`.
   ///
   /// - Warning: This function is used to implement the `#expect()` and
   ///   `#require()` macros. Do not call it directly.
-  @discardableResult @inlinable public func __expected<T>() -> Success where Success == T? {
+  @discardableResult @inlinable public consuming func __expected<T>() -> Success where Success == T? {
     try? get()
   }
 
@@ -48,7 +46,7 @@ extension Result {
   ///
   /// - Warning: This function is used to implement the `#expect()` and
   ///   `#require()` macros. Do not call it directly.
-  @discardableResult public func __required<T>() throws -> T where Success == T? {
+  @discardableResult public consuming func __required<T>() throws(any Error) -> T where Success == T? {
     guard let result = try get() else {
       throw APIMisuseError(description: "Could not unwrap 'nil' value of type Optional<\(T.self)>. Consider using #expect() instead of #require() here.")
     }

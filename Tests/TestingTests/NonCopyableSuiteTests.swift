@@ -28,6 +28,32 @@ struct NonCopyableTests: ~Copyable & ~Escapable {
   @Test borrowing func mangledTypeName() {
     #expect(TypeInfo(describing: Self.self).mangledName != nil)
   }
+
+  borrowing func borrowMeAndReturnTrue() -> Bool { true }
+
+  @Test func functionCalling() {
+    #expect(self.borrowMeAndReturnTrue())
+  }
+
+  struct NonCopyableResultValue: ~Copyable {}
+  borrowing func borrowMeAndReturnOptionalNonCopyableValue() -> NonCopyableResultValue? { NonCopyableResultValue() }
+
+  @Test func functionCallingReturningOptionalNonCopyableValue() throws {
+    let _ = try #require(self.borrowMeAndReturnOptionalNonCopyableValue())
+  }
+
+  var isCorrect: Bool { true }
+
+  @Test func propertyReading() {
+    #expect(self.isCorrect)
+  }
+
+#if hasFeature(NoncopyableCasting)
+  @Test func casting() {
+    let value = NonCopyableResultValue() as any ~Copyable
+    #expect(value is NonCopyableResultValue)
+  }
+#endif
 }
 
 extension NonCopyableTests {

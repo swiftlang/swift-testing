@@ -509,7 +509,7 @@ nonisolated(nonsending) func callExitTest<each T>(
   expression: @autoclosure () -> __Expression,
   comments: @autoclosure () -> [Comment],
   isRequired: Bool,
-  sourceLocation: SourceLocation
+  sourceLocation: @autoclosure () -> SourceLocation
 ) async -> Result<ExitTest.Result?, any Error> where repeat each T: Codable & Sendable {
   guard let configuration = Configuration.current ?? Configuration.all.first else {
     preconditionFailure("A test must be running on the current task to use #expect(processExitsWith:).")
@@ -552,7 +552,7 @@ nonisolated(nonsending) func callExitTest<each T>(
     let issue = Issue(
       kind: .system,
       comments: comments() + CollectionOfOne(Comment(rawValue: String(describingForTest: error))),
-      sourceContext: SourceContext(backtrace: backtrace, sourceLocation: sourceLocation)
+      sourceContext: SourceContext(backtrace: backtrace, sourceLocation: sourceLocation())
     )
     issue.record(configuration: configuration)
 
@@ -591,7 +591,7 @@ nonisolated(nonsending) func callExitTest<each T>(
     mismatchedExitConditionDescription: #"expected exit status "\#(expectedExitCondition)", but "\#(result.exitStatus)" was reported instead"#,
     comments: comments(),
     isRequired: isRequired,
-    sourceLocation: sourceLocation
+    sourceLocation: sourceLocation()
   ).map { result }
 }
 

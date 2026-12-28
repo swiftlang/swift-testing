@@ -324,6 +324,10 @@ public struct __Expression: Sendable {
         subexpressions[0]._captureRuntimeValue(!value)
       }
     }
+
+    if let value = value as? UncapturableValue {
+      runtimeValue?.typeInfo = value.typeInfo
+    }
 #if hasFeature(Embedded)
     if value is UnavailableInEmbeddedSwift {
       runtimeValue?.typeInfo = .unavailableInEmbeddedSwift
