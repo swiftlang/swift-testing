@@ -27,6 +27,7 @@ private import _TestingInternals.StubsOnly
 ///   @Available(Swift, introduced: 6.2)
 ///   @Available(Xcode, introduced: 26.0)
 /// }
+@safe
 public struct Attachment<AttachableValue> where AttachableValue: Attachable & ~Copyable {
   /// Storage for ``attachableValue-7dyjv``.
   private var _storage: Allocated<AttachableValue>
