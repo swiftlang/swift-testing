@@ -213,14 +213,13 @@ extension ConditionMacro {
     // Suppress effect keywords that only occur within the expression and not in
     // the lexical context.
     do {
-      var effectKeywords = effectKeywords
-      effectKeywords.withinNode.subtract(effectKeywords.inLexicalContext)
-      effectKeywords.inLexicalContext = []
+      var effectKeywordsWithinNode = effectKeywords.withinNode
+      effectKeywordsWithinNode.subtract(effectKeywords.inLexicalContext)
 
       // For now, only handle `unsafe` and ignore other keywords.
-      effectKeywords.withinNode.formIntersection([.unsafe])
+      effectKeywordsWithinNode.formIntersection([.unsafe])
 
-      result = effectKeywords.apply(to: result)
+      result = EffectKeywords.apply(effectKeywordsWithinNode, to: result)
     }
 
     return result
