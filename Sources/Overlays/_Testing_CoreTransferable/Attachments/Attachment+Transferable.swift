@@ -58,7 +58,6 @@ extension Attachment {
   ///   @Available(Swift, introduced: 6.4)
   ///   @Available(Xcode, introduced: 27.0)
   /// }
-  @safe
   public init<T>(
     exporting transferableValue: T,
     as contentType: UTType? = nil,

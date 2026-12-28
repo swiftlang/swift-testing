@@ -131,7 +131,6 @@ extension Attachment {
   /// @Metadata {
   ///   @Available(Swift, introduced: 6.5)
   /// }
-  @safe
   public init<T>(
     encoding encodableValue: T,
     as encodingFormat: AttachableEncodingFormat? = nil,
@@ -184,7 +183,6 @@ extension Attachment {
   /// @Metadata {
   ///   @Available(Swift, introduced: 6.5)
   /// }
-  @safe
   public init<T, E>(
     encoding encodableValue: T,
     using encoder: E,
@@ -195,7 +193,6 @@ extension Attachment {
     self.init(wrapper, named: preferredName, sourceLocation: sourceLocation)
   }
 #else
-  @safe
   public init<T, E>(
     encoding encodableValue: T,
     using encoder: E,
@@ -206,7 +203,6 @@ extension Attachment {
     self.init(wrapper, named: preferredName, sourceLocation: sourceLocation)
   }
 
-  @safe
   public init<T, E>(
     encoding encodableValue: T,
     using encoder: E,
@@ -265,7 +261,6 @@ extension Attachment {
   /// @Metadata {
   ///   @Available(Swift, introduced: 6.5)
   /// }
-  @safe
   public init<T>(
     encoding encodableValue: T,
     as propertyListFormat: PropertyListSerialization.PropertyListFormat? = nil,
