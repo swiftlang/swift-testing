@@ -122,6 +122,32 @@ public func __checkValue(
   return .failure(ExpectationFailedError(expectation: expectation))
 }
 
+public nonisolated(nonsending) func __checkValueAsync(
+  _ condition: Bool,
+  expression: @autoclosure () -> __Expression,
+  negationCount: Int = 0,
+  expressionWithCapturedRuntimeValues: @autoclosure () -> __Expression? = nil,
+  mismatchedErrorDescription: @autoclosure () -> String? = nil,
+  difference: @autoclosure () -> String? = nil,
+  mismatchedExitConditionDescription: @autoclosure () -> String? = nil,
+  comments: @autoclosure () -> [Comment],
+  isRequired: Bool,
+  sourceLocation: SourceLocation
+) async -> Result<Void, any Error> {
+  __checkValue(
+    condition,
+    expression: expression(),
+    negationCount: negationCount,
+    expressionWithCapturedRuntimeValues: expressionWithCapturedRuntimeValues(),
+    mismatchedErrorDescription: mismatchedErrorDescription(),
+    difference: difference(),
+    mismatchedExitConditionDescription: mismatchedExitConditionDescription(),
+    comments: comments(),
+    isRequired: isRequired,
+    sourceLocation: sourceLocation
+  )
+}
+
 // MARK: - Binary operators
 
 /// Call a binary operator, passing the left-hand and right-hand arguments.
@@ -158,6 +184,38 @@ private func _callBinaryOperator<T, U, R, E>(
   return (result, rhsValue)
 }
 
+/// Call a binary operator, passing the left-hand and right-hand arguments.
+///
+/// - Parameters:
+///   - lhs: The left-hand argument to `op`.
+///   - op: The binary operator to call.
+///   - rhs: The right-hand argument to `op`. This closure may be invoked zero
+///     or one time, but not twice or more.
+///
+/// - Returns: A tuple containing the result of calling `op` and the value of
+///   `rhs` (or `nil` if it was not evaluated.)
+///
+/// - Throws: Whatever is thrown by `op`.
+private nonisolated(nonsending) func _callBinaryOperator<T, U, R, E>(
+  _ lhs: T,
+  _ op: nonisolated(nonsending) (T, nonisolated(nonsending) () async throws(E) -> U) async throws(E) -> R,
+  _ rhs: nonisolated(nonsending) /* @call(once) */ @escaping () async throws(E) -> U
+) async throws(E) -> (result: R, rhs: U?) {
+  // The compiler normally doesn't allow a nonescaping closure to call another
+  // nonescaping closure, but our use cases are safe (e.g. `true && false`) and
+  // we cannot force one function or the other to be escaping. Use
+  // withoutActuallyEscaping() to tell the compiler that what we're doing is
+  // okay. SEE: https://github.com/swiftlang/swift-evolution/blob/main/proposals/0176-enforce-exclusive-access-to-memory.md#restrictions-on-recursive-uses-of-non-escaping-closures
+  var rhsValue: U?
+  let result = try await op(lhs, { () throws(E) in
+    if rhsValue == nil {
+      rhsValue = try await rhs()
+    }
+    return rhsValue!
+  })
+  return (result, rhsValue)
+}
+
 /// Check that an expectation has passed after a condition has been evaluated
 /// and throw an error if it failed.
 ///
@@ -178,6 +236,37 @@ private func _callBinaryOperator<T, U, R, E>(
   sourceLocation: SourceLocation
 ) throws(E) -> Result<Void, any Error> {
   let (condition, rhs) = try _callBinaryOperator(lhs, op, rhs)
+  return __checkValue(
+    condition,
+    expression: expression(),
+    negationCount: negationCount,
+    expressionWithCapturedRuntimeValues: expression().capturingRuntimeValues(condition, lhs, rhs),
+    comments: comments(),
+    isRequired: isRequired,
+    sourceLocation: sourceLocation
+  )
+}
+
+/// Check that an expectation has passed after a condition has been evaluated
+/// and throw an error if it failed.
+///
+/// This overload is used by binary operators such as `>`:
+///
+/// ```swift
+/// #expect(2 > 1)
+/// ```
+///
+/// - Warning: This function is used to implement the `#expect()` and
+///   `#require()` macros. Do not call it directly.
+@_disfavoredOverload public nonisolated(nonsending) func __checkBinaryOperationAsync<T, U, E>(
+  _ lhs: T, _ op: nonisolated(nonsending) (T, nonisolated(nonsending) () async throws(E) -> U) async throws(E) -> Bool, _ rhs: nonisolated(nonsending) @escaping @autoclosure () async throws(E) -> U,
+  expression: @autoclosure () -> __Expression,
+  negationCount: Int = 0,
+  comments: @autoclosure () -> [Comment],
+  isRequired: Bool,
+  sourceLocation: SourceLocation
+) async throws(E) -> Result<Void, any Error> {
+  let (condition, rhs) = try await _callBinaryOperator(lhs, op, rhs)
   return __checkValue(
     condition,
     expression: expression(),
@@ -221,6 +310,38 @@ public func __checkBinaryOperation<T, U, E>(
     sourceLocation: sourceLocation
   )
 }
+
+/// Check that an expectation has passed after a condition has been evaluated
+/// and throw an error if it failed.
+///
+/// This overload is used by binary operators such as `>` when the operands
+/// conform to ``CustomTestStringConvertible`` in Embedded Swift.
+///
+/// ```swift
+/// #expect(2 > 1)
+/// ```
+///
+/// - Warning: This function is used to implement the `#expect()` and
+///   `#require()` macros. Do not call it directly.
+public nonisolated(nonsending) func __checkBinaryOperationAsync<T, U, E>(
+  _ lhs: T, _ op: nonisolated(nonsending) (T, nonisolated(nonsending) () async throws(E) -> U) async throws(E) -> Bool, _ rhs: nonisolated(nonsending) @escaping @autoclosure () async throws(E) -> U,
+  expression: @autoclosure () -> __Expression,
+  negationCount: Int = 0,
+  comments: @autoclosure () -> [Comment],
+  isRequired: Bool,
+  sourceLocation: SourceLocation
+) async throws(E) -> Result<Void, any Error> where T: CustomTestStringConvertible, U: CustomTestStringConvertible {
+  let (condition, rhs) = try await _callBinaryOperator(lhs, op, rhs)
+  return __checkValue(
+    condition,
+    expression: expression(),
+    negationCount: negationCount,
+    expressionWithCapturedRuntimeValues: expression().capturingRuntimeValues(condition, lhs, rhs),
+    comments: comments(),
+    isRequired: isRequired,
+    sourceLocation: sourceLocation
+  )
+}
 #endif
 
 #if !hasFeature(Embedded)
@@ -247,6 +368,38 @@ public func __checkFunctionCall<T, each U>(
   sourceLocation: SourceLocation
 ) rethrows -> Result<Void, any Error> {
   let condition = try functionCall(lhs, repeat each arguments)
+  return __checkValue(
+    condition,
+    expression: expression(),
+    negationCount: negationCount,
+    expressionWithCapturedRuntimeValues: expression().capturingRuntimeValues(condition, lhs, repeat each arguments),
+    comments: comments(),
+    isRequired: isRequired,
+    sourceLocation: sourceLocation
+  )
+}
+
+/// Check that an expectation has passed after a condition has been evaluated
+/// and throw an error if it failed.
+///
+/// This overload is used by function calls:
+///
+/// ```swift
+/// #expect(x.update(i))
+/// ```
+///
+/// - Warning: This function is used to implement the `#expect()` and
+///   `#require()` macros. Do not call it directly.
+@_disfavoredOverload
+public nonisolated(nonsending) func __checkFunctionCallAsync<T, each U, E>(
+  _ lhs: T, calling functionCall: nonisolated(nonsending) (T, repeat each U) async throws(E) -> Bool, _ arguments: repeat each U,
+  expression: @autoclosure () -> __Expression,
+  negationCount: Int = 0,
+  comments: @autoclosure () -> [Comment],
+  isRequired: Bool,
+  sourceLocation: SourceLocation
+) async throws(E) -> Result<Void, any Error> {
+  let condition = try await functionCall(lhs, repeat each arguments)
   return __checkValue(
     condition,
     expression: expression(),
@@ -297,6 +450,35 @@ public func __checkFunctionCall<T, Arg0>(
 ///
 /// - Warning: This function is used to implement the `#expect()` and
 ///   `#require()` macros. Do not call it directly.
+public nonisolated(nonsending) func __checkFunctionCallAsync<T, Arg0, E>(
+  _ lhs: T, calling functionCall: nonisolated(nonsending) (T, Arg0) async throws(E) -> Bool, _ argument0: Arg0,
+  expression: @autoclosure () -> __Expression,
+  negationCount: Int = 0,
+  comments: @autoclosure () -> [Comment],
+  isRequired: Bool,
+  sourceLocation: SourceLocation
+) async throws(E) -> Result<Void, any Error> {
+  let condition = try await functionCall(lhs, argument0)
+  return __checkValue(
+    condition,
+    expression: expression(),
+    negationCount: negationCount,
+    expressionWithCapturedRuntimeValues: expression().capturingRuntimeValues(condition, lhs, argument0),
+    comments: comments(),
+    isRequired: isRequired,
+    sourceLocation: sourceLocation
+  )
+}
+
+/// Check that an expectation has passed after a condition has been evaluated
+/// and throw an error if it failed.
+///
+/// This overload works around a bug in variadic generics that may cause a
+/// miscompile when an argument to a function is a C string converted from a
+/// Swift string (e.g. the arguments to `fopen("/file/path", "wb")`.)
+///
+/// - Warning: This function is used to implement the `#expect()` and
+///   `#require()` macros. Do not call it directly.
 public func __checkFunctionCall<T, Arg0, Arg1>(
   _ lhs: T, calling functionCall: (T, Arg0, Arg1) throws -> Bool, _ argument0: Arg0, _ argument1: Arg1,
   expression: @autoclosure () -> __Expression,
@@ -306,6 +488,35 @@ public func __checkFunctionCall<T, Arg0, Arg1>(
   sourceLocation: SourceLocation
 ) rethrows -> Result<Void, any Error> {
   let condition = try functionCall(lhs, argument0, argument1)
+  return __checkValue(
+    condition,
+    expression: expression(),
+    negationCount: negationCount,
+    expressionWithCapturedRuntimeValues: expression().capturingRuntimeValues(condition, lhs, argument0, argument1),
+    comments: comments(),
+    isRequired: isRequired,
+    sourceLocation: sourceLocation
+  )
+}
+
+/// Check that an expectation has passed after a condition has been evaluated
+/// and throw an error if it failed.
+///
+/// This overload works around a bug in variadic generics that may cause a
+/// miscompile when an argument to a function is a C string converted from a
+/// Swift string (e.g. the arguments to `fopen("/file/path", "wb")`.)
+///
+/// - Warning: This function is used to implement the `#expect()` and
+///   `#require()` macros. Do not call it directly.
+public nonisolated(nonsending) func __checkFunctionCallAsync<T, Arg0, Arg1, E>(
+  _ lhs: T, calling functionCall: nonisolated(nonsending) (T, Arg0, Arg1) async throws(E) -> Bool, _ argument0: Arg0, _ argument1: Arg1,
+  expression: @autoclosure () -> __Expression,
+  negationCount: Int = 0,
+  comments: @autoclosure () -> [Comment],
+  isRequired: Bool,
+  sourceLocation: SourceLocation
+) async throws(E) -> Result<Void, any Error> {
+  let condition = try await functionCall(lhs, argument0, argument1)
   return __checkValue(
     condition,
     expression: expression(),
@@ -355,6 +566,35 @@ public func __checkFunctionCall<T, Arg0, Arg1, Arg2>(
 ///
 /// - Warning: This function is used to implement the `#expect()` and
 ///   `#require()` macros. Do not call it directly.
+public nonisolated(nonsending) func __checkFunctionCallAsync<T, Arg0, Arg1, Arg2, E>(
+  _ lhs: T, calling functionCall: nonisolated(nonsending) (T, Arg0, Arg1, Arg2) async throws(E) -> Bool, _ argument0: Arg0, _ argument1: Arg1, _ argument2: Arg2,
+  expression: @autoclosure () -> __Expression,
+  negationCount: Int = 0,
+  comments: @autoclosure () -> [Comment],
+  isRequired: Bool,
+  sourceLocation: SourceLocation
+) async throws(E) -> Result<Void, any Error> {
+  let condition = try await functionCall(lhs, argument0, argument1, argument2)
+  return __checkValue(
+    condition,
+    expression: expression(),
+    negationCount: negationCount,
+    expressionWithCapturedRuntimeValues: expression().capturingRuntimeValues(condition, lhs, argument0, argument1, argument2),
+    comments: comments(),
+    isRequired: isRequired,
+    sourceLocation: sourceLocation
+  )
+}
+
+/// Check that an expectation has passed after a condition has been evaluated
+/// and throw an error if it failed.
+///
+/// This overload works around a bug in variadic generics that may cause a
+/// miscompile when an argument to a function is a C string converted from a
+/// Swift string (e.g. the arguments to `fopen("/file/path", "wb")`.)
+///
+/// - Warning: This function is used to implement the `#expect()` and
+///   `#require()` macros. Do not call it directly.
 public func __checkFunctionCall<T, Arg0, Arg1, Arg2, Arg3>(
   _ lhs: T, calling functionCall: (T, Arg0, Arg1, Arg2, Arg3) throws -> Bool, _ argument0: Arg0, _ argument1: Arg1, _ argument2: Arg2, _ argument3: Arg3,
   expression: @autoclosure () -> __Expression,
@@ -364,6 +604,35 @@ public func __checkFunctionCall<T, Arg0, Arg1, Arg2, Arg3>(
   sourceLocation: SourceLocation
 ) rethrows -> Result<Void, any Error> {
   let condition = try functionCall(lhs, argument0, argument1, argument2, argument3)
+  return __checkValue(
+    condition,
+    expression: expression(),
+    negationCount: negationCount,
+    expressionWithCapturedRuntimeValues: expression().capturingRuntimeValues(condition, lhs, argument0, argument1, argument2, argument3),
+    comments: comments(),
+    isRequired: isRequired,
+    sourceLocation: sourceLocation
+  )
+}
+
+/// Check that an expectation has passed after a condition has been evaluated
+/// and throw an error if it failed.
+///
+/// This overload works around a bug in variadic generics that may cause a
+/// miscompile when an argument to a function is a C string converted from a
+/// Swift string (e.g. the arguments to `fopen("/file/path", "wb")`.)
+///
+/// - Warning: This function is used to implement the `#expect()` and
+///   `#require()` macros. Do not call it directly.
+public nonisolated(nonsending) func __checkFunctionCallAsync<T, Arg0, Arg1, Arg2, Arg3, E>(
+  _ lhs: T, calling functionCall: nonisolated(nonsending) (T, Arg0, Arg1, Arg2, Arg3) async throws(E) -> Bool, _ argument0: Arg0, _ argument1: Arg1, _ argument2: Arg2, _ argument3: Arg3,
+  expression: @autoclosure () -> __Expression,
+  negationCount: Int = 0,
+  comments: @autoclosure () -> [Comment],
+  isRequired: Bool,
+  sourceLocation: SourceLocation
+) async throws(E) -> Result<Void, any Error> {
+  let condition = try await functionCall(lhs, argument0, argument1, argument2, argument3)
   return __checkValue(
     condition,
     expression: expression(),
@@ -410,6 +679,37 @@ public func __checkInoutFunctionCall<T, /*each*/ U>(
 /// Check that an expectation has passed after a condition has been evaluated
 /// and throw an error if it failed.
 ///
+/// This overload is used by function calls where the arguments are all `inout`:
+///
+/// ```swift
+/// #expect(x.update(&i))
+/// ```
+///
+/// - Warning: This function is used to implement the `#expect()` and
+///   `#require()` macros. Do not call it directly.
+public nonisolated(nonsending) func __checkInoutFunctionCallAsync<T, /*each*/ U, E>(
+  _ lhs: T, calling functionCall: nonisolated(nonsending) (T, inout /*repeat each*/ U) async throws(E) -> Bool, _ arguments: inout /*repeat each*/ U,
+  expression: @autoclosure () -> __Expression,
+  negationCount: Int = 0,
+  comments: @autoclosure () -> [Comment],
+  isRequired: Bool,
+  sourceLocation: SourceLocation
+) async throws(E) -> Result<Void, any Error> {
+  let condition = try await functionCall(lhs, /*repeat each*/ &arguments)
+  return __checkValue(
+    condition,
+    expression: expression(),
+    negationCount: negationCount,
+    expressionWithCapturedRuntimeValues: expression().capturingRuntimeValues(condition, lhs, /*repeat each*/ arguments),
+    comments: comments(),
+    isRequired: isRequired,
+    sourceLocation: sourceLocation
+  )
+}
+
+/// Check that an expectation has passed after a condition has been evaluated
+/// and throw an error if it failed.
+///
 /// This overload is used to conditionally unwrap optional values produced from
 /// expanded function calls:
 ///
@@ -429,6 +729,39 @@ public func __checkFunctionCall<T, each U, R>(
   sourceLocation: SourceLocation
 ) rethrows -> Result<R, any Error> {
   let optionalValue = try functionCall(lhs, repeat each arguments)
+  return __checkValue(
+    optionalValue,
+    expression: expression(),
+    negationCount: negationCount,
+    expressionWithCapturedRuntimeValues: expression().capturingRuntimeValues(optionalValue, lhs, repeat each arguments),
+    comments: comments(),
+    isRequired: isRequired,
+    sourceLocation: sourceLocation
+  )
+}
+
+/// Check that an expectation has passed after a condition has been evaluated
+/// and throw an error if it failed.
+///
+/// This overload is used to conditionally unwrap optional values produced from
+/// expanded function calls:
+///
+/// ```swift
+/// let z = try #require(x.update(i))
+/// ```
+///
+/// - Warning: This function is used to implement the `#expect()` and
+///   `#require()` macros. Do not call it directly.
+@_disfavoredOverload
+public nonisolated(nonsending) func __checkFunctionCallAsync<T, each U, R, E>(
+  _ lhs: T, calling functionCall: nonisolated(nonsending) (T, repeat each U) async throws(E) -> R?, _ arguments: repeat each U,
+  expression: @autoclosure () -> __Expression,
+  negationCount: Int = 0,
+  comments: @autoclosure () -> [Comment],
+  isRequired: Bool,
+  sourceLocation: SourceLocation
+) async throws(E) -> Result<R, any Error> {
+  let optionalValue = try await functionCall(lhs, repeat each arguments)
   return __checkValue(
     optionalValue,
     expression: expression(),
@@ -479,6 +812,35 @@ public func __checkFunctionCall<T, Arg0, R>(
 ///
 /// - Warning: This function is used to implement the `#expect()` and
 ///   `#require()` macros. Do not call it directly.
+public nonisolated(nonsending) func __checkFunctionCallAsync<T, Arg0, R, E>(
+  _ lhs: T, calling functionCall: nonisolated(nonsending) (T, Arg0) async throws(E) -> R?, _ argument0: Arg0,
+  expression: @autoclosure () -> __Expression,
+  negationCount: Int = 0,
+  comments: @autoclosure () -> [Comment],
+  isRequired: Bool,
+  sourceLocation: SourceLocation
+) async throws(E) -> Result<R, any Error> {
+  let optionalValue = try await functionCall(lhs, argument0)
+  return __checkValue(
+    optionalValue,
+    expression: expression(),
+    negationCount: negationCount,
+    expressionWithCapturedRuntimeValues: expression().capturingRuntimeValues(optionalValue, lhs, argument0),
+    comments: comments(),
+    isRequired: isRequired,
+    sourceLocation: sourceLocation
+  )
+}
+
+/// Check that an expectation has passed after a condition has been evaluated
+/// and throw an error if it failed.
+///
+/// This overload works around a bug in variadic generics that may cause a
+/// miscompile when an argument to a function is a C string converted from a
+/// Swift string (e.g. the arguments to `fopen("/file/path", "wb")`.)
+///
+/// - Warning: This function is used to implement the `#expect()` and
+///   `#require()` macros. Do not call it directly.
 public func __checkFunctionCall<T, Arg0, Arg1, R>(
   _ lhs: T, calling functionCall: (T, Arg0, Arg1) throws -> R?, _ argument0: Arg0, _ argument1: Arg1,
   expression: @autoclosure () -> __Expression,
@@ -488,6 +850,35 @@ public func __checkFunctionCall<T, Arg0, Arg1, R>(
   sourceLocation: SourceLocation
 ) rethrows -> Result<R, any Error> {
   let optionalValue = try functionCall(lhs, argument0, argument1)
+  return __checkValue(
+    optionalValue,
+    expression: expression(),
+    negationCount: negationCount,
+    expressionWithCapturedRuntimeValues: expression().capturingRuntimeValues(optionalValue, lhs, argument0, argument1),
+    comments: comments(),
+    isRequired: isRequired,
+    sourceLocation: sourceLocation
+  )
+}
+
+/// Check that an expectation has passed after a condition has been evaluated
+/// and throw an error if it failed.
+///
+/// This overload works around a bug in variadic generics that may cause a
+/// miscompile when an argument to a function is a C string converted from a
+/// Swift string (e.g. the arguments to `fopen("/file/path", "wb")`.)
+///
+/// - Warning: This function is used to implement the `#expect()` and
+///   `#require()` macros. Do not call it directly.
+public nonisolated(nonsending) func __checkFunctionCallAsync<T, Arg0, Arg1, R, E>(
+  _ lhs: T, calling functionCall: nonisolated(nonsending) (T, Arg0, Arg1) async throws(E) -> R?, _ argument0: Arg0, _ argument1: Arg1,
+  expression: @autoclosure () -> __Expression,
+  negationCount: Int = 0,
+  comments: @autoclosure () -> [Comment],
+  isRequired: Bool,
+  sourceLocation: SourceLocation
+) async throws(E) -> Result<R, any Error> {
+  let optionalValue = try await functionCall(lhs, argument0, argument1)
   return __checkValue(
     optionalValue,
     expression: expression(),
@@ -537,6 +928,35 @@ public func __checkFunctionCall<T, Arg0, Arg1, Arg2, R>(
 ///
 /// - Warning: This function is used to implement the `#expect()` and
 ///   `#require()` macros. Do not call it directly.
+public nonisolated(nonsending) func __checkFunctionCallAsync<T, Arg0, Arg1, Arg2, R, E>(
+  _ lhs: T, calling functionCall: nonisolated(nonsending) (T, Arg0, Arg1, Arg2) async throws(E) -> R?, _ argument0: Arg0, _ argument1: Arg1, _ argument2: Arg2,
+  expression: @autoclosure () -> __Expression,
+  negationCount: Int = 0,
+  comments: @autoclosure () -> [Comment],
+  isRequired: Bool,
+  sourceLocation: SourceLocation
+) async throws(E) -> Result<R, any Error> {
+  let optionalValue = try await functionCall(lhs, argument0, argument1, argument2)
+  return __checkValue(
+    optionalValue,
+    expression: expression(),
+    negationCount: negationCount,
+    expressionWithCapturedRuntimeValues: expression().capturingRuntimeValues(optionalValue, lhs, argument0, argument1, argument2),
+    comments: comments(),
+    isRequired: isRequired,
+    sourceLocation: sourceLocation
+  )
+}
+
+/// Check that an expectation has passed after a condition has been evaluated
+/// and throw an error if it failed.
+///
+/// This overload works around a bug in variadic generics that may cause a
+/// miscompile when an argument to a function is a C string converted from a
+/// Swift string (e.g. the arguments to `fopen("/file/path", "wb")`.)
+///
+/// - Warning: This function is used to implement the `#expect()` and
+///   `#require()` macros. Do not call it directly.
 public func __checkFunctionCall<T, Arg0, Arg1, Arg2, Arg3, R>(
   _ lhs: T, calling functionCall: (T, Arg0, Arg1, Arg2, Arg3) throws -> R?, _ argument0: Arg0, _ argument1: Arg1, _ argument2: Arg2, _ argument3: Arg3,
   expression: @autoclosure () -> __Expression,
@@ -546,6 +966,35 @@ public func __checkFunctionCall<T, Arg0, Arg1, Arg2, Arg3, R>(
   sourceLocation: SourceLocation
 ) rethrows -> Result<R, any Error> {
   let optionalValue = try functionCall(lhs, argument0, argument1, argument2, argument3)
+  return __checkValue(
+    optionalValue,
+    expression: expression(),
+    negationCount: negationCount,
+    expressionWithCapturedRuntimeValues: expression().capturingRuntimeValues(optionalValue, lhs, argument0, argument1, argument2, argument3),
+    comments: comments(),
+    isRequired: isRequired,
+    sourceLocation: sourceLocation
+  )
+}
+
+/// Check that an expectation has passed after a condition has been evaluated
+/// and throw an error if it failed.
+///
+/// This overload works around a bug in variadic generics that may cause a
+/// miscompile when an argument to a function is a C string converted from a
+/// Swift string (e.g. the arguments to `fopen("/file/path", "wb")`.)
+///
+/// - Warning: This function is used to implement the `#expect()` and
+///   `#require()` macros. Do not call it directly.
+public nonisolated(nonsending) func __checkFunctionCallAsync<T, Arg0, Arg1, Arg2, Arg3, R, E>(
+  _ lhs: T, calling functionCall: nonisolated(nonsending) (T, Arg0, Arg1, Arg2, Arg3) async throws(E) -> R?, _ argument0: Arg0, _ argument1: Arg1, _ argument2: Arg2, _ argument3: Arg3,
+  expression: @autoclosure () -> __Expression,
+  negationCount: Int = 0,
+  comments: @autoclosure () -> [Comment],
+  isRequired: Bool,
+  sourceLocation: SourceLocation
+) async throws(E) -> Result<R, any Error> {
+  let optionalValue = try await functionCall(lhs, argument0, argument1, argument2, argument3)
   return __checkValue(
     optionalValue,
     expression: expression(),
@@ -579,6 +1028,38 @@ public func __checkInoutFunctionCall<T, /*each*/ U, R>(
   sourceLocation: SourceLocation
 ) rethrows -> Result<R, any Error> {
   let optionalValue = try functionCall(lhs, /*repeat each*/ &arguments)
+  return __checkValue(
+    optionalValue,
+    expression: expression(),
+    negationCount: negationCount,
+    expressionWithCapturedRuntimeValues: expression().capturingRuntimeValues(optionalValue, lhs, /*repeat each*/ arguments),
+    comments: comments(),
+    isRequired: isRequired,
+    sourceLocation: sourceLocation
+  )
+}
+
+/// Check that an expectation has passed after a condition has been evaluated
+/// and throw an error if it failed.
+///
+/// This overload is used to conditionally unwrap optional values produced from
+/// expanded function calls where the arguments are all `inout`:
+///
+/// ```swift
+/// let z = try #require(x.update(&i))
+/// ```
+///
+/// - Warning: This function is used to implement the `#expect()` and
+///   `#require()` macros. Do not call it directly.
+public nonisolated(nonsending) func __checkInoutFunctionCallAsync<T, /*each*/ U, R, E>(
+  _ lhs: T, calling functionCall: nonisolated(nonsending) (T, inout /*repeat each*/ U) async throws(E) -> R?, _ arguments: inout /*repeat each*/ U,
+  expression: @autoclosure () -> __Expression,
+  negationCount: Int = 0,
+  comments: @autoclosure () -> [Comment],
+  isRequired: Bool,
+  sourceLocation: SourceLocation
+) async throws(E) -> Result<R, any Error> {
+  let optionalValue = try await functionCall(lhs, /*repeat each*/ &arguments)
   return __checkValue(
     optionalValue,
     expression: expression(),
@@ -626,6 +1107,37 @@ public func __checkPropertyAccess<T, E>(
 /// Check that an expectation has passed after a condition has been evaluated
 /// and throw an error if it failed.
 ///
+/// This overload is used by property accesses:
+///
+/// ```swift
+/// #expect(x.isFoodTruck)
+/// ```
+///
+/// - Warning: This function is used to implement the `#expect()` and
+///   `#require()` macros. Do not call it directly.
+public nonisolated(nonsending) func __checkPropertyAccessAsync<T, E>(
+  _ lhs: T, getting memberAccess: nonisolated(nonsending) (T) async throws(E) -> Bool,
+  expression: @autoclosure () -> __Expression,
+  negationCount: Int = 0,
+  comments: @autoclosure () -> [Comment],
+  isRequired: Bool,
+  sourceLocation: SourceLocation
+) async throws(E) -> Result<Void, any Error> {
+  let condition = try await memberAccess(lhs)
+  return __checkValue(
+    condition,
+    expression: expression(),
+    negationCount: negationCount,
+    expressionWithCapturedRuntimeValues: expression().capturingRuntimeValues(condition, lhs, condition),
+    comments: comments(),
+    isRequired: isRequired,
+    sourceLocation: sourceLocation
+  )
+}
+
+/// Check that an expectation has passed after a condition has been evaluated
+/// and throw an error if it failed.
+///
 /// This overload is used to conditionally unwrap optional values produced from
 /// expanded property accesses:
 ///
@@ -655,114 +1167,32 @@ public func __checkPropertyAccess<T, U, E>(
   )
 }
 
-// MARK: - Collection diffing
-
 /// Check that an expectation has passed after a condition has been evaluated
 /// and throw an error if it failed.
 ///
-/// This overload is used to implement difference-reporting support when
-/// comparing collections.
+/// This overload is used to conditionally unwrap optional values produced from
+/// expanded property accesses:
+///
+/// ```swift
+/// let z = try #require(x.nearestFoodTruck)
+/// ```
 ///
 /// - Warning: This function is used to implement the `#expect()` and
 ///   `#require()` macros. Do not call it directly.
-@_disfavoredOverload public func __checkBinaryOperation<T, E>(
-  _ lhs: T, _ op: (T, () throws(E) -> T) throws(E) -> Bool, _ rhs: @autoclosure () throws(E) -> T,
+public nonisolated(nonsending) func __checkPropertyAccessAsync<T, U, E>(
+  _ lhs: T, getting memberAccess: nonisolated(nonsending) (T) async throws(E) -> U?,
   expression: @autoclosure () -> __Expression,
   negationCount: Int = 0,
   comments: @autoclosure () -> [Comment],
   isRequired: Bool,
   sourceLocation: SourceLocation
-) throws(E) -> Result<Void, any Error> where T: BidirectionalCollection, T.Element: Equatable {
-  let (condition, rhs) = try _callBinaryOperator(lhs, op, rhs)
-  func difference() -> String? {
-#if SWT_COLLECTION_DIFFING_ENABLED
-    guard let rhs else {
-      return nil
-    }
-    let difference = lhs.difference(from: rhs)
-    let insertions = difference.insertions.map { $0.element }
-    let removals = difference.removals.map { $0.element }
-    switch (!insertions.isEmpty, !removals.isEmpty) {
-    case (true, true):
-      return "inserted \(insertions), removed \(removals)"
-    case (true, false):
-      return "inserted \(insertions)"
-    case (false, true):
-      return "removed \(removals)"
-    case (false, false):
-      return ""
-    }
-#else
-    return nil
-#endif
-  }
-
+) async throws(E) -> Result<U, any Error> {
+  let optionalValue = try await memberAccess(lhs)
   return __checkValue(
-    condition,
+    optionalValue,
     expression: expression(),
     negationCount: negationCount,
-    expressionWithCapturedRuntimeValues: expression().capturingRuntimeValues(condition, lhs, rhs),
-    difference: difference(),
-    comments: comments(),
-    isRequired: isRequired,
-    sourceLocation: sourceLocation
-  )
-}
-
-/// Check that an expectation has passed after a condition has been evaluated
-/// and throw an error if it failed.
-///
-/// This overload is necessary because `String` satisfies the requirements for
-/// the difference-calculating overload above, but the output from that overload
-/// may be unexpectedly complex.
-///
-/// - Warning: This function is used to implement the `#expect()` and
-///   `#require()` macros. Do not call it directly.
-public func __checkBinaryOperation<E>(
-  _ lhs: String, _ op: (String, () throws(E) -> String) throws(E) -> Bool, _ rhs: @autoclosure () throws(E) -> String,
-  expression: @autoclosure () -> __Expression,
-  negationCount: Int = 0,
-  comments: @autoclosure () -> [Comment],
-  isRequired: Bool,
-  sourceLocation: SourceLocation
-) throws(E) -> Result<Void, any Error> {
-  let (condition, rhs) = try _callBinaryOperator(lhs, op, rhs)
-  return __checkValue(
-    condition,
-    expression: expression(),
-    negationCount: negationCount,
-    expressionWithCapturedRuntimeValues: expression().capturingRuntimeValues(condition, lhs, rhs),
-    difference: nil,
-    comments: comments(),
-    isRequired: isRequired,
-    sourceLocation: sourceLocation
-  )
-}
-
-/// Check that an expectation has passed after a condition has been evaluated
-/// and throw an error if it failed.
-///
-/// This overload is necessary because ranges are collections and satisfy the
-/// requirements for the difference-calculating overload above, but it doesn't
-/// make sense to diff them and very large ranges can cause overflows or hangs.
-///
-/// - Warning: This function is used to implement the `#expect()` and
-///   `#require()` macros. Do not call it directly.
-public func __checkBinaryOperation<T, U, E>(
-  _ lhs: T, _ op: (T, () throws(E) -> U) throws(E) -> Bool, _ rhs: @autoclosure () throws(E) -> U,
-  expression: @autoclosure () -> __Expression,
-  negationCount: Int = 0,
-  comments: @autoclosure () -> [Comment],
-  isRequired: Bool,
-  sourceLocation: SourceLocation
-) throws(E) -> Result<Void, any Error> where T: RangeExpression, U: RangeExpression {
-  let (condition, rhs) = try _callBinaryOperator(lhs, op, rhs)
-  return __checkValue(
-    condition,
-    expression: expression(),
-    negationCount: negationCount,
-    expressionWithCapturedRuntimeValues: expression().capturingRuntimeValues(condition, lhs, rhs),
-    difference: nil,
+    expressionWithCapturedRuntimeValues: expression().capturingRuntimeValues(optionalValue, lhs, optionalValue as U??),
     comments: comments(),
     isRequired: isRequired,
     sourceLocation: sourceLocation
@@ -792,6 +1222,33 @@ public func __checkCast<V, T>(
     negationCount: negationCount,
     expressionWithCapturedRuntimeValues: expression().capturingRuntimeValues(condition, value, type(of: value as Any)),
     difference: nil,
+    comments: comments(),
+    isRequired: isRequired,
+    sourceLocation: sourceLocation
+  )
+}
+
+/// Check that an expectation has passed after a condition has been evaluated
+/// and throw an error if it failed.
+///
+/// This overload is used for `v is T` expressions.
+///
+/// - Warning: This function is used to implement the `#expect()` and
+///   `#require()` macros. Do not call it directly.
+public nonisolated(nonsending) func __checkCastAsync<V, T>(
+  _ value: V,
+  is type: T.Type,
+  expression: @autoclosure () -> __Expression,
+  negationCount: Int = 0,
+  comments: @autoclosure () -> [Comment],
+  isRequired: Bool,
+  sourceLocation: SourceLocation
+) async -> Result<Void, any Error> {
+  __checkCast(
+    value,
+    is: type,
+    expression: expression(),
+    negationCount: negationCount,
     comments: comments(),
     isRequired: isRequired,
     sourceLocation: sourceLocation
@@ -844,6 +1301,38 @@ public func __checkValue<T>(
 /// Check that an expectation has passed after a condition has been evaluated
 /// and throw an error if it failed.
 ///
+/// This overload is used to conditionally unwrap optional values:
+///
+/// ```swift
+/// let x: Int? = ...
+/// let y = try #require(x)
+/// ```
+///
+/// - Warning: This function is used to implement the `#expect()` and
+///   `#require()` macros. Do not call it directly.
+public nonisolated(nonsending) func __checkValueAsync<T>(
+  _ optionalValue: T?,
+  expression: @autoclosure () -> __Expression,
+  negationCount: Int = 0,
+  expressionWithCapturedRuntimeValues: @autoclosure () -> __Expression? = nil,
+  comments: @autoclosure () -> [Comment],
+  isRequired: Bool,
+  sourceLocation: SourceLocation
+) async -> Result<T, any Error> {
+  __checkValue(
+    optionalValue,
+    expression: expression(),
+    negationCount: negationCount,
+    expressionWithCapturedRuntimeValues: expressionWithCapturedRuntimeValues(),
+    comments: comments(),
+    isRequired: isRequired,
+    sourceLocation: sourceLocation
+  )
+}
+
+/// Check that an expectation has passed after a condition has been evaluated
+/// and throw an error if it failed.
+///
 /// This overload is used to conditionally unwrap optional values using the `??`
 /// operator:
 ///
@@ -875,6 +1364,40 @@ public func __checkValue<T>(
   )
 }
 
+/// Check that an expectation has passed after a condition has been evaluated
+/// and throw an error if it failed.
+///
+/// This overload is used to conditionally unwrap optional values using the `??`
+/// operator:
+///
+/// ```swift
+/// let x: Int? = ...
+/// let y: Int? = ...
+/// let z = try #require(x ?? y)
+/// ```
+///
+/// - Warning: This function is used to implement the `#expect()` and
+///   `#require()` macros. Do not call it directly.
+@_disfavoredOverload public nonisolated(nonsending) func __checkBinaryOperationAsync<T, E>(
+  _ lhs: T?, _ op: nonisolated(nonsending) (T?, nonisolated(nonsending) () async throws(E) -> T?) async throws(E) -> T?, _ rhs: nonisolated(nonsending) @escaping @autoclosure () async throws(E) -> T?,
+  expression: @autoclosure () -> __Expression,
+  negationCount: Int = 0,
+  comments: @autoclosure () -> [Comment],
+  isRequired: Bool,
+  sourceLocation: SourceLocation
+) async throws(E) -> Result<T, any Error> {
+  let (optionalValue, rhs) = try await _callBinaryOperator(lhs, op, rhs)
+  return __checkValue(
+    optionalValue,
+    expression: expression(),
+    negationCount: negationCount,
+    expressionWithCapturedRuntimeValues: expression().capturingRuntimeValues(optionalValue, lhs as T??, rhs as T??),
+    comments: comments(),
+    isRequired: isRequired,
+    sourceLocation: sourceLocation
+  )
+}
+
 #if hasFeature(Embedded)
 /// Check that an expectation has passed after a condition has been evaluated
 /// and throw an error if it failed.
@@ -891,15 +1414,50 @@ public func __checkValue<T>(
 ///
 /// - Warning: This function is used to implement the `#expect()` and
 ///   `#require()` macros. Do not call it directly.
-public func __checkBinaryOperation<T>(
-  _ lhs: T?, _ op: (T?, () -> T?) -> T?, _ rhs: @autoclosure () -> T?,
+public func __checkBinaryOperation<T, E>(
+  _ lhs: T?, _ op: (T?, () throws(E) -> T?) throws(E) -> T?, _ rhs: @autoclosure () throws(E) -> T?,
   expression: @autoclosure () -> __Expression,
   negationCount: Int = 0,
   comments: @autoclosure () -> [Comment],
   isRequired: Bool,
   sourceLocation: SourceLocation
-) -> Result<T, any Error> where T: CustomTestStringConvertible {
-  let (optionalValue, rhs) = _callBinaryOperator(lhs, op, rhs)
+) throws(E) -> Result<T, any Error> where T: CustomTestStringConvertible {
+  let (optionalValue, rhs) = try _callBinaryOperator(lhs, op, rhs)
+  return __checkValue(
+    optionalValue,
+    expression: expression(),
+    negationCount: negationCount,
+    expressionWithCapturedRuntimeValues: expression().capturingRuntimeValues(optionalValue, lhs as T??, rhs as T??),
+    comments: comments(),
+    isRequired: isRequired,
+    sourceLocation: sourceLocation
+  )
+}
+
+/// Check that an expectation has passed after a condition has been evaluated
+/// and throw an error if it failed.
+///
+/// This overload is used to conditionally unwrap optional values using the `??`
+/// operator when the value's type conforms to ``CustomTestStringConvertible``
+/// in Embedded Swift:
+///
+/// ```swift
+/// let x: Int? = ...
+/// let y: Int? = ...
+/// let z = try #require(x ?? y)
+/// ```
+///
+/// - Warning: This function is used to implement the `#expect()` and
+///   `#require()` macros. Do not call it directly.
+public nonisolated(nonsending) func __checkBinaryOperationAsync<T, E>(
+  _ lhs: T?, _ op: nonisolated(nonsending) (T?, nonisolated(nonsending) () async throws(E) -> T?) async throws(E) -> T?, _ rhs: nonisolated(nonsending) @autoclosure () async throws(E) -> T?,
+  expression: @autoclosure () -> __Expression,
+  negationCount: Int = 0,
+  comments: @autoclosure () -> [Comment],
+  isRequired: Bool,
+  sourceLocation: SourceLocation
+) async throws(E) -> Result<T, any Error> where T: CustomTestStringConvertible {
+  let (optionalValue, rhs) = try await _callBinaryOperator(lhs, op, rhs)
   return __checkValue(
     optionalValue,
     expression: expression(),
@@ -944,6 +1502,33 @@ public func __checkCast<V, T>(
   ).map {
     unsafe optionalValue.unsafelyUnwrapped
   }
+}
+
+/// Check that an expectation has passed after a condition has been evaluated
+/// and throw an error if it failed.
+///
+/// This overload is used for `v as? T` expressions.
+///
+/// - Warning: This function is used to implement the `#expect()` and
+///   `#require()` macros. Do not call it directly.
+public func __checkCastAsync<V, T>(
+  _ value: V,
+  as type: T.Type,
+  expression: @autoclosure () -> __Expression,
+  negationCount: Int = 0,
+  comments: @autoclosure () -> [Comment],
+  isRequired: Bool,
+  sourceLocation: SourceLocation
+) -> Result<T, any Error> {
+  __checkCast(
+    value,
+    as: type,
+    expression: expression(),
+    negationCount: negationCount,
+    comments: comments(),
+    isRequired: isRequired,
+    sourceLocation: sourceLocation
+  )
 }
 #endif
 
