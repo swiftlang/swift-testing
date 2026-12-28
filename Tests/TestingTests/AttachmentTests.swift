@@ -909,7 +909,7 @@ extension AttachmentTests {
         unsafe DestroyIcon(icon)
       }
 
-      let attachment = Attachment(unsafe icon, named: "diamond.jpeg")
+      let attachment = unsafe Attachment(icon, named: "diamond.jpeg")
       try attachment.withUnsafeBytes { buffer in
         #expect(buffer.count > 32)
       }
@@ -949,11 +949,11 @@ extension AttachmentTests {
         unsafe DeleteObject(bitmap)
       }
 
-      let attachment = Attachment(unsafe bitmap, named: "diamond.png")
+      let attachment = unsafe Attachment(bitmap, named: "diamond.png")
       try attachment.withUnsafeBytes { buffer in
         #expect(buffer.count > 32)
       }
-      Attachment.record(attachment)
+      unsafe Attachment.record(attachment)
     }
 
     @MainActor @Test func attachHBITMAPAsJPEG() throws {
@@ -961,15 +961,15 @@ extension AttachmentTests {
       defer {
         unsafe DeleteObject(bitmap)
       }
-      let hiFi = Attachment(unsafe bitmap, named: "hifi", as: .jpeg(withEncodingQuality: 1.0))
-      let loFi = Attachment(unsafe bitmap, named: "lofi", as: .jpeg(withEncodingQuality: 0.1))
+      let hiFi = unsafe Attachment(bitmap, named: "hifi", as: .jpeg(withEncodingQuality: 1.0))
+      let loFi = unsafe Attachment(bitmap, named: "lofi", as: .jpeg(withEncodingQuality: 0.1))
 
       try hiFi.withUnsafeBytes { hiFi in
         try loFi.withUnsafeBytes { loFi in
           #expect(hiFi.count > loFi.count)
         }
       }
-      Attachment.record(loFi)
+      unsafe Attachment.record(loFi)
     }
 
     private func copyIWICBitmap() throws -> UnsafeMutablePointer<IWICBitmap> {
@@ -997,11 +997,11 @@ extension AttachmentTests {
         _ = unsafe wicBitmap.pointee.lpVtbl.pointee.Release(wicBitmap)
       }
 
-      let attachment = Attachment(unsafe wicBitmap, named: "diamond.png")
+      let attachment = unsafe Attachment(wicBitmap, named: "diamond.png")
       try attachment.withUnsafeBytes { buffer in
         #expect(buffer.count > 32)
       }
-      Attachment.record(attachment)
+      unsafe Attachment.record(attachment)
     }
 
     @MainActor @Test func attachIWICBitmapSource() throws {
@@ -1010,11 +1010,11 @@ extension AttachmentTests {
         _ = unsafe wicBitmapSource.pointee.lpVtbl.pointee.Release(wicBitmapSource)
       }
 
-      let attachment = Attachment(unsafe wicBitmapSource, named: "diamond.png")
+      let attachment = unsafe Attachment(wicBitmapSource, named: "diamond.png")
       try attachment.withUnsafeBytes { buffer in
         #expect(buffer.count > 32)
       }
-      Attachment.record(attachment)
+      unsafe Attachment.record(attachment)
     }
 
     @MainActor @Test func pathExtensionAndCLSID() {
