@@ -507,7 +507,11 @@ struct EventRecorderTests {
       }
     }
     let delegate = JUnitDelegate()
+#if os(anyAppleOS)
     unsafe parser.delegate = delegate
+#else
+    parser.delegate = delegate
+#endif
 
     // Perform the parsing and propagate any errors that occurred.
     #expect(parser.parse())
