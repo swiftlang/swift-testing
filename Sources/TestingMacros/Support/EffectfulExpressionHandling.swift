@@ -25,6 +25,16 @@ struct EffectKeywords {
   var all: Set<Keyword> {
     withinNode.union(inLexicalContext)
   }
+
+  /// Whether or not this structure contains the given keyword in any position.
+  ///
+  /// - Parameters:
+  ///   - keyword: The keyword of interest.
+  ///
+  /// - Returns: Whether or not `keyword` is in any of this structure's sets.
+  func contains(_ keyword: Keyword) -> Bool {
+    withinNode.contains(keyword) || inLexicalContext.contains(keyword)
+  }
 }
 
 // MARK: - Finding effect keywords and expressions

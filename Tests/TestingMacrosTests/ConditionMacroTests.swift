@@ -44,6 +44,12 @@ struct ConditionMacroTests {
         ##"try Testing.__requiringTry(Testing.__checkFunctionCall((), calling: { _ in try Testing.__requiringTry(x()) }, expression: .__fromEffectKeyword("try", .__fromFunctionCall(nil, "x")), comments: [], isRequired: false, sourceLocation: Testing.SourceLocation.__here()).__expected())"##,
       ##"try #expect(x())"##:
         ##"try Testing.__checkFunctionCall((), calling: { _ in try Testing.__requiringTry(x()) }, expression: .__fromFunctionCall(nil, "x"), comments: [], isRequired: false, sourceLocation: Testing.SourceLocation.__here()).__expected()"##,
+      ##"#expect(await x())"##:
+        ##"await Testing.__requiringAwait(Testing.__checkFunctionCallAsync((), calling: { _ in await Testing.__requiringAwait(x()) }, expression: .__fromEffectKeyword("await", .__fromFunctionCall(nil, "x")), comments: [], isRequired: false, sourceLocation: Testing.SourceLocation.__here()).__expected())"##,
+      ##"await #expect(x())"##:
+        ##"await Testing.__checkFunctionCallAsync((), calling: { _ in await Testing.__requiringAwait(x()) }, expression: .__fromFunctionCall(nil, "x"), comments: [], isRequired: false, sourceLocation: Testing.SourceLocation.__here()).__expected()"##,
+      ##"await #expect(a == b)"##:
+        ##"await Testing.__checkBinaryOperationAsync(a, { await Testing.__requiringAwait($0 == $1()) }, await Testing.__requiringAwait(b), expression: .__fromBinaryOperation(.__fromSyntaxNode("a"), "==", .__fromSyntaxNode("b")), comments: [], isRequired: false, sourceLocation: Testing.SourceLocation.__here()).__expected()"##,
       ##"#expect(1 is Int)"##:
         ##"Testing.__checkCast(1, is: (Int).self, expression: .__fromBinaryOperation(.__fromSyntaxNode("1"), "is", .__fromSyntaxNode("Int")), comments: [], isRequired: false, sourceLocation: Testing.SourceLocation.__here()).__expected()"##,
       ##"#expect("123") { 1 == 2 } then: { foo() }"##:
@@ -70,6 +76,8 @@ struct ConditionMacroTests {
         ##"Testing.__checkValue(a.b(&c, d), expression: .__fromSyntaxNode("a.b(&c, d)"), comments: [], isRequired: false, sourceLocation: Testing.SourceLocation.__here()).__expected()"##,
       ##"#expect(a.b(try c()))"##:
         ##"try Testing.__requiringTry(Testing.__checkFunctionCall(a.self, calling: { try Testing.__requiringTry($0.b($1)) }, try c(), expression: .__fromFunctionCall(.__fromSyntaxNode("a"), "b", (nil, .__fromSyntaxNode("try c()"))), comments: [], isRequired: false, sourceLocation: Testing.SourceLocation.__here()).__expected())"##,
+      ##"#expect(a.b(await c()))"##:
+        ##"await Testing.__requiringAwait(Testing.__checkFunctionCallAsync(a.self, calling: { await Testing.__requiringAwait($0.b($1)) }, await c(), expression: .__fromFunctionCall(.__fromSyntaxNode("a"), "b", (nil, .__fromSyntaxNode("await c()"))), comments: [], isRequired: false, sourceLocation: Testing.SourceLocation.__here()).__expected())"##,
       ##"#expect(unsafe a.b(c()))"##:
         ##"unsafe Testing.__requiringUnsafe(Testing.__checkFunctionCall(a.self, calling: { unsafe Testing.__requiringUnsafe($0.b($1)) }, c(), expression: .__fromEffectKeyword("unsafe", .__fromFunctionCall(.__fromSyntaxNode("a"), "b", (nil, .__fromSyntaxNode("c()")))), comments: [], isRequired: false, sourceLocation: Testing.SourceLocation.__here()).__expected())"##,
       ##"#expect(a.b(unsafe c()))"##:
@@ -132,6 +140,12 @@ struct ConditionMacroTests {
         ##"try Testing.__requiringTry(Testing.__checkFunctionCall((), calling: { _ in try Testing.__requiringTry(x()) }, expression: .__fromEffectKeyword("try", .__fromFunctionCall(nil, "x")), comments: [], isRequired: true, sourceLocation: Testing.SourceLocation.__here()).__required())"##,
       ##"try #require(x())"##:
         ##"try Testing.__checkFunctionCall((), calling: { _ in try Testing.__requiringTry(x()) }, expression: .__fromFunctionCall(nil, "x"), comments: [], isRequired: true, sourceLocation: Testing.SourceLocation.__here()).__required()"##,
+      ##"#require(await x())"##:
+        ##"await Testing.__requiringAwait(Testing.__checkFunctionCallAsync((), calling: { _ in await Testing.__requiringAwait(x()) }, expression: .__fromEffectKeyword("await", .__fromFunctionCall(nil, "x")), comments: [], isRequired: true, sourceLocation: Testing.SourceLocation.__here()).__required())"##,
+      ##"await #require(x())"##:
+        ##"await Testing.__checkFunctionCallAsync((), calling: { _ in await Testing.__requiringAwait(x()) }, expression: .__fromFunctionCall(nil, "x"), comments: [], isRequired: true, sourceLocation: Testing.SourceLocation.__here()).__required()"##,
+      ##"await #require(a == b)"##:
+        ##"await Testing.__checkBinaryOperationAsync(a, { await Testing.__requiringAwait($0 == $1()) }, await Testing.__requiringAwait(b), expression: .__fromBinaryOperation(.__fromSyntaxNode("a"), "==", .__fromSyntaxNode("b")), comments: [], isRequired: true, sourceLocation: Testing.SourceLocation.__here()).__required()"##,
       ##"#require(1 is Int)"##:
         ##"Testing.__checkCast(1, is: (Int).self, expression: .__fromBinaryOperation(.__fromSyntaxNode("1"), "is", .__fromSyntaxNode("Int")), comments: [], isRequired: true, sourceLocation: Testing.SourceLocation.__here()).__required()"##,
       ##"#require("123") { 1 == 2 } then: { foo() }"##:
@@ -158,6 +172,8 @@ struct ConditionMacroTests {
         ##"Testing.__checkValue(a.b(&c, d), expression: .__fromSyntaxNode("a.b(&c, d)"), comments: [], isRequired: true, sourceLocation: Testing.SourceLocation.__here()).__required()"##,
       ##"#require(a.b(try c()))"##:
         ##"try Testing.__requiringTry(Testing.__checkFunctionCall(a.self, calling: { try Testing.__requiringTry($0.b($1)) }, try c(), expression: .__fromFunctionCall(.__fromSyntaxNode("a"), "b", (nil, .__fromSyntaxNode("try c()"))), comments: [], isRequired: true, sourceLocation: Testing.SourceLocation.__here()).__required())"##,
+      ##"#require(a.b(await c()))"##:
+        ##"await Testing.__requiringAwait(Testing.__checkFunctionCallAsync(a.self, calling: { await Testing.__requiringAwait($0.b($1)) }, await c(), expression: .__fromFunctionCall(.__fromSyntaxNode("a"), "b", (nil, .__fromSyntaxNode("await c()"))), comments: [], isRequired: true, sourceLocation: Testing.SourceLocation.__here()).__required())"##,
       ##"#require(unsafe a.b(c()))"##:
         ##"unsafe Testing.__requiringUnsafe(Testing.__checkFunctionCall(a.self, calling: { unsafe Testing.__requiringUnsafe($0.b($1)) }, c(), expression: .__fromEffectKeyword("unsafe", .__fromFunctionCall(.__fromSyntaxNode("a"), "b", (nil, .__fromSyntaxNode("c()")))), comments: [], isRequired: true, sourceLocation: Testing.SourceLocation.__here()).__required())"##,
       ##"#require(a.b(unsafe c()))"##:
@@ -278,7 +294,7 @@ struct ConditionMacroTests {
       """:
       """
       // Capture me
-      await Testing.__checkValue(x, expression: .__fromSyntaxNode("x"), comments: [.__line("// Capture me")], isRequired: false, sourceLocation: Testing.SourceLocation.__here()).__expected()
+      await Testing.__checkValueAsync(x, expression: .__fromSyntaxNode("x"), comments: [.__line("// Capture me")], isRequired: false, sourceLocation: Testing.SourceLocation.__here()).__expected()
       """,
 
       """
@@ -297,7 +313,7 @@ struct ConditionMacroTests {
       // Comment for await
       await
       // Comment for expect
-      Testing.__checkValue(x, expression: .__fromSyntaxNode("x"), comments: [.__line("// Comment for try"), .__line("// Comment for await"), .__line("// Comment for expect")], isRequired: false, sourceLocation: Testing.SourceLocation.__here()).__expected()
+      Testing.__checkValueAsync(x, expression: .__fromSyntaxNode("x"), comments: [.__line("// Comment for try"), .__line("// Comment for await"), .__line("// Comment for expect")], isRequired: false, sourceLocation: Testing.SourceLocation.__here()).__expected()
       """,
 
       """

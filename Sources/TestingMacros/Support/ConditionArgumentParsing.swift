@@ -156,7 +156,7 @@ private func _parseCondition(from expr: ExprSyntax, leftOperand lhs: ExprSyntax,
     arguments: [
       Argument(expression: lhs),
       Argument(expression: "{ \(effectKeywords.apply(to: operationExpr)) }"),
-      Argument(expression: rhs)
+      Argument(expression: effectKeywords.apply(to: rhs))
     ],
     expression: createExpressionExprForBinaryOperation(lhs, op, rhs)
   )
@@ -177,6 +177,24 @@ private func _parseCondition(from expr: ExprSyntax, leftOperand lhs: ExprSyntax,
 private func _parseCondition(from expr: TryExprSyntax, for macro: some FreestandingMacroExpansionSyntax, effectKeywords: EffectKeywords, in context: some MacroExpansionContext) -> Condition {
   var result = _parseCondition(from: expr.expression, for: macro, effectKeywords: effectKeywords, in: context)
   result.expression = createExpressionExprForEffectKeyword(.try, wrapping: result.expression)
+  return result
+}
+
+/// Parse a condition argument from an `await` expression.
+///
+/// - Parameters:
+///   - expr: The `await` expression.
+///   - macro: The macro expression being expanded.
+///   - effectKeywords: Any effect keywords affecting the macro expansion.
+///   - context: The macro context in which the expression is being parsed.
+///
+/// - Returns: An instance of ``Condition`` describing `expr`.
+///
+/// This function simply "peers through" the `await` expression and parses its
+/// nested expression instead.
+private func _parseCondition(from expr: AwaitExprSyntax, for macro: some FreestandingMacroExpansionSyntax, effectKeywords: EffectKeywords, in context: some MacroExpansionContext) -> Condition {
+  var result = _parseCondition(from: expr.expression, for: macro, effectKeywords: effectKeywords, in: context)
+  result.expression = createExpressionExprForEffectKeyword(.await, wrapping: result.expression)
   return result
 }
 
@@ -532,6 +550,8 @@ private func _parseCondition(from expr: ExprSyntax, for macro: some Freestanding
   // Handle effect expressions.
   if let tryExpr = expr.as(TryExprSyntax.self) {
     return _parseCondition(from: tryExpr, for: macro, effectKeywords: effectKeywords, in: context)
+  } else if let awaitExpr = expr.as(AwaitExprSyntax.self) {
+    return _parseCondition(from: awaitExpr, for: macro, effectKeywords: effectKeywords, in: context)
   } else if let unsafeExpr = expr.as(UnsafeExprSyntax.self) {
     return _parseCondition(from: unsafeExpr, for: macro, effectKeywords: effectKeywords, in: context)
   }
@@ -581,15 +601,17 @@ extension ConditionMacro {
   ///
   /// - Returns: An instance of ``Condition`` describing `expr`.
   static func parseCondition(from expr: ExprSyntax, for macro: some FreestandingMacroExpansionSyntax, effectKeywords: EffectKeywords, in context: some MacroExpansionContext) -> Condition {
-    // If the condition involves the `await` keyword, assume we cannot expand it.
-    if effectKeywords.withinNode.contains(.await) {
-      return Condition(expression: expr)
-    }
-    if effectKeywords.inLexicalContext.contains(.await) {
-      return Condition(expression: expr)
+    _diagnoseTrivialBooleanValue(from: expr, for: macro, effectKeywords: effectKeywords, in: context)
+    var result = _parseCondition(from: expr, for: macro, effectKeywords: effectKeywords, in: context)
+
+    // If the condition involves the `await` keyword, append "Async" to the
+    // expanded function name so we take the correct overload.
+    if effectKeywords.contains(.await),
+       case let .identifier(expandedFunctionName) = result.expandedFunctionName.tokenKind,
+       expandedFunctionName != "__checkClosureCall" {
+      result.expandedFunctionName = .identifier("\(expandedFunctionName)Async")
     }
 
-    _diagnoseTrivialBooleanValue(from: expr, for: macro, effectKeywords: effectKeywords, in: context)
-    return _parseCondition(from: expr, for: macro, effectKeywords: effectKeywords, in: context)
+    return result
   }
 }
