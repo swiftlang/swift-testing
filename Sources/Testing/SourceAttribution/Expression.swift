@@ -75,15 +75,10 @@ public struct __Expression: Sendable {
 
   /// The source code of the original captured expression.
   @_spi(ForToolsIntegrationOnly)
-  public internal(set) var sourceCode: String {
-    get {
-      switch kind {
-      case let .generic(sourceCode):
-        return sourceCode
-      }
-    }
-    set {
-      kind = .generic(newValue)
+  public var sourceCode: String {
+    switch kind {
+    case let .generic(sourceCode):
+      return sourceCode
     }
   }
 

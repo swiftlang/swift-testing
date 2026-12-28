@@ -213,9 +213,9 @@ extension ConditionMacro {
     // Suppress effect keywords that only occur within the expression and not in
     // the lexical context.
     do {
-      var effectKeywordsWithinNodeOnly = effectKeywords.withinNode
-      effectKeywordsWithinNodeOnly.subtract(effectKeywords.inLexicalContext)
-      result = EffectKeywords.apply(effectKeywordsWithinNodeOnly, to: result)
+      var effectKeywordsWithinNode = effectKeywords.withinNode
+      effectKeywordsWithinNode.subtract(effectKeywords.inLexicalContext)
+      result = EffectKeywords.apply(effectKeywordsWithinNode, to: result)
     }
 
     return result
