@@ -59,6 +59,7 @@ extension Attachment where AttachableValue == _AttachableURLWrapper {
   ///   @Available(Swift, introduced: 6.2)
   ///   @Available(Xcode, introduced: 26.0)
   /// }
+  @safe
   public init(
     contentsOf url: URL,
     named preferredName: String? = nil,
