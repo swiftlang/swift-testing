@@ -254,7 +254,7 @@ private nonisolated(nonsending) func _callBinaryOperator<T, U, R, E>(
 /// - Warning: This function is used to implement the `#expect()` and
 ///   `#require()` macros. Do not call it directly.
 @_disfavoredOverload public nonisolated(nonsending) func __checkBinaryOperationAsync<T, U, E>(
-  _ lhs: T, _ op: nonisolated(nonsending) (T, nonisolated(nonsending) () async throws(E) -> U) async throws(E) -> Bool, _ rhs: nonisolated(nonsending) @escaping @autoclosure () async throws(E) -> U,
+  _ lhs: T, _ op: nonisolated(nonsending) (T, nonisolated(nonsending) () async throws(E) -> U) async throws(E) -> Bool, _ rhs: nonisolated(nonsending) /* @call(once) */ @escaping @autoclosure () async throws(E) -> U,
   expression: @autoclosure () -> __Expression,
   negationCount: Int = 0,
   comments: @autoclosure () -> [Comment],
@@ -319,7 +319,7 @@ public func __checkBinaryOperation<T, U, E>(
 /// - Warning: This function is used to implement the `#expect()` and
 ///   `#require()` macros. Do not call it directly.
 public nonisolated(nonsending) func __checkBinaryOperationAsync<T, U, E>(
-  _ lhs: T, _ op: nonisolated(nonsending) (T, nonisolated(nonsending) () async throws(E) -> U) async throws(E) -> Bool, _ rhs: nonisolated(nonsending) @escaping @autoclosure () async throws(E) -> U,
+  _ lhs: T, _ op: nonisolated(nonsending) (T, nonisolated(nonsending) () async throws(E) -> U) async throws(E) -> Bool, _ rhs: nonisolated(nonsending) /* @call(once) */ @escaping @autoclosure () async throws(E) -> U,
   expression: @autoclosure () -> __Expression,
   negationCount: Int = 0,
   comments: @autoclosure () -> [Comment],
@@ -1374,7 +1374,7 @@ public nonisolated(nonsending) func __checkValueAsync<T>(
 /// - Warning: This function is used to implement the `#expect()` and
 ///   `#require()` macros. Do not call it directly.
 @_disfavoredOverload public nonisolated(nonsending) func __checkBinaryOperationAsync<T, E>(
-  _ lhs: T?, _ op: nonisolated(nonsending) (T?, nonisolated(nonsending) () async throws(E) -> T?) async throws(E) -> T?, _ rhs: nonisolated(nonsending) @escaping @autoclosure () async throws(E) -> T?,
+  _ lhs: T?, _ op: nonisolated(nonsending) (T?, nonisolated(nonsending) () async throws(E) -> T?) async throws(E) -> T?, _ rhs: nonisolated(nonsending) /* @call(once) */ @escaping @autoclosure () async throws(E) -> T?,
   expression: @autoclosure () -> __Expression,
   negationCount: Int = 0,
   comments: @autoclosure () -> [Comment],
@@ -1445,7 +1445,7 @@ public func __checkBinaryOperation<T, E>(
 /// - Warning: This function is used to implement the `#expect()` and
 ///   `#require()` macros. Do not call it directly.
 public nonisolated(nonsending) func __checkBinaryOperationAsync<T, E>(
-  _ lhs: T?, _ op: nonisolated(nonsending) (T?, nonisolated(nonsending) () async throws(E) -> T?) async throws(E) -> T?, _ rhs: nonisolated(nonsending) @autoclosure () async throws(E) -> T?,
+  _ lhs: T?, _ op: nonisolated(nonsending) (T?, nonisolated(nonsending) () async throws(E) -> T?) async throws(E) -> T?, _ rhs: nonisolated(nonsending) /* @call(once) */ @escaping @autoclosure () async throws(E) -> T?,
   expression: @autoclosure () -> __Expression,
   negationCount: Int = 0,
   comments: @autoclosure () -> [Comment],
