@@ -41,7 +41,6 @@ extension Attachment {
   ///   @Available(Swift, introduced: 6.3)
   ///   @Available(Xcode, introduced: 26.4)
   /// }
-  @safe
   public init<T>(
     _ image: T,
     named preferredName: String? = nil,
@@ -76,7 +75,6 @@ extension Attachment {
   ///   @Available(Swift, introduced: 6.3)
   ///   @Available(Xcode, introduced: 26.4)
   /// }
-  @safe
   public static func record<T>(
     _ image: T,
     named preferredName: String? = nil,

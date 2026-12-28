@@ -27,7 +27,6 @@ private import _TestingInternals.StubsOnly
 ///   @Available(Swift, introduced: 6.2)
 ///   @Available(Xcode, introduced: 26.0)
 /// }
-@safe
 public struct Attachment<AttachableValue> where AttachableValue: Attachable & ~Copyable {
   /// Storage for ``attachableValue-7dyjv``.
   private var _storage: Allocated<AttachableValue>
@@ -108,7 +107,6 @@ extension Attachment where AttachableValue: ~Copyable {
   ///   @Available(Swift, introduced: 6.2)
   ///   @Available(Xcode, introduced: 26.0)
   /// }
-  @safe
   public init(_ attachableValue: consuming AttachableValue, named preferredName: String? = nil, sourceLocation: SourceLocation = #Testing::sourceLocation) {
     self._storage = Allocated(attachableValue)
     self._preferredName = preferredName
@@ -138,7 +136,7 @@ public struct AnyAttachable: AttachableWrapper, Sendable, Copyable {
 
   init<A>(_ attachment: Attachment<A>) where A: Attachable & Sendable & ~Copyable {
     _estimatedAttachmentByteCount = { attachment.attachableValue.estimatedAttachmentByteCount }
-    unsafe _withUnsafeBytes = { try attachment.withUnsafeBytes($0) }
+    _withUnsafeBytes = { try attachment.withUnsafeBytes($0) }
     _preferredName = { attachment.attachableValue.preferredName(for: attachment, basedOn: $0) }
 #if !SWT_NO_FILE_CLONING
     _clone = { attachment.attachableValue.clone(toFileAtPath: $0, for: attachment) }
@@ -155,6 +153,7 @@ public struct AnyAttachable: AttachableWrapper, Sendable, Copyable {
 
   /// The implementation of ``withUnsafeBytes(for:_:)`` borrowed from the
   /// original attachment.
+  @safe
   private var _withUnsafeBytes: @Sendable ((UnsafeRawBufferPointer) throws(any Error) -> Void) throws(any Error) -> Void
 
   public func withUnsafeBytes<R>(for attachment: borrowing Attachment<Self>, _ body: (UnsafeRawBufferPointer) throws(any Error) -> R) throws(any Error) -> R {
@@ -283,7 +282,6 @@ extension Attachment where AttachableValue: Sendable & ~Copyable {
   ///   @Available(Xcode, introduced: 26.0)
   /// }
   @_documentation(visibility: private)
-  @safe
   public static func record(_ attachment: consuming Self, sourceLocation: SourceLocation = #Testing::sourceLocation) {
     let attachmentCopy = Attachment<AnyAttachable>(attachment)
     Event.post(.valueAttached(attachmentCopy))
@@ -314,7 +312,6 @@ extension Attachment where AttachableValue: Sendable & ~Copyable {
   ///   @Available(Xcode, introduced: 26.0)
   /// }
   @_documentation(visibility: private)
-  @safe
   public static func record(_ attachableValue: consuming AttachableValue, named preferredName: String? = nil, sourceLocation: SourceLocation = #Testing::sourceLocation) {
     record(Self(attachableValue, named: preferredName, sourceLocation: sourceLocation), sourceLocation: sourceLocation)
   }
@@ -339,7 +336,6 @@ extension Attachment where AttachableValue: ~Copyable {
   ///   @Available(Swift, introduced: 6.2)
   ///   @Available(Xcode, introduced: 26.0)
   /// }
-  @safe
   public static func record(_ attachment: consuming Self, sourceLocation: SourceLocation = #Testing::sourceLocation) {
     do {
       let bufferCopy = try attachment.withUnsafeBytes { unsafe Array($0) }
@@ -374,7 +370,6 @@ extension Attachment where AttachableValue: ~Copyable {
   ///   @Available(Swift, introduced: 6.2)
   ///   @Available(Xcode, introduced: 26.0)
   /// }
-  @safe
   public static func record(_ attachableValue: consuming AttachableValue, named preferredName: String? = nil, sourceLocation: SourceLocation = #Testing::sourceLocation) {
     record(Self(attachableValue, named: preferredName, sourceLocation: sourceLocation), sourceLocation: sourceLocation)
   }
