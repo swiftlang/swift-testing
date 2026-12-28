@@ -201,11 +201,6 @@ private nonisolated(nonsending) func _callBinaryOperator<T, U, R, E>(
   _ op: nonisolated(nonsending) (T, nonisolated(nonsending) () async throws(E) -> U) async throws(E) -> R,
   _ rhs: nonisolated(nonsending) /* @call(once) */ @escaping () async throws(E) -> U
 ) async throws(E) -> (result: R, rhs: U?) {
-  // The compiler normally doesn't allow a nonescaping closure to call another
-  // nonescaping closure, but our use cases are safe (e.g. `true && false`) and
-  // we cannot force one function or the other to be escaping. Use
-  // withoutActuallyEscaping() to tell the compiler that what we're doing is
-  // okay. SEE: https://github.com/swiftlang/swift-evolution/blob/main/proposals/0176-enforce-exclusive-access-to-memory.md#restrictions-on-recursive-uses-of-non-escaping-closures
   var rhsValue: U?
   let result = try await op(lhs, { () throws(E) in
     if rhsValue == nil {
