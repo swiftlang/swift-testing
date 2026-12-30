@@ -18,11 +18,11 @@ private import Synchronization
 /// Whether or not this system uses the GNU C Library.
 private let _isGNUCLibrary: Bool = {
   var ignored = (CInt(0), CInt(0))
-  return swt_getGNUCLibraryVersion(&ignored.0, &ignored.1)
+  return unsafe swt_getGNUCLibraryVersion(&ignored.0, &ignored.1)
 }()
 
 /// Storage for `_swift_testing_getArgcArgv()`.
-private let _argcArgv = Mutex(swift_testing_argc_argv_t())
+private let _argcArgv = unsafe Mutex(swift_testing_argc_argv_t())
 
 /// A constructor function that is called automatically, which we use to capture
 /// the early values of `argc` and `argv` where available.
@@ -34,13 +34,13 @@ private let _captureArgcArgv: @convention(c) (CInt, UnsafeMutablePointer<UnsafeM
     return
   }
 
-  guard argc > 0, let argv else {
+  guard argc > 0, let argv = unsafe argv else {
     // Nothing to store.
     return
   }
 
-  let argcArgv = swift_testing_argc_argv_t(argc: argc, argv: argv)
-  _argcArgv.withLock { $0 = argcArgv }
+  let argcArgv = unsafe swift_testing_argc_argv_t(argc: argc, argv: argv)
+  _argcArgv.withLock { unsafe $0 = argcArgv }
 }
 
 @c @implementation func _swift_testing_getArgcArgv(_ outArgcArgv: UnsafeMutablePointer<swift_testing_argc_argv_t>) -> CBool {
@@ -48,14 +48,14 @@ private let _captureArgcArgv: @convention(c) (CInt, UnsafeMutablePointer<UnsafeM
     return false
   }
 
-  let argcArgv = _argcArgv.withLock { $0 }
-  outArgcArgv.initialize(to: argcArgv)
+  let argcArgv = unsafe _argcArgv.withLock { unsafe $0 }
+  unsafe outArgcArgv.initialize(to: argcArgv)
   return true
 }
 
 #if !SWT_NO_ENVIRONMENT_VARIABLES
 @c @implementation func _swift_testing_getEnvironment(_ outEnvironment: UnsafeMutablePointer<UnsafeMutablePointer<UnsafeMutablePointer<CChar>?>?>) -> CBool {
-  outEnvironment.initialize(to: environ)
+  unsafe outEnvironment.initialize(to: environ)
   return true
 }
 #endif
@@ -63,18 +63,18 @@ private let _captureArgcArgv: @convention(c) (CInt, UnsafeMutablePointer<UnsafeM
 /// Storage for `_swift_testing_getEmbeddedTargetInfo()`.
 private nonisolated(unsafe) let _embeddedTargetInfo: UnsafeMutablePointer<CChar>? = {
   var name = utsname()
-  guard 0 == uname(&name) else {
+  guard unsafe 0 == uname(&name) else {
     return nil
   }
 
   return withUnsafeBytes(of: name.release) { release in
-    release.withMemoryRebound(to: CChar.self) { release in
+    unsafe release.withMemoryRebound(to: CChar.self) { release in
       withUnsafeBytes(of: name.version) { version in
-        version.withMemoryRebound(to: CChar.self) { version in
-          withVaList([release.baseAddress!, version.baseAddress!]) { args in
+        unsafe version.withMemoryRebound(to: CChar.self) { version in
+          unsafe withVaList([release.baseAddress!, version.baseAddress!]) { args in
             withUnsafeTemporaryAllocation(of: CChar.self, capacity: release.count + version.count + 16) { buffer in
-              _ = vsnprintf(buffer.baseAddress!, buffer.count, "%s (%s)", args)
-              return strdup(buffer.baseAddress!)
+              _ = unsafe vsnprintf(buffer.baseAddress!, buffer.count, "%s (%s)", args)
+              return unsafe strdup(buffer.baseAddress!)
             }
           }
         }
@@ -84,8 +84,8 @@ private nonisolated(unsafe) let _embeddedTargetInfo: UnsafeMutablePointer<CChar>
 }()
 
 @c @implementation func _swift_testing_getEmbeddedTargetInfo(_ outEmbeddedTargetInfo: UnsafeMutablePointer<UnsafePointer<CChar>?>) -> CBool {
-  outEmbeddedTargetInfo.initialize(to: _embeddedTargetInfo)
-  return _embeddedTargetInfo != nil
+  unsafe outEmbeddedTargetInfo.initialize(to: _embeddedTargetInfo)
+  return unsafe _embeddedTargetInfo != nil
 }
 
 #if !SWT_NO_FILE_IO
@@ -102,7 +102,7 @@ private nonisolated(unsafe) let _embeddedTargetInfo: UnsafeMutablePointer<CChar>
 
 @c @implementation func _swift_testing_getConsoleCapabilities(_ outConsoleCapabilities: UnsafeMutablePointer<swift_testing_console_capabilities_t>) -> CBool {
 #if !SWT_NO_FILE_IO
-  _swift_testing_getConsoleCapabilitiesForFILE(swt_stderr(), outConsoleCapabilities)
+  unsafe _swift_testing_getConsoleCapabilitiesForFILE(swt_stderr(), outConsoleCapabilities)
 #else
   false
 #endif
