@@ -82,7 +82,7 @@ extension TestContentKind: CustomStringConvertible {
   package var fourCharacterCodeValue: String? {
     // FIXME: migrate to Span(ofOne:)
     withUnsafeBytes(of: rawValue.bigEndian) { buffer in
-      let bytes = Span(viewing: unsafe buffer.bytes)
+      let bytes = Span<UInt8>(viewing: unsafe buffer.bytes)
 
       // All printable ASCII characters are in the range 0x20 ..< 0x7F.
       func isPrintableASCII(_ byte: UInt8) -> Bool {
