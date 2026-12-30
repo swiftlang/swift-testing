@@ -12,20 +12,20 @@
 #if SWT_NO_IMAGE_ATTACHMENTS
 @available(*, unavailable, message: "Image attachments are not available on this platform.")
 #endif
-@diagnose(StrictMemorySafety, as: ignored)
 public final class _AttachableImageWrapper<Image>: Sendable where Image: AttachableAsImage {
   /// The underlying image.
+  @safe
   public nonisolated(unsafe) let wrappedValue: Image
 
   /// The image format to use when encoding the represented image.
   package let imageFormat: AttachableImageFormat?
 
   init(image: Image, imageFormat: AttachableImageFormat?) {
-    self.wrappedValue = image._copyAttachableValue()
+    unsafe self.wrappedValue = image._copyAttachableValue()
     self.imageFormat = imageFormat
   }
 
   deinit {
-    wrappedValue._deinitializeAttachableValue()
+    unsafe wrappedValue._deinitializeAttachableValue()
   }
 }

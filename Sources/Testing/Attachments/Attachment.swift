@@ -126,7 +126,7 @@ extension Attachment where AttachableValue: ~Copyable {
 ///   `Event.Kind.valueAttached(_:)`, otherwise it would be declared private.
 /// }
 @_spi(ForToolsIntegrationOnly)
-@diagnose(StrictMemorySafety, as: ignored)
+@safe
 public struct AnyAttachable: AttachableWrapper, Sendable, Copyable {
   public struct Wrapped: Sendable {}
 
@@ -153,12 +153,13 @@ public struct AnyAttachable: AttachableWrapper, Sendable, Copyable {
 
   /// The implementation of ``withUnsafeBytes(for:_:)`` borrowed from the
   /// original attachment.
+  @safe
   private var _withUnsafeBytes: @Sendable ((UnsafeRawBufferPointer) throws(any Error) -> Void) throws(any Error) -> Void
 
   public func withUnsafeBytes<R>(for attachment: borrowing Attachment<Self>, _ body: (UnsafeRawBufferPointer) throws(any Error) -> R) throws(any Error) -> R {
     var result: R!
-    try _withUnsafeBytes { bytes in
-      result = try body(bytes)
+    unsafe try _withUnsafeBytes { bytes in
+      result = unsafe try body(bytes)
     }
     return result
   }
@@ -316,7 +317,6 @@ extension Attachment where AttachableValue: Sendable & ~Copyable {
   }
 }
 
-@diagnose(StrictMemorySafety, as: ignored)
 extension Attachment where AttachableValue: ~Copyable {
   /// Attach an attachment to the current test.
   ///
@@ -338,7 +338,7 @@ extension Attachment where AttachableValue: ~Copyable {
   /// }
   public static func record(_ attachment: consuming Self, sourceLocation: SourceLocation = #Testing::sourceLocation) {
     do {
-      let bufferCopy = try attachment.withUnsafeBytes { Array($0) }
+      let bufferCopy = try attachment.withUnsafeBytes { unsafe Array($0) }
       Attachment<Array>.record(bufferCopy, sourceLocation: sourceLocation)
     } catch {
       let sourceContext = SourceContext(backtrace: .current(), sourceLocation: sourceLocation)
@@ -407,16 +407,14 @@ extension Attachment where AttachableValue: ~Copyable {
   ///   @Available(Xcode, introduced: 26.0)
   /// }
   @safe
-  @diagnose(StrictMemorySafety, as: ignored)
   @inlinable public borrowing func withUnsafeBytes<R>(_ body: (UnsafeRawBufferPointer) throws(any Error) -> R) throws(any Error) -> R {
-    try attachableValue.withUnsafeBytes(for: self, body)
+    unsafe try attachableValue.withUnsafeBytes(for: self, body)
   }
 }
 
 #if !SWT_NO_FILE_IO
 // MARK: - Writing
 
-@diagnose(StrictMemorySafety, as: ignored)
 extension Attachable where Self: ~Copyable {
 #if !SWT_NO_FILE_CLONING
   /// Clone the file this instance represents to the given file path if it
@@ -456,11 +454,11 @@ extension Attachable where Self: ~Copyable {
     }
 #endif
 
-    try withUnsafeBytes(for: attachment) { buffer in
+    unsafe try withUnsafeBytes(for: attachment) { buffer in
       // The underlying `fopen()` call should fail with `EEXIST` if a file
       // exists at `filePath`.
       let file = try FileHandle(atPath: filePath, options: [.writeAccess, .creationRequired])
-      try file.write(buffer.bytes)
+      try file.write(unsafe buffer.bytes)
     }
   }
 }

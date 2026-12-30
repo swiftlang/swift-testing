@@ -247,17 +247,20 @@ extension ArraySlice<UInt8>: Attachable {
 ///   @Available(Swift, introduced: 6.2)
 ///   @Available(Xcode, introduced: 26.0)
 /// }
-@diagnose(StrictMemorySafety, as: ignored)
 extension String: Attachable {
   /// @Metadata {
   ///   @Available(Swift, introduced: 6.2)
   ///   @Available(Xcode, introduced: 26.0)
   /// }
   public func withUnsafeBytes<R>(for attachment: borrowing Attachment<Self>, _ body: (UnsafeRawBufferPointer) throws(any Error) -> R) throws(any Error) -> R {
+#if os(anyAppleOS)
     var selfCopy = self
     return try selfCopy.withUTF8 { utf8 in
-      try body(UnsafeRawBufferPointer(utf8))
+      unsafe try body(UnsafeRawBufferPointer(utf8))
     }
+#else
+    return try self.utf8Span.span.withUnsafeBytes(body)
+#endif
   }
 }
 
@@ -265,16 +268,19 @@ extension String: Attachable {
 ///   @Available(Swift, introduced: 6.2)
 ///   @Available(Xcode, introduced: 26.0)
 /// }
-@diagnose(StrictMemorySafety, as: ignored)
 extension Substring: Attachable {
   /// @Metadata {
   ///   @Available(Swift, introduced: 6.2)
   ///   @Available(Xcode, introduced: 26.0)
   /// }
   public func withUnsafeBytes<R>(for attachment: borrowing Attachment<Self>, _ body: (UnsafeRawBufferPointer) throws(any Error) -> R) throws(any Error) -> R {
+#if os(anyAppleOS)
     var selfCopy = self
     return try selfCopy.withUTF8 { utf8 in
-      try body(UnsafeRawBufferPointer(utf8))
+      unsafe try body(UnsafeRawBufferPointer(utf8))
     }
+#else
+    return try self.utf8Span.span.withUnsafeBytes(body)
+#endif
   }
 }
