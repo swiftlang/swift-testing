@@ -308,6 +308,7 @@ static int swt_EEXIST(void) {
 }
 #endif
 
+#if !defined(SWT_NO_FILE_IO)
 #if defined(F_GETFD)
 /// Call `fcntl(F_GETFD)`.
 ///
@@ -326,6 +327,7 @@ static int swt_getfdflags(int fd) {
 static int swt_setfdflags(int fd, int flags) {
   return fcntl(fd, F_SETFD, flags);
 }
+#endif
 #endif
 
 /// Get the name of the given exit code if one is available.
