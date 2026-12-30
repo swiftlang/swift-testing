@@ -358,7 +358,7 @@ private enum _MetadataKey: String, Sendable, CaseIterable {
 /// Abstraction Layer instead, and the caller should instead deallocate the
 /// result with [`deallocate()`](https://developer.apple.com/documentation/swift/unsafemutablepointer/deallocate())
 /// (if calling from Swift) or the function that the Platform Abstraction Layer
-/// uses to implement [`deallocate(capacity:)`](https://developer.apple.com/documentation/swift/unsafemutablepointer/deallocate())
+/// uses to implement [`deallocate()`](https://developer.apple.com/documentation/swift/unsafemutablepointer/deallocate())
 /// (if calling from C or another language).
 @c
 @usableFromInline
