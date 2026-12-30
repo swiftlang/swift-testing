@@ -256,6 +256,14 @@ private final class _OptionalChainFinder: SyntaxVisitor {
     optionalChainFound = true
     return .skipChildren
   }
+
+  override func visit(_ node: TupleExprSyntax) -> SyntaxVisitorContinueKind {
+    // If we reach a tuple expression without having already found an optional
+    // chain, we stop because the compiler will not need a question mark in the
+    // expansion to type-check correctly, and inserting one may cause us to
+    // treat an expression as an optional unwrap instead of as a boolean test.
+    return .skipChildren
+  }
 }
 
 /// Extract the underlying expression from an optional-chained expression as
