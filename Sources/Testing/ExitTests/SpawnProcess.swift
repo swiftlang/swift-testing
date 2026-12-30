@@ -36,6 +36,7 @@ typealias ProcessID = Never
 /// relatively recently and may not be available on all targets. Checking
 /// `__GLIBC_PREREQ()` is insufficient because `_DEFAULT_SOURCE` may not be
 /// defined at the point spawn.h is first included.
+@diagnose(StrictMemorySafety, as: ignored)
 private let _posix_spawn_file_actions_addclosefrom_np = symbol(named: "posix_spawn_file_actions_addclosefrom_np").map {
   castCFunction(at: $0, to: (@convention(c) (UnsafeMutablePointer<posix_spawn_file_actions_t>, CInt) -> CInt).self)
 }
@@ -73,6 +74,7 @@ private let _startChildProcessesSuspended = Environment.flag(named: "SWT_START_C
 ///   resources.
 ///
 /// - Throws: Any error that prevented the process from spawning.
+@diagnose(StrictMemorySafety, as: ignored)
 func spawnExecutable(
   atPath executablePath: String,
   arguments: [String],
@@ -398,6 +400,7 @@ func spawnExecutable(
 ///
 /// - Throws: Whatever is thrown while creating the startup info structure or
 ///   its attribute list, or whatever is thrown by `body`.
+@diagnose(StrictMemorySafety, as: ignored)
 private func _withStartupInfoEx<R, E>(attributeCount: Int = 0, _ body: (UnsafeMutablePointer<STARTUPINFOEXW>) throws(E) -> R) throws(any Error) -> R {
   // Initialize the startup info structure.
   var startupInfo = STARTUPINFOEXW()
@@ -490,6 +493,7 @@ private func _escapeCommandLine(_ arguments: [String]) -> String {
 /// This function is a convenience that spawns the given process and waits for
 /// it to terminate. It is primarily for use by other targets in this package
 /// such as its cross-import overlays.
+@diagnose(StrictMemorySafety, as: ignored)
 package nonisolated(nonsending) func spawnExecutableAtPathAndWait(
   _ executablePath: String,
   arguments: [String] = [],

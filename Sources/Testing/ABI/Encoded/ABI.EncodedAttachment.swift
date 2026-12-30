@@ -110,11 +110,12 @@ extension ABI.EncodedAttachment: Codable {
 }
 #endif
 
+@diagnose(StrictMemorySafety, as: ignored)
 extension ABI.EncodedAttachment: JSON.Encodable {
   func jsonValue(in context: borrowing JSON.EncodingContext) -> JSON.Value {
     var result = [String: JSON.Value]()
 
-    lazy var encodeBytes = { [context = copy context] (_ bytes: UnsafeRawBufferPointer) in
+    let encodeBytes = { [context = copy context] (_ bytes: UnsafeRawBufferPointer) in
 #if !SWT_NO_FOUNDATION
       // If possible, encode this structure as Base64 data.
       let data = if let baseAddress = bytes.baseAddress {
@@ -164,6 +165,7 @@ extension ABI.EncodedAttachment: JSON.Encodable {
 
 // MARK: - Attachable
 
+@diagnose(StrictMemorySafety, as: ignored)
 extension ABI.EncodedAttachment: Attachable {
   public var estimatedAttachmentByteCount: Int? {
     switch kind {

@@ -13,6 +13,7 @@ private import _TestingInternals
 #if !SWT_NO_FILE_IO
 #if os(macOS) || (os(iOS) && targetEnvironment(macCatalyst)) || os(Linux) || os(FreeBSD) || os(OpenBSD)
 /// The path to the current user's home directory, if known.
+@diagnose(StrictMemorySafety, as: ignored)
 private var _homeDirectoryPath: String? {
 #if os(anyAppleOS)
   if let fixedHomeVariable = Environment.variable(named: "CFFIXED_USER_HOME") {
@@ -31,6 +32,7 @@ private var _homeDirectoryPath: String? {
 
 #if os(Windows)
 /// The path to the current user's App Data directory, if known.
+@diagnose(StrictMemorySafety, as: ignored)
 private var _appDataDirectoryPath: String? {
   var appDataDirectoryPath: PWSTR? = nil
   var FOLDERID_LocalAppData = FOLDERID_LocalAppData

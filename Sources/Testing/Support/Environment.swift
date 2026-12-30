@@ -19,6 +19,7 @@ internal import Synchronization
 /// This type can be used to access the current process' environment variables.
 ///
 /// This type is not part of the public interface of the testing library.
+@diagnose(StrictMemorySafety, as: ignored)
 package enum Environment {
 #if !SWT_NO_ENVIRONMENT_VARIABLES
   /// Split a string containing an environment variable's name and value into
@@ -299,6 +300,7 @@ package enum Environment {
 
 // MARK: - Setting variables
 
+@diagnose(StrictMemorySafety, as: ignored)
 extension Environment {
   /// Set the environment variable with the specified name.
   ///

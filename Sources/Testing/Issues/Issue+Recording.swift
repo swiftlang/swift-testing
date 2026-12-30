@@ -319,6 +319,7 @@ extension Issue {
 /// must remain stable.
 @inline(never)
 @usableFromInline
+@diagnose(StrictMemorySafety, as: ignored)
 func failureBreakpoint() {
   // This function's body cannot be completely empty or else linker symbol
   // de-duplication will cause its symbol to be consolidated with that of

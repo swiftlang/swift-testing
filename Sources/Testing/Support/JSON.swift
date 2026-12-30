@@ -19,6 +19,7 @@ private import Foundation
 #endif
 #endif
 
+@diagnose(StrictMemorySafety, as: ignored)
 enum JSON {
   /// String representations of non-finite floating-point values.
   static var positiveInfinityString: String {

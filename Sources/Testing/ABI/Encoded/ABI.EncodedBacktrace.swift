@@ -59,6 +59,7 @@ extension ABI.EncodedBacktrace: Codable {
 }
 #endif
 
+@diagnose(StrictMemorySafety, as: ignored)
 extension ABI.EncodedBacktrace: JSON.Encodable {
   func jsonValue(in context: borrowing JSON.EncodingContext) -> JSON.Value {
 #if !SWT_NO_BACKTRACE_SYMBOLICATION

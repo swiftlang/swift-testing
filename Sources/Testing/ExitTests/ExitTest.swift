@@ -202,6 +202,7 @@ extension ExitTest {
 // MARK: - Invocation
 
 @_spi(ForToolsIntegrationOnly)
+@diagnose(StrictMemorySafety, as: ignored)
 extension ExitTest {
   /// Disable crash reporting, crash logging, or core dumps for the current
   /// process.
@@ -399,6 +400,7 @@ extension ExitTest {
   ///
   /// - Warning: This function is used to implement the
   ///   `#expect(processExitsWith:)` macro. Do not use it directly.
+  @diagnose(StrictMemorySafety, as: ignored)
   @safe public static func __store<each T, E>(
     _ id: (UInt64, UInt64, UInt64, UInt64),
     _ body: nonisolated(nonsending) @escaping @Sendable (repeat each T) async throws(E) -> Void,
@@ -607,6 +609,7 @@ extension ABI {
 }
 
 @_spi(ForToolsIntegrationOnly)
+@diagnose(StrictMemorySafety, as: ignored)
 extension ExitTest {
   /// A barrier value to insert into the standard output and standard error
   /// streams immediately before and after the body of an exit test runs in

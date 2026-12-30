@@ -195,6 +195,7 @@ extension JSON.EncodingError: CustomStringConvertible {}
 
 // MARK: - Encoding JSON values
 
+@diagnose(StrictMemorySafety, as: ignored)
 extension JSON.Value {
   /// Constants for JSON keywords.
   fileprivate static let trueRepresentation = Array("true".utf8)

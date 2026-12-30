@@ -20,6 +20,7 @@ internal import _TestingInternals
 ///
 /// - Throws: If the exit status of the process with ID `pid` cannot be
 ///   determined (i.e. it does not represent an exit condition.)
+@diagnose(StrictMemorySafety, as: ignored)
 private func _blockAndWait(for pid: consuming pid_t) throws(any Error) -> ExitStatus {
   let pid = consume pid
 
@@ -80,6 +81,7 @@ nonisolated(nonsending) func wait(for pid: consuming pid_t) async throws(any Err
 }
 #elseif os(anyAppleOS) || os(Linux) || os(FreeBSD) || os(OpenBSD)
 /// A mapping of awaited child PIDs to their corresponding Swift continuations.
+@diagnose(StrictMemorySafety, as: ignored)
 private nonisolated(unsafe) let _childProcessContinuations = {
   let result = ManagedBuffer<[pid_t: CheckedContinuation<ExitStatus, any Error>], pthread_mutex_t>.create(
     minimumCapacity: 1,
@@ -101,6 +103,7 @@ private nonisolated(unsafe) let _childProcessContinuations = {
 /// - Returns: Whatever is returned by `body`.
 ///
 /// - Throws: Whatever is thrown by `body`.
+@diagnose(StrictMemorySafety, as: ignored)
 private func _withLockedChildProcessContinuations<R, E>(
   _ body: (
     _ childProcessContinuations: inout [pid_t: CheckedContinuation<ExitStatus, any Error>],
@@ -119,6 +122,7 @@ private func _withLockedChildProcessContinuations<R, E>(
 
 /// A condition variable used to suspend the waiter thread created by
 /// `_createWaitThread()` when there are no child processes to await.
+@diagnose(StrictMemorySafety, as: ignored)
 private nonisolated(unsafe) let _waitThreadNoChildrenCondition = {
   let result = UnsafeMutablePointer<pthread_cond_t>.allocate(capacity: 1)
   _ = pthread_cond_init(result, nil)
@@ -131,6 +135,7 @@ private nonisolated(unsafe) let _waitThreadNoChildrenCondition = {
 /// This function declaration is provided because `pthread_setname_np()` is
 /// only declared if `_GNU_SOURCE` is set, but setting it causes build errors
 /// due to conflicts with Swift's Glibc module.
+@diagnose(StrictMemorySafety, as: ignored)
 private let _pthread_setname_np = symbol(named: "pthread_setname_np").map {
   castCFunction(at: $0, to: (@convention(c) (pthread_t, UnsafePointer<CChar>) -> CInt).self)
 }
@@ -138,6 +143,7 @@ private let _pthread_setname_np = symbol(named: "pthread_setname_np").map {
 
 /// Create a waiter thread that is responsible for waiting for child processes
 /// to exit.
+@diagnose(StrictMemorySafety, as: ignored)
 private let _createWaitThread: Void = {
   // The body of the thread's run loop.
   func waitForAnyChild() {
@@ -233,6 +239,7 @@ private let _createWaitThread: Void = {
 ///
 /// On Apple platforms, the libdispatch-based implementation above is more
 /// efficient because it does not need to permanently reserve a thread.
+@diagnose(StrictMemorySafety, as: ignored)
 nonisolated(nonsending) func wait(for pid: consuming pid_t) async throws(any Error) -> ExitStatus {
   let pid = consume pid
 
@@ -270,6 +277,7 @@ nonisolated(nonsending) func wait(for pid: consuming pid_t) async throws(any Err
 /// This implementation of `wait(for:)` calls `RegisterWaitForSingleObject()` to
 /// wait for `processHandle`, suspends the calling task until the waiter's
 /// callback is called, then calls `GetExitCodeProcess()`.
+@diagnose(StrictMemorySafety, as: ignored)
 nonisolated(nonsending) func wait(for processHandle: consuming HANDLE) async throws(any Error) -> ExitStatus {
   let processHandle = consume processHandle
   defer {
