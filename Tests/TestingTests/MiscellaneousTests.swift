@@ -703,4 +703,10 @@ struct MiscellaneousTests {
       #expect(originalValue == decodedValue || (originalValue.isNaN && decodedValue.isNaN))
     }
   }
+
+  @Test func `A tuple containing an optional chain does not make us insert another optional chain in the expansion of #expect() or #require()`() throws {
+    let x: String? = "a"
+    let c = try #require((x?.prefix { _ in true } ?? "b").first)
+    #expect((c as Any) is Character)
+  }
 }
