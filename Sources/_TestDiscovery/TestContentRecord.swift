@@ -111,6 +111,14 @@ public struct TestContentRecord<T> where T: DiscoverableAsTestContent {
   /// The address at which the record is located.
   private nonisolated(unsafe) var _recordAddress: UnsafePointer<_TestContentRecord>
 
+  /// The underlying raw record.
+  @safe
+  private var _record: _TestContentRecord {
+    unsafeAddress {
+      unsafe _recordAddress
+    }
+  }
+
   fileprivate init(imageAddress: UnsafeRawPointer?, recordAddress: UnsafePointer<_TestContentRecord>) {
     precondition(unsafe recordAddress.pointee.kind == T.testContentKind.rawValue)
     unsafe self.imageAddress = imageAddress
@@ -119,7 +127,7 @@ public struct TestContentRecord<T> where T: DiscoverableAsTestContent {
 
   /// The kind of this test content record.
   public var kind: TestContentKind {
-    TestContentKind(rawValue: unsafe _recordAddress.pointee.kind)
+    TestContentKind(rawValue: _record.kind)
   }
 
   /// The type of the ``context`` property.
@@ -128,7 +136,7 @@ public struct TestContentRecord<T> where T: DiscoverableAsTestContent {
   /// The context of this test content record.
   public var context: Context {
     T.validateMemoryLayout()
-    return unsafe withUnsafeBytes(of: _recordAddress.pointee.context) { context in
+    return withUnsafeBytes(of: _record.context) { context in
       unsafe context.load(as: Context.self)
     }
   }
@@ -180,7 +188,7 @@ public struct TestContentRecord<T> where T: DiscoverableAsTestContent {
   /// than once on the same instance, the testing library calls the underlying
   /// test content record's accessor function each time.
   public func load(withHint hint: Hint? = nil) -> T? {
-    guard let accessor = unsafe _recordAddress.pointee.accessor else {
+    guard let accessor = _record.accessor else {
       return nil
     }
 
@@ -203,7 +211,7 @@ extension TestContentRecord: Sendable where Context: Sendable {}
 
 extension TestContentRecord: CustomStringConvertible {
   public var description: String {
-    func desc(_ address: UnsafeRawPointer?) -> String {
+    @safe func desc(_ address: UnsafeRawPointer?) -> String {
 #if !hasFeature(Embedded)
       unsafe address.map(String.init(describing:)) ?? "0x0"
 #else
@@ -218,13 +226,13 @@ extension TestContentRecord: CustomStringConvertible {
 #endif
     let recordAddress = unsafe imageAddress.map { imageAddress in
       let recordAddressDelta = unsafe UnsafeRawPointer(_recordAddress) - imageAddress
-      return "\(unsafe desc(imageAddress))+0x\(String(recordAddressDelta, radix: 16))"
+      return "\(desc(imageAddress))+0x\(String(recordAddressDelta, radix: 16))"
     } ?? desc(_recordAddress)
 #if !hasFeature(Embedded)
     return "<\(typeName) \(recordAddress)> { kind: \(kind), context: \(context) }"
 #else
-    let context = unsafe UnsafeRawPointer(bitPattern: _recordAddress.pointee.context)
-    return "<\(typeName) \(recordAddress)> { kind: \(kind), context: \(unsafe desc(context)) }"
+    let context = unsafe UnsafeRawPointer(bitPattern: _record.context)
+    return "<\(typeName) \(recordAddress)> { kind: \(kind), context: \(desc(context)) }"
 #endif
   }
 }

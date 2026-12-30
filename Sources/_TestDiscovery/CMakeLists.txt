@@ -8,6 +8,7 @@
 
 include(ModuleABIName)
 add_library(_TestDiscovery STATIC
+  Additions/SpanAdditions.swift
   Additions/WinSDKAdditions.swift
   DiscoverableAsTestContent.swift
   SectionBounds.swift

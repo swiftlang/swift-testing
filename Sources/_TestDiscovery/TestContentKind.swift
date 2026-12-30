@@ -80,16 +80,18 @@ extension TestContentKind: CustomStringConvertible {
   /// `"abcd"`) if it looks like it might be a [FourCC](https://en.wikipedia.org/wiki/FourCC)
   /// value, or `nil` if not.
   package var fourCharacterCodeValue: String? {
-    withUnsafeBytes(of: rawValue.bigEndian) { bytes in
+    // FIXME: migrate to Span(ofOne:)
+    withUnsafeBytes(of: rawValue.bigEndian) { buffer in
+      let bytes = Span(viewing: unsafe buffer.bytes)
+
       // All printable ASCII characters are in the range 0x20 ..< 0x7F.
       func isPrintableASCII(_ byte: UInt8) -> Bool {
         Unicode.ASCII.isASCII(byte) && byte >= 0x20 && byte < 0x7F
       }
-
-      guard unsafe bytes.allSatisfy(isPrintableASCII) else {
+      guard bytes.allSatisfy(isPrintableASCII) else {
         return nil
       }
-      return unsafe String(decoding: bytes, as: Unicode.ASCII.self)
+      return String(decoding: bytes, as: Unicode.ASCII.self)
     }
   }
 
