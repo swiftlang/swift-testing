@@ -59,18 +59,18 @@ extension UnsafeMutablePointer where Pointee: _IWICBitmapSourceProtocol {
   /// - Important: This function consumes a reference to `self` even if the cast
   ///   fails.
   consuming func cast(to _: IWICBitmapSource.Type) throws(ImageAttachmentError) -> UnsafeMutablePointer<IWICBitmapSource> {
-    try self.withMemoryRebound(to: IUnknown.self, capacity: 1) { `self` throws(ImageAttachmentError) in
+    unsafe try self.withMemoryRebound(to: IUnknown.self, capacity: 1) { `self` throws(ImageAttachmentError) in
       defer {
-        _ = self.pointee.lpVtbl.pointee.Release(self)
+        _ = unsafe self.pointee.lpVtbl.pointee.Release(self)
       }
 
       return try withUnsafePointer(to: IID_IWICBitmapSource) { IID_IWICBitmapSource throws(ImageAttachmentError) in
         var bitmapSource: UnsafeMutableRawPointer?
-        let rQuery = self.pointee.lpVtbl.pointee.QueryInterface(self, IID_IWICBitmapSource, &bitmapSource)
-        guard rQuery == S_OK, let bitmapSource else {
+        let rQuery = unsafe self.pointee.lpVtbl.pointee.QueryInterface(self, IID_IWICBitmapSource, &bitmapSource)
+        guard rQuery == S_OK, let bitmapSource = unsafe bitmapSource else {
           throw ImageAttachmentError.queryInterfaceFailed(IWICBitmapSource.self, rQuery)
         }
-        return bitmapSource.assumingMemoryBound(to: IWICBitmapSource.self)
+        return unsafe bitmapSource.assumingMemoryBound(to: IWICBitmapSource.self)
       }
     }
   }
@@ -83,19 +83,19 @@ extension _IWICBitmapSourceProtocol {
     from imageAddress: UnsafeMutablePointer<Self>,
     using factory: UnsafeMutablePointer<IWICImagingFactory>
   ) throws(any Error) -> UnsafeMutablePointer<IWICBitmapSource> {
-    try _copyAttachableValue(at: imageAddress).cast(to: IWICBitmapSource.self)
+    unsafe try _copyAttachableValue(at: imageAddress).cast(to: IWICBitmapSource.self)
   }
 
   public static func _copyAttachableValue(at imageAddress: UnsafeMutablePointer<Self>) -> UnsafeMutablePointer<Self> {
-    imageAddress.withMemoryRebound(to: IUnknown.self, capacity: 1) { imageAddress in
-      _ = imageAddress.pointee.lpVtbl.pointee.AddRef(imageAddress)
+    unsafe imageAddress.withMemoryRebound(to: IUnknown.self, capacity: 1) { imageAddress in
+      _ = unsafe imageAddress.pointee.lpVtbl.pointee.AddRef(imageAddress)
     }
-    return imageAddress
+    return unsafe imageAddress
   }
 
   public static func _deinitializeAttachableValue(at imageAddress: UnsafeMutablePointer<Self>) {
-    imageAddress.withMemoryRebound(to: IUnknown.self, capacity: 1) { imageAddress in
-      _ = imageAddress.pointee.lpVtbl.pointee.Release(imageAddress)
+    unsafe imageAddress.withMemoryRebound(to: IUnknown.self, capacity: 1) { imageAddress in
+      _ = unsafe imageAddress.pointee.lpVtbl.pointee.Release(imageAddress)
     }
   }
 }
@@ -105,8 +105,8 @@ extension IWICBitmapSource {
     from imageAddress: UnsafeMutablePointer<Self>,
     using factory: UnsafeMutablePointer<IWICImagingFactory>
   ) throws(any Error) -> UnsafeMutablePointer<IWICBitmapSource> {
-    _ = imageAddress.pointee.lpVtbl.pointee.AddRef(imageAddress)
-    return imageAddress
+    _ = unsafe imageAddress.pointee.lpVtbl.pointee.AddRef(imageAddress)
+    return unsafe imageAddress
   }
 }
 #endif

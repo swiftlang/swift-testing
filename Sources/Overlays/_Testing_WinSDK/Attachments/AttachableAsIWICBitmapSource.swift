@@ -109,84 +109,84 @@ extension AttachableAsIWICBitmapSource {
     // documentation recommends SHCreateMemStream() instead, but that function
     // does not provide a mechanism to access the underlying memory directly.
     var stream: UnsafeMutablePointer<IStream>?
-    let rCreateStream = CreateStreamOnHGlobal(nil, true, &stream)
-    guard S_OK == rCreateStream, let stream else {
+    let rCreateStream = unsafe CreateStreamOnHGlobal(nil, true, &stream)
+    guard S_OK == rCreateStream, let stream = unsafe stream else {
       throw ImageAttachmentError.comObjectCreationFailed(IStream.self, rCreateStream)
     }
     defer {
-      _ = stream.pointee.lpVtbl.pointee.Release(stream)
+      _ = unsafe stream.pointee.lpVtbl.pointee.Release(stream)
     }
 
     // Get an imaging factory to create the WIC bitmap and encoder.
-    let factory = try IWICImagingFactory.create()
+    let factory = unsafe try IWICImagingFactory.create()
     defer {
-      _ = factory.pointee.lpVtbl.pointee.Release(factory)
+      _ = unsafe factory.pointee.lpVtbl.pointee.Release(factory)
     }
 
     // Create the bitmap and downcast it to an IWICBitmapSource for later use.
-    let bitmap = try copyAttachableIWICBitmapSource(using: factory)
+    let bitmap = unsafe try copyAttachableIWICBitmapSource(using: factory)
     defer {
-      _ = bitmap.pointee.lpVtbl.pointee.Release(bitmap)
+      _ = unsafe bitmap.pointee.lpVtbl.pointee.Release(bitmap)
     }
 
     // Create the encoder.
     let encoder = try withUnsafePointer(to: IID_IWICBitmapEncoder) { IID_IWICBitmapEncoder in
       var encoderCLSID = imageFormat.encoderCLSID
       var encoder: UnsafeMutableRawPointer?
-      let rCreate = CoCreateInstance(
+      let rCreate = unsafe CoCreateInstance(
         &encoderCLSID,
         nil,
         DWORD(CLSCTX_INPROC_SERVER.rawValue),
         IID_IWICBitmapEncoder,
         &encoder
       )
-      guard rCreate == S_OK, let encoder = encoder?.assumingMemoryBound(to: IWICBitmapEncoder.self) else {
+      guard rCreate == S_OK, let encoder = unsafe encoder?.assumingMemoryBound(to: IWICBitmapEncoder.self) else {
         throw ImageAttachmentError.comObjectCreationFailed(IWICBitmapEncoder.self, rCreate)
       }
-      return encoder
+      return unsafe encoder
     }
     defer {
-      _ = encoder.pointee.lpVtbl.pointee.Release(encoder)
+      _ = unsafe encoder.pointee.lpVtbl.pointee.Release(encoder)
     }
-    _ = encoder.pointee.lpVtbl.pointee.Initialize(encoder, stream, WICBitmapEncoderNoCache)
+    _ = unsafe encoder.pointee.lpVtbl.pointee.Initialize(encoder, stream, WICBitmapEncoderNoCache)
 
     // Create the frame into which the bitmap will be composited.
     var frame: UnsafeMutablePointer<IWICBitmapFrameEncode>?
     var propertyBag: UnsafeMutablePointer<IPropertyBag2>?
-    let rCreateFrame = encoder.pointee.lpVtbl.pointee.CreateNewFrame(encoder, &frame, &propertyBag)
-    guard rCreateFrame == S_OK, let frame, let propertyBag else {
+    let rCreateFrame = unsafe encoder.pointee.lpVtbl.pointee.CreateNewFrame(encoder, &frame, &propertyBag)
+    guard rCreateFrame == S_OK, let frame = unsafe frame, let propertyBag = unsafe propertyBag else {
       throw ImageAttachmentError.comObjectCreationFailed(IWICBitmapFrameEncode.self, rCreateFrame)
     }
     defer {
-      _ = frame.pointee.lpVtbl.pointee.Release(frame)
-      _ = propertyBag.pointee.lpVtbl.pointee.Release(propertyBag)
+      _ = unsafe frame.pointee.lpVtbl.pointee.Release(frame)
+      _ = unsafe propertyBag.pointee.lpVtbl.pointee.Release(propertyBag)
     }
 
     // Set properties. The only property we currently set is image quality.
     do {
-      try propertyBag.write(imageFormat.encodingQuality, named: "ImageQuality")
+      unsafe try propertyBag.write(imageFormat.encodingQuality, named: "ImageQuality")
     } catch ImageAttachmentError.propertyBagWritingFailed(_, HRESULT(bitPattern: 0x80004005)) {
       // E_FAIL: This property is not supported for the current encoder/format.
       // Eat this error silently as it's not useful to the test author.
     }
-    _ = frame.pointee.lpVtbl.pointee.Initialize(frame, propertyBag)
+    _ = unsafe frame.pointee.lpVtbl.pointee.Initialize(frame, propertyBag)
 
     // Write the image!
-    let rWrite = frame.pointee.lpVtbl.pointee.WriteSource(frame, bitmap, nil)
+    let rWrite = unsafe frame.pointee.lpVtbl.pointee.WriteSource(frame, bitmap, nil)
     guard rWrite == S_OK else {
       throw ImageAttachmentError.imageWritingFailed(rWrite)
     }
 
     // Commit changes through the various layers.
-    var rCommit = frame.pointee.lpVtbl.pointee.Commit(frame)
+    var rCommit = unsafe frame.pointee.lpVtbl.pointee.Commit(frame)
     guard rCommit == S_OK else {
       throw ImageAttachmentError.imageWritingFailed(rCommit)
     }
-    rCommit = encoder.pointee.lpVtbl.pointee.Commit(encoder)
+    rCommit = unsafe encoder.pointee.lpVtbl.pointee.Commit(encoder)
     guard rCommit == S_OK else {
       throw ImageAttachmentError.imageWritingFailed(rCommit)
     }
-    rCommit = stream.pointee.lpVtbl.pointee.Commit(stream, DWORD(STGC_DEFAULT.rawValue))
+    rCommit = unsafe stream.pointee.lpVtbl.pointee.Commit(stream, DWORD(STGC_DEFAULT.rawValue))
     guard rCommit == S_OK else {
       throw ImageAttachmentError.imageWritingFailed(rCommit)
     }
@@ -195,18 +195,18 @@ extension AttachableAsIWICBitmapSource {
     // HGLOBAL locked while calling `body`, but nothing else should have a
     // reference to it.
     var global: HGLOBAL?
-    let rGetGlobal = GetHGlobalFromStream(stream, &global)
+    let rGetGlobal = unsafe GetHGlobalFromStream(stream, &global)
     guard S_OK == rGetGlobal else {
       throw ImageAttachmentError.globalFromStreamFailed(rGetGlobal)
     }
-    guard let baseAddress = GlobalLock(global) else {
+    guard let baseAddress = unsafe GlobalLock(global) else {
       throw Win32Error(rawValue: GetLastError())
     }
     defer {
-      GlobalUnlock(global)
+      unsafe GlobalUnlock(global)
     }
-    let byteCount = GlobalSize(global)
-    return try body(UnsafeRawBufferPointer(start: baseAddress, count: Int(byteCount)))
+    let byteCount = unsafe GlobalSize(global)
+    return unsafe try body(UnsafeRawBufferPointer(start: baseAddress, count: Int(byteCount)))
   }
 }
 #endif
