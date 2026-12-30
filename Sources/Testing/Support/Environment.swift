@@ -19,7 +19,6 @@ internal import Synchronization
 /// This type can be used to access the current process' environment variables.
 ///
 /// This type is not part of the public interface of the testing library.
-@diagnose(StrictMemorySafety, as: ignored)
 package enum Environment {
 #if !SWT_NO_ENVIRONMENT_VARIABLES
   /// Split a string containing an environment variable's name and value into
@@ -46,17 +45,17 @@ package enum Environment {
   ///
   /// - Returns: A dictionary of environment variables.
   private static func _get(fromEnviron environ: UnsafeMutablePointer<UnsafeMutablePointer<CChar>?>?) -> [String: String] {
-    guard let environ else {
+    guard let environ = unsafe environ else {
       return [:]
     }
     var result = [String: String]()
 
     for i in 0... {
-      guard let rowp = environ[i] else {
+      guard let rowp = unsafe environ[i] else {
         break
       }
 
-      if let row = String(validatingCString: rowp),
+      if let row = unsafe String(validatingCString: rowp),
          let (key, value) = _splitEnvironmentVariable(row) {
         result[key] = value
       }
@@ -75,23 +74,23 @@ package enum Environment {
   /// - Returns: The value of the given environment variable, or `nil` if it was
   ///   not found in `environ`.
   private static func _get(_ name: String, fromEnviron environ: UnsafeMutablePointer<UnsafeMutablePointer<CChar>?>?) -> String? {
-    guard let environ else {
+    guard let environ = unsafe environ else {
       return nil
     }
 
     return name.withCString { name in
       for i in 0... {
-        guard let rowp = environ[i] else {
+        guard let rowp = unsafe environ[i] else {
           break
         }
 
-        if let equals = strchr(rowp, CInt(UInt8(ascii: "="))) {
-          let keyLength = UnsafeRawPointer(equals) - UnsafeRawPointer(rowp)
+        if let equals = unsafe strchr(rowp, CInt(UInt8(ascii: "="))) {
+          let keyLength = unsafe UnsafeRawPointer(equals) - UnsafeRawPointer(rowp)
           // Check that `name` ends where the key ends. `strncmp()` alone would
           // also match a key that is only a prefix of `name`. The `&&` short
           // circuits, so `name[keyLength]` is in bounds whenever it is read.
-          if 0 == strncmp(rowp, name, keyLength) && name[keyLength] == 0 {
-            return String(validatingCString: equals + 1)
+          if unsafe 0 == strncmp(rowp, name, keyLength) && name[keyLength] == 0 {
+            return unsafe String(validatingCString: equals + 1)
           }
         }
       }
@@ -114,8 +113,8 @@ package enum Environment {
   /// If the `environ_lock_np()` function is not available on the current
   /// system, the value of this property is `nil`.
   private static let _environ_lock_np = {
-    symbol(named: "environ_lock_np").map {
-      castCFunction(at: $0, to: (@convention(c) () -> Void).self)
+    unsafe symbol(named: "environ_lock_np").map {
+      unsafe castCFunction(at: $0, to: (@convention(c) () -> Void).self)
     }
   }()
 
@@ -124,8 +123,8 @@ package enum Environment {
   /// If the `environ_unlock_np()` function is not available on the current
   /// system, the value of this property is `nil`.
   private static let _environ_unlock_np = {
-    symbol(named: "environ_unlock_np").map {
-      castCFunction(at: $0, to: (@convention(c) () -> Void).self)
+    unsafe symbol(named: "environ_unlock_np").map {
+      unsafe castCFunction(at: $0, to: (@convention(c) () -> Void).self)
     }
   }()
 #endif
@@ -142,9 +141,9 @@ package enum Environment {
 #if !SWT_NO_ENVIRONMENT_VARIABLES
 #if !hasFeature(Embedded)
 #if os(anyAppleOS) || os(Linux) || os(FreeBSD) || os(OpenBSD) || os(Android)
-    environ
+    unsafe environ
 #elseif os(WASI)
-    __wasilibc_get_environ()
+    unsafe __wasilibc_get_environ()
 #elseif os(Windows)
     nil
 #else
@@ -152,7 +151,7 @@ package enum Environment {
     nil
 #endif
 #else
-    _unsafeAddress.load(ordering: .sequentiallyConsistent)
+    unsafe _unsafeAddress.load(ordering: .sequentiallyConsistent)
 #endif
 #else
     nil
@@ -172,22 +171,22 @@ package enum Environment {
       _environ_unlock_np?()
     }
 #endif
-    return _get(fromEnviron: Self.unsafeAddress)
+    return unsafe _get(fromEnviron: Self.unsafeAddress)
 #elseif os(Windows)
-    guard let environ = GetEnvironmentStringsW() else {
+    guard let environ = unsafe GetEnvironmentStringsW() else {
       return [:]
     }
     defer {
-      FreeEnvironmentStringsW(environ)
+      unsafe FreeEnvironmentStringsW(environ)
     }
 
     var result = [String: String]()
-    var rowp = environ
-    while rowp.pointee != 0 {
+    var rowp = unsafe environ
+    while unsafe rowp.pointee != 0 {
       defer {
-        rowp += wcslen(rowp) + 1
+        unsafe rowp += wcslen(rowp) + 1
       }
-      if let row = String.decodeCString(rowp, as: UTF16.self)?.result,
+      if let row = unsafe String.decodeCString(rowp, as: UTF16.self)?.result,
          let (key, value) = _splitEnvironmentVariable(row) {
         result[key] = value
       }
@@ -198,7 +197,7 @@ package enum Environment {
     return [:]
 #endif
 #else
-    return _get(fromEnviron: Self.unsafeAddress)
+    return unsafe _get(fromEnviron: Self.unsafeAddress)
 #endif
 #else
     simulatedEnvironment.rawValue
@@ -227,13 +226,17 @@ package enum Environment {
       _environ_unlock_np?()
     }
 #endif
-    return _get(name, fromEnviron: Self.unsafeAddress)
+    return unsafe _get(name, fromEnviron: Self.unsafeAddress)
 #elseif os(Windows)
-    name.withCString(encodedAs: UTF16.self) { name in
+    name.withCString(encodedAs: UTF16.self) { [swiftName = name] name in
       func getVariable(maxCount: Int) -> String? {
-        withUnsafeTemporaryAllocation(of: CWideChar.self, capacity: maxCount) { buffer in
+        withTemporaryAllocation(of: CWideChar.self, capacity: maxCount) { output in
           SetLastError(DWORD(ERROR_SUCCESS))
-          let count = GetEnvironmentVariableW(name, buffer.baseAddress!, DWORD(buffer.count))
+          let count = unsafe output.withUnsafeMutableBufferPointer { buffer, initializedCount in
+            let result = unsafe GetEnvironmentVariableW(name, buffer.baseAddress!, DWORD(buffer.count))
+            initializedCount = min(Int(result), buffer.count)
+            return result
+          }
           if count == 0 {
             switch GetLastError() {
             case DWORD(ERROR_SUCCESS):
@@ -244,13 +247,15 @@ package enum Environment {
               return nil
             case let errorCode:
               let error = Win32Error(rawValue: errorCode)
-              fatalError("Unexpected error when getting environment variable '\(name)': \(String(describingForTest: error)) (\(errorCode))")
+              fatalError("Unexpected error when getting environment variable '\(swiftName)': \(String(describingForTest: error)) (\(errorCode))")
             }
-          } else if count > buffer.count {
+          } else if count > output.capacity {
             // Try again with the larger count.
             return getVariable(maxCount: Int(count))
           }
-          return String.decodeCString(buffer.baseAddress!, as: UTF16.self)?.result
+          return output.span.withUnsafeBufferPointer { buffer in
+            unsafe String.decodeCString(buffer.baseAddress!, as: UTF16.self)?.result
+          }
         }
       }
       return getVariable(maxCount: 256)
@@ -260,7 +265,7 @@ package enum Environment {
     return nil
 #endif
 #else
-    return _get(name, fromEnviron: Self.unsafeAddress)
+    return unsafe _get(name, fromEnviron: Self.unsafeAddress)
 #endif
 #else
     return simulatedEnvironment.rawValue[name]
@@ -300,7 +305,6 @@ package enum Environment {
 
 // MARK: - Setting variables
 
-@diagnose(StrictMemorySafety, as: ignored)
 extension Environment {
   /// Set the environment variable with the specified name.
   ///
@@ -317,17 +321,17 @@ extension Environment {
 #if !hasFeature(Embedded)
 #if os(anyAppleOS) || os(Linux) || os(FreeBSD) || os(OpenBSD) || os(Android) || os(WASI)
     if let value {
-      return 0 == setenv(name, value, 1)
+      return unsafe 0 == setenv(name, value, 1)
     }
-    return 0 == unsetenv(name)
+    return unsafe 0 == unsetenv(name)
 #elseif os(Windows)
     return name.withCString(encodedAs: UTF16.self) { name in
       if let value {
         return value.withCString(encodedAs: UTF16.self) { value in
-          SetEnvironmentVariableW(name, value)
+          unsafe SetEnvironmentVariableW(name, value)
         }
       }
-      return SetEnvironmentVariableW(name, nil)
+      return unsafe SetEnvironmentVariableW(name, nil)
     }
 #else
 #warning("Platform-specific implementation missing: environment variables unavailable")
