@@ -271,7 +271,8 @@ let package = Package(
       name: "_TestingInterop_DO_NOT_USE",
       dependencies: ["_TestingInternals",],
       path: "Sources/_TestingInterop",
-      exclude: ["CMakeLists.txt"]
+      exclude: ["CMakeLists.txt"],
+      swiftSettings: [.strictMemorySafety(),]
     ),
 
     // Embedded Swift platform abstraction layer implementations.

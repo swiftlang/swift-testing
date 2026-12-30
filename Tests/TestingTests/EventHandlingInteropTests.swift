@@ -53,7 +53,7 @@ struct EventHandlingInteropTests {
     await #expect(processExitsWith: .success) {
       Configuration.removeAll()
       try #require(
-        _swift_testing_installFallbackEventHandler(Self.capturingHandler),
+        unsafe _swift_testing_installFallbackEventHandler(Self.capturingHandler),
         "Installation of fallback handler should succeed")
 
       // The detached task forces the event to be posted when Configuration.current
