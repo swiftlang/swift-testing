@@ -14,12 +14,31 @@ private import ObjectiveC
 #endif
 
 /// A structure describing the bounds of a Swift metadata section.
-struct SectionBounds: Sendable, BitwiseCopyable {
+@safe struct SectionBounds: Sendable, BitwiseCopyable {
   /// The base address of the image containing the section, if known.
-  nonisolated(unsafe) var imageAddress: UnsafeRawPointer?
+  ///
+  /// @Comment {
+  ///   This property is considered memory-safe because its value is supplied by
+  ///   the operating system and the testing library does not dereference it
+  ///   after discovery is complete.
+  /// }
+  @safe nonisolated(unsafe) var imageAddress: UnsafeRawPointer?
 
   /// The in-memory representation of the section.
-  nonisolated(unsafe) var buffer: UnsafeRawBufferPointer
+  private nonisolated(unsafe) var _buffer: UnsafeRawBufferPointer
+
+  /// A raw view of the underlying section.
+  var bytes: RawSpan {
+    @_lifetime(borrow self)
+    borrowing get {
+      unsafe _buffer.bytes
+    }
+  }
+
+  @safe fileprivate init(imageAddress: UnsafeRawPointer?, buffer: UnsafeRawBufferPointer) {
+    unsafe self.imageAddress = imageAddress
+    unsafe self._buffer = buffer
+  }
 
   /// An enumeration describing the different sections discoverable by the
   /// testing library.
@@ -70,14 +89,14 @@ extension SectionBounds.Kind {
 ///   `nil` if one is not present.
 private func _findSectionBounds(_ kind: SectionBounds.Kind, in mh: UnsafePointer<mach_header>) -> SectionBounds? {
 #if _pointerBitWidth(_64)
-  let mh = UnsafeRawPointer(mh).assumingMemoryBound(to: mach_header_64.self)
+  let mh = unsafe UnsafeRawPointer(mh).assumingMemoryBound(to: mach_header_64.self)
 #endif
 
   // Ignore this Mach header if it is in the shared cache. On platforms that
   // support it (Darwin), most system images are contained in this range.
   // System images can be expected not to contain test declarations, so we
   // don't need to walk them.
-  guard 0 == mh.pointee.flags & MH_DYLIB_IN_CACHE else {
+  guard unsafe 0 == mh.pointee.flags & MH_DYLIB_IN_CACHE else {
     return nil
   }
 
@@ -85,11 +104,11 @@ private func _findSectionBounds(_ kind: SectionBounds.Kind, in mh: UnsafePointer
   // resulting value.
   let (segmentName, sectionName) = kind.segmentAndSectionName
   var size = CUnsignedLong(0)
-  guard let start = getsectiondata(mh, segmentName.utf8Start, sectionName.utf8Start, &size), size > 0 else {
+  guard let start = unsafe getsectiondata(mh, segmentName.utf8Start, sectionName.utf8Start, &size), size > 0 else {
     return nil
   }
 
-  let buffer = UnsafeRawBufferPointer(start: start, count: Int(clamping: size))
+  let buffer = unsafe UnsafeRawBufferPointer(start: start, count: Int(clamping: size))
   return SectionBounds(imageAddress: mh, buffer: buffer)
 }
 
@@ -104,32 +123,32 @@ private func _sectionBounds(_ kind: SectionBounds.Kind) -> [SectionBounds] {
 #if _runtime(_ObjC)
   if #available(_objcCopyImageHeadersAPI, *) {
     var imageCount = UInt32(0)
-    if let imageHeaders = swt_objc_copyImageHeaders(&imageCount) {
+    if let imageHeaders = unsafe swt_objc_copyImageHeaders(&imageCount) {
       defer {
-        free(imageHeaders)
+        unsafe free(imageHeaders)
       }
-      return UnsafeBufferPointer(start: imageHeaders, count: Int(clamping: imageCount))
-        .compactMap { _findSectionBounds(kind, in: $0) }
+      return unsafe UnsafeBufferPointer(start: imageHeaders, count: Int(clamping: imageCount))
+        .compactMap { unsafe _findSectionBounds(kind, in: $0) }
     }
   }
 
   var imageCount = UInt32(0)
-  if let imageNames = swt_objc_copyImageNames(&imageCount) {
+  if let imageNames = unsafe swt_objc_copyImageNames(&imageCount) {
     defer {
-      free(imageNames)
+      unsafe free(imageNames)
     }
-    return UnsafeBufferPointer(start: imageNames, count: Int(clamping: imageCount))
+    return unsafe UnsafeBufferPointer(start: imageNames, count: Int(clamping: imageCount))
       .compactMap { imageName in
-        guard let handle = dlopen(imageName, RTLD_NOLOAD | RTLD_LAZY) else {
+        guard let handle = unsafe dlopen(imageName, RTLD_NOLOAD | RTLD_LAZY) else {
           return nil
         }
         defer {
-          dlclose(handle)
+          unsafe dlclose(handle)
         }
-        guard let mh = _dyld_get_dlopen_image_header(handle) else {
+        guard let mh = unsafe _dyld_get_dlopen_image_header(handle) else {
           return nil
         }
-        return _findSectionBounds(kind, in: mh)
+        return unsafe _findSectionBounds(kind, in: mh)
       }
   }
 #endif
@@ -146,9 +165,9 @@ private func _sectionBounds(_ kind: SectionBounds.Kind) -> [SectionBounds] {
   // before any significant third-party code starts to run, so we should be in a
   // period of dyld quiesence and should not encounter any unloaded images
   // unless we're very unlucky.
-  return (0 ..< _dyld_image_count())
-    .compactMap(_dyld_get_image_header)
-    .compactMap { _findSectionBounds(kind, in: $0) }
+  return unsafe (0 ..< _dyld_image_count())
+    .compactMap { unsafe _dyld_get_image_header($0) }
+    .compactMap { unsafe _findSectionBounds(kind, in: $0) }
 }
 
 #elseif objectFormat(ELF) && !SWT_NO_DYNAMIC_LINKING
@@ -171,27 +190,27 @@ private func _sectionBounds(_ kind: SectionBounds.Kind) -> [SectionBounds] {
   var context = Context(kind: kind)
 
   withUnsafeMutablePointer(to: &context) { context in
-    swift_enumerateAllMetadataSections({ sections, context in
-      let context = context.assumingMemoryBound(to: Context.self)
+    unsafe swift_enumerateAllMetadataSections({ sections, context in
+      let context = unsafe context.assumingMemoryBound(to: Context.self)
 
-      let version = sections.load(as: UInt.self)
-      guard context.pointee.kind != .testContent || version >= 4 else {
+      let version = unsafe sections.load(as: UInt.self)
+      guard unsafe context.pointee.kind != .testContent || version >= 4 else {
         // This structure is too old to contain the swift5_tests field.
         return true
       }
-      let sections = sections.load(as: MetadataSections.self)
+      let sections = unsafe sections.load(as: MetadataSections.self)
 
-      let range = switch context.pointee.kind {
+      let range = switch unsafe context.pointee.kind {
       case .testContent:
-        sections.swift5_tests
+        unsafe sections.swift5_tests
       }
-      let start = UnsafeRawPointer(bitPattern: range.start)
+      let start = unsafe UnsafeRawPointer(bitPattern: range.start)
       let size = Int(clamping: range.length)
-      if let start, size > 0 {
-        let buffer = UnsafeRawBufferPointer(start: start, count: size)
-        let sb = SectionBounds(imageAddress: sections.baseAddress, buffer: buffer)
+      if let start = unsafe start, size > 0 {
+        let buffer = unsafe UnsafeRawBufferPointer(start: start, count: size)
+        let sb = unsafe SectionBounds(imageAddress: sections.baseAddress, buffer: buffer)
 
-        context.pointee.result.append(sb)
+        unsafe context.pointee.result.append(sb)
       }
 
       return true
@@ -214,27 +233,27 @@ private func _sectionBounds(_ kind: SectionBounds.Kind) -> [SectionBounds] {
 /// - Returns: A structure describing the given section, or `nil` if the section
 ///   could not be found.
 private func _findSection(named sectionName: String, in hModule: HMODULE) -> [SectionBounds] {
-  hModule.withNTHeader { ntHeader in
-    guard let ntHeader else {
+  unsafe hModule.withNTHeader { ntHeader in
+    guard let ntHeader = unsafe ntHeader else {
       return []
     }
 
-    let sectionHeaders = UnsafeBufferPointer(
+    let sectionHeaders = unsafe UnsafeBufferPointer(
       start: swt_IMAGE_FIRST_SECTION(ntHeader),
       count: Int(clamping: max(0, ntHeader.pointee.FileHeader.NumberOfSections))
     )
-    return sectionHeaders.lazy
+    return unsafe sectionHeaders.lazy
       .filter { sectionHeader in
         // FIXME: Handle longer names ("/%u") from string table
         withUnsafeBytes(of: sectionHeader.Name) { thisSectionName in
-          0 == strncmp(sectionName, thisSectionName.baseAddress!, Int(IMAGE_SIZEOF_SHORT_NAME))
+          unsafe 0 == strncmp(sectionName, thisSectionName.baseAddress!, Int(IMAGE_SIZEOF_SHORT_NAME))
         }
       }.compactMap { sectionHeader in
         guard let virtualAddress = Int(exactly: sectionHeader.VirtualAddress), virtualAddress > 0 else {
           return nil
         }
 
-        var buffer = UnsafeRawBufferPointer(
+        var buffer = unsafe UnsafeRawBufferPointer(
           start: UnsafeRawPointer(hModule) + virtualAddress,
           count: Int(clamping: min(max(0, sectionHeader.Misc.VirtualSize), max(0, sectionHeader.SizeOfRawData)))
         )
@@ -243,10 +262,10 @@ private func _findSection(named sectionName: String, in hModule: HMODULE) -> [Se
         // present. These values are emitted by older versions of SwiftRT-COFF.cpp
         // into all Swift images. SEE: https://github.com/swiftlang/swift/issues/87650
         if buffer.count > 2 * MemoryLayout<UInt>.stride {
-          let firstPointerValue = buffer.baseAddress!.loadUnaligned(as: UInt.self)
-          let lastPointerValue = ((buffer.baseAddress! + buffer.count) - MemoryLayout<UInt>.stride).loadUnaligned(as: UInt.self)
+          let firstPointerValue = unsafe buffer.baseAddress!.loadUnaligned(as: UInt.self)
+          let lastPointerValue = unsafe ((buffer.baseAddress! + buffer.count) - MemoryLayout<UInt>.stride).loadUnaligned(as: UInt.self)
           if firstPointerValue == 0 && lastPointerValue == 0 {
-            buffer = UnsafeRawBufferPointer(
+            unsafe buffer = UnsafeRawBufferPointer(
               rebasing: buffer
                 .dropFirst(MemoryLayout<UInt>.stride)
                 .dropLast(MemoryLayout<UInt>.stride)
@@ -274,8 +293,8 @@ private func _sectionBounds(_ kind: SectionBounds.Kind) -> some Sequence<Section
   case .testContent:
     ".sw5test"
   }
-  return HMODULE.all.lazy
-    .compactMap { _findSection(named: sectionName, in: $0) }
+  return unsafe HMODULE.all.lazy
+    .compactMap { unsafe _findSection(named: sectionName, in: $0) }
     .joined()
 }
 
@@ -313,7 +332,7 @@ private struct _SectionBound: Sendable, ~Copyable {
   static func ..<(lhs: inout Self, rhs: inout Self) -> Range<UnsafeRawPointer> {
     withUnsafeMutablePointer(to: &lhs) { lhs in
       withUnsafeMutablePointer(to: &rhs) { rhs in
-        UnsafeRawPointer(lhs) ..< UnsafeRawPointer(rhs)
+        unsafe UnsafeRawPointer(lhs) ..< UnsafeRawPointer(rhs)
       }
     }
   }
@@ -334,8 +353,8 @@ private nonisolated(unsafe) let _imageAddress: UnsafeRawPointer? = nil
 #else
 #warning("Platform-specific implementation missing: Runtime test discovery unavailable (static)")
 private nonisolated(unsafe) let _imageAddress: UnsafeRawPointer? = nil
-private nonisolated(unsafe) let _testContentSectionBegin = UnsafeMutableRawPointer.allocate(byteCount: 1, alignment: 16)
-private nonisolated(unsafe) let _testContentSectionEnd = _testContentSectionBegin
+private nonisolated(unsafe) let _testContentSectionBegin = unsafe UnsafeMutableRawPointer.allocate(byteCount: 1, alignment: 16)
+private nonisolated(unsafe) let _testContentSectionEnd = unsafe _testContentSectionBegin
 #endif
 
 /// The common implementation of ``SectionBounds/all(_:)`` for platforms that do
@@ -349,10 +368,10 @@ private nonisolated(unsafe) let _testContentSectionEnd = _testContentSectionBegi
 private func _sectionBounds(_ kind: SectionBounds.Kind) -> CollectionOfOne<SectionBounds> {
   let range = switch kind {
   case .testContent:
-    _testContentSectionBegin ..< _testContentSectionEnd
+    unsafe _testContentSectionBegin ..< _testContentSectionEnd
   }
-  let buffer = UnsafeRawBufferPointer(start: range.lowerBound, count: range.count)
-  let sb = SectionBounds(imageAddress: _imageAddress, buffer: buffer)
+  let buffer = unsafe UnsafeRawBufferPointer(start: range.lowerBound, count: range.count)
+  let sb = unsafe SectionBounds(imageAddress: _imageAddress, buffer: buffer)
   return CollectionOfOne(sb)
 }
 #endif
