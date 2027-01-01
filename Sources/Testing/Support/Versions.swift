@@ -288,7 +288,7 @@ func sysctlbyname(_ name: String, as _: String.Type) -> String? {
 func systemProperty(named name: String) -> String? {
   withTemporaryAllocation(of: CChar.self, capacity: Int(PROP_VALUE_MAX)) { output in
     unsafe output.withUnsafeMutableBufferPointer { buffer, initializedCount in
-      initializedCount = unsafe __system_property_get(name, buffer.baseAddress!) + 1
+      initializedCount = Int(clamping: unsafe __system_property_get(name, buffer.baseAddress!)) + 1
     }
     if output.count > 1 {
       return unsafe String(validatingCString: output.span)
