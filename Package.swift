@@ -225,7 +225,6 @@ let package = Package(
         "Testing",
       ],
       path: "Tests/_MemorySafeTestingTests",
-      swiftSettings: [.strictMemorySafety(),]
     ),
 
     .macro(
@@ -477,9 +476,12 @@ extension Array where Element == PackageDescription.SwiftSetting {
 
 #if os(anyAppleOS) || compiler(>=6.5) // WORKAROUND: compiler crash on 6.4
     // Enable Strict Memory Safety in all non-test targets.
-    if !target.isTest {
+    result.append(.strictMemorySafety())
+    result.append(.treatWarning("StrictMemorySafety", as: .error))
+#else
+    // Temporarily call out this target until we drop 6.4 builds.
+    if target.name == "MemorySafeTestingTests" {
       result.append(.strictMemorySafety())
-      result.append(.treatWarning("StrictMemorySafety", as: .error))
     }
 #endif
 

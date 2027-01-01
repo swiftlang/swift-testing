@@ -133,4 +133,23 @@ extension __Expression {
       subexpressions: [expression]
     )
   }
+
+  /// Create an instance of this type representing an effect keyword expression
+  /// such as `unsafe x()`.
+  ///
+  /// - Parameters:
+  ///   - keyword: The effect keyword, such as `"unsafe"`.
+  ///   - expression: The expression that was negated.
+  ///
+  /// - Returns: A new instance of this type.
+  ///
+  /// - Warning: This function is used to implement the `@Test`, `@Suite`,
+  ///   `#expect()` and `#require()` macros. Do not call it directly.
+  public static func __fromEffectKeyword(_ keyword: _const String, _ expression: Self) -> Self {
+    Self(
+      "\(keyword) \(expression.sourceCode)",
+      isNegated: expression.isNegated,
+      subexpressions: expression.subexpressions
+    )
+  }
 }

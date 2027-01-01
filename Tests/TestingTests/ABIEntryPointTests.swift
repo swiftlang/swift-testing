@@ -117,35 +117,34 @@ struct ABIEntryPointTests {
     // NOTE: The standard linkers on these platforms do not export symbols from
     // executables, so dlsym() does not let us find this function on these
     // platforms when built as an executable rather than a dynamic library.
-    let abiv0_getEntryPoint = try withTestingLibraryImageAddress { testingLibrary in
-      try #require(
+    let abiv0_getEntryPoint = unsafe try withTestingLibraryImageAddress { testingLibrary in
+      unsafe try #require(
         symbol(in: testingLibrary, named: "swt_abiv0_getEntryPoint").map {
-          castCFunction(at: $0, to: (@convention(c) () -> UnsafeRawPointer).self)
+          unsafe castCFunction(at: $0, to: (@convention(c) () -> UnsafeRawPointer).self)
         }
       )
     }
 #endif
-    let abiEntryPoint = unsafeBitCast(abiv0_getEntryPoint(), to: ABI.v0.EntryPoint.self)
+    let abiEntryPoint = unsafe unsafeBitCast(abiv0_getEntryPoint(), to: ABI.v0.EntryPoint.self)
 
-    let argumentsJSON = try JSON.withEncoding(of: arguments) { argumentsJSON in
+    let argumentsJSON = unsafe try JSON.withEncoding(of: arguments) { argumentsJSON in
       let result = UnsafeMutableRawBufferPointer.allocate(byteCount: argumentsJSON.count, alignment: 1)
-      argumentsJSON.withUnsafeBytes { result.copyMemory(from: $0) }
-      return result
+      argumentsJSON.withUnsafeBytes { unsafe result.copyMemory(from: $0) }
+      return unsafe result
     }
     defer {
-      argumentsJSON.deallocate()
+      unsafe argumentsJSON.deallocate()
     }
 
     // Call the entry point function.
-    return try await abiEntryPoint(.init(argumentsJSON)) { recordJSON in
-      recordHandler(Span(viewing: recordJSON.bytes))
+    return unsafe try await abiEntryPoint(.init(argumentsJSON)) { recordJSON in
+      unsafe recordHandler(Span(viewing: recordJSON.bytes))
     }
   }
 
   @Test func decodeEmptyConfiguration() throws {
-    let emptyBuffer = UnsafeRawBufferPointer(start: nil, count: 0)
     #expect(throws: DecodingError.self) {
-      _ = try JSON.decode(__CommandLineArguments_v0.self, from: Span(viewing: emptyBuffer.bytes))
+      _ = try JSON.decode(__CommandLineArguments_v0.self, from: Span())
     }
   }
 
@@ -240,7 +239,7 @@ struct ABIEntryPointTests {
 #endif
 
   func decodeMetadataValue<T>(forKey key: String, ofType type: T.Type) throws -> T where T: Decodable {
-    let cString = try #require(unsafe _swift_testing_copyMetadataValue(key, 0))
+    let cString = unsafe try #require(_swift_testing_copyMetadataValue(key, 0))
     defer {
 #if !hasFeature(Embedded)
       unsafe free(cString)
@@ -254,7 +253,7 @@ struct ABIEntryPointTests {
     let byteCount = (0...).first { unsafe cString[$0] == 0 }!
 #endif
     let buffer = unsafe UnsafeRawBufferPointer(start: cString, count: byteCount)
-    return try JSON.decode(type, from: Span(viewing: buffer.bytes))
+    return try JSON.decode(type, from: Span(viewing: unsafe buffer.bytes))
   }
 
   @Test func copyMetadataValue() throws {
@@ -267,34 +266,34 @@ struct ABIEntryPointTests {
 
 #if !SWT_NO_DYNAMIC_LINKING
 private func withTestingLibraryImageAddress<R>(_ body: (ImageAddress?) throws -> R) throws -> R {
-  let addressInTestingLibrary = unsafeBitCast(ABI.v0.entryPoint, to: UnsafeRawPointer.self)
+  let addressInTestingLibrary = unsafe unsafeBitCast(ABI.v0.entryPoint, to: UnsafeRawPointer.self)
 
   var testingLibraryAddress: ImageAddress?
 #if os(anyAppleOS)
-  var info = Dl_info()
-  try #require(0 != dladdr(addressInTestingLibrary, &info))
+  var info = unsafe Dl_info()
+  try #require(unsafe 0 != dladdr(addressInTestingLibrary, &info))
 
-  testingLibraryAddress = dlopen(info.dli_fname, RTLD_NOLOAD)
-  try #require(testingLibraryAddress != nil)
+  unsafe testingLibraryAddress = dlopen(info.dli_fname, RTLD_NOLOAD)
+  try #require(unsafe testingLibraryAddress != nil)
   defer {
-    dlclose(testingLibraryAddress)
+    unsafe dlclose(testingLibraryAddress)
   }
 #elseif os(Linux) || os(FreeBSD) || os(OpenBSD) || os(Android)
   // We can't dynamically look up a function linked into the test executable on
   // ELF-based platforms.
 #elseif os(Windows)
   let flags = DWORD(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS)
-  try addressInTestingLibrary.withMemoryRebound(to: CWideChar.self, capacity: MemoryLayout<UnsafeRawPointer>.stride / MemoryLayout<CWideChar>.stride) { addressInTestingLibrary in
-    try #require(GetModuleHandleExW(flags, addressInTestingLibrary, &testingLibraryAddress))
+  unsafe try addressInTestingLibrary.withMemoryRebound(to: CWideChar.self, capacity: MemoryLayout<UnsafeRawPointer>.stride / MemoryLayout<CWideChar>.stride) { addressInTestingLibrary in
+    try #require(unsafe GetModuleHandleExW(flags, addressInTestingLibrary, &testingLibraryAddress))
   }
   defer {
-    FreeLibrary(testingLibraryAddress)
+    unsafe FreeLibrary(testingLibraryAddress)
   }
 #else
 #warning("Platform-specific implementation missing: cannot find the testing library image the test suite is linked against")
 #endif
 
-  return try body(testingLibraryAddress)
+  return unsafe try body(testingLibraryAddress)
 }
 #endif
 #endif

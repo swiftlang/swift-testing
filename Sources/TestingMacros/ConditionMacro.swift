@@ -108,6 +108,9 @@ extension ConditionMacro {
       .compactMap(\.label)
       .firstIndex { $0.tokenKind == _sourceLocationLabel.tokenKind }
 
+    // Figure out what effect keywords we'll need to keep track of.
+    let effectKeywords = EffectKeywords.find(within: macro, in: context)
+
     // Construct the argument list to __check().
     let expandedFunctionName: TokenSyntax
     var checkArguments = [Argument]()
@@ -123,7 +126,7 @@ extension ConditionMacro {
 
         // The trailing closure should be the focus of the source code capture.
         let primaryExpression = primaryExpression ?? macroArguments[trailingClosureIndex].expression
-        let sourceCode = parseCondition(from: primaryExpression, for: macro, in: context).expression
+        let sourceCode = parseCondition(from: primaryExpression, for: macro, effectKeywords: effectKeywords, in: context).expression
         checkArguments.append(Argument(label: "expression", expression: sourceCode))
 
         expandedFunctionName = .identifier("__checkClosureCall")
@@ -132,7 +135,7 @@ extension ConditionMacro {
         // Get the condition expression and extract its parsed form and source
         // code. The first argument is always the condition argument if there is
         // no trailing closure argument.
-        let conditionArgument = parseCondition(from: macroArguments.first!.expression, for: macro, in: context)
+        let conditionArgument = parseCondition(from: macroArguments.first!.expression, for: macro, effectKeywords: effectKeywords, in: context)
         checkArguments += conditionArgument.arguments
 
         // Include all arguments other than the "condition", "comment", and
@@ -144,7 +147,7 @@ extension ConditionMacro {
           .map { macroArguments[$0] }
 
         if let primaryExpression {
-          let sourceCode = parseCondition(from: primaryExpression, for: macro, in: context).expression
+          let sourceCode = parseCondition(from: primaryExpression, for: macro, effectKeywords: effectKeywords, in: context).expression
           checkArguments.append(Argument(label: "expression", expression: sourceCode))
         } else {
           checkArguments.append(Argument(label: "expression", expression: conditionArgument.expression))
@@ -199,12 +202,27 @@ extension ConditionMacro {
       }
     }
 
-    // Construct and return the call to __check().
-    let call: ExprSyntax = "Testing.\(expandedFunctionName)(\(LabeledExprListSyntax(checkArguments)))"
+    // Construct the call to __check().
+    var result: ExprSyntax = "Testing.\(expandedFunctionName)(\(LabeledExprListSyntax(checkArguments)))"
     if isThrowing {
-      return "\(call).__required()"
+      result = "\(result).__required()"
+    } else {
+      result = "\(result).__expected()"
     }
-    return "\(call).__expected()"
+
+    // Suppress effect keywords that only occur within the expression and not in
+    // the lexical context.
+    do {
+      var effectKeywordsWithinNode = effectKeywords.withinNode
+      effectKeywordsWithinNode.subtract(effectKeywords.inLexicalContext)
+
+      // For now, only handle `unsafe` and ignore other keywords.
+      effectKeywordsWithinNode.formIntersection([.unsafe])
+
+      result = EffectKeywords.apply(effectKeywordsWithinNode, to: result)
+    }
+
+    return result
   }
 
   /// Get the complete argument list for a given macro, including any trailing
@@ -511,7 +529,7 @@ extension ExitTestConditionMacro {
     decls.append(
       """
       @Sendable nonisolated(nonsending) func \(bodyThunkName)(\(bodyThunkParameterList)) async throws {
-        _ = \(applyEffectfulKeywords([.try, .await, .unsafe], to: bodyArgumentExpr))()
+        _ = \(EffectKeywords.apply([.try, .await, .unsafe], to: bodyArgumentExpr))()
       }
       """
     )

@@ -68,6 +68,12 @@ struct ConditionMacroTests {
         ##"Testing.__checkValue(a.b(&c, d), expression: .__fromSyntaxNode("a.b(&c, d)"), comments: [], isRequired: false, sourceLocation: Testing.SourceLocation.__here()).__expected()"##,
       ##"#expect(a.b(try c()))"##:
         ##"Testing.__checkValue(a.b(try c()), expression: .__fromSyntaxNode("a.b(try c())"), comments: [], isRequired: false, sourceLocation: Testing.SourceLocation.__here()).__expected()"##,
+      ##"#expect(unsafe a.b(c()))"##:
+        ##"unsafe Testing.__requiringUnsafe(Testing.__checkFunctionCall(a.self, calling: { unsafe Testing.__requiringUnsafe($0.b($1)) }, c(), expression: .__fromEffectKeyword("unsafe", .__fromFunctionCall(.__fromSyntaxNode("a"), "b", (nil, .__fromSyntaxNode("c()")))), comments: [], isRequired: false, sourceLocation: Testing.SourceLocation.__here()).__expected())"##,
+      ##"#expect(a.b(unsafe c()))"##:
+        ##"unsafe Testing.__requiringUnsafe(Testing.__checkFunctionCall(a.self, calling: { unsafe Testing.__requiringUnsafe($0.b($1)) }, unsafe c(), expression: .__fromFunctionCall(.__fromSyntaxNode("a"), "b", (nil, .__fromSyntaxNode("unsafe c()"))), comments: [], isRequired: false, sourceLocation: Testing.SourceLocation.__here()).__expected())"##,
+      ##"unsafe #expect(a.b(c()))"##:
+        ##"unsafe Testing.__checkFunctionCall(a.self, calling: { unsafe Testing.__requiringUnsafe($0.b($1)) }, c(), expression: .__fromFunctionCall(.__fromSyntaxNode("a"), "b", (nil, .__fromSyntaxNode("c()"))), comments: [], isRequired: false, sourceLocation: Testing.SourceLocation.__here()).__expected()"##,
       ##"#expect(a?.b(c))"##:
         ##"Testing.__checkFunctionCall(a.self, calling: { $0?.b($1) }, c, expression: .__fromFunctionCall(.__fromSyntaxNode("a"), "b", (nil, .__fromSyntaxNode("c"))), comments: [], isRequired: false, sourceLocation: Testing.SourceLocation.__here()).__expected()"##,
       ##"#expect(a???.b(c))"##:
@@ -148,6 +154,12 @@ struct ConditionMacroTests {
         ##"Testing.__checkValue(a.b(&c, d), expression: .__fromSyntaxNode("a.b(&c, d)"), comments: [], isRequired: true, sourceLocation: Testing.SourceLocation.__here()).__required()"##,
       ##"#require(a.b(try c()))"##:
         ##"Testing.__checkValue(a.b(try c()), expression: .__fromSyntaxNode("a.b(try c())"), comments: [], isRequired: true, sourceLocation: Testing.SourceLocation.__here()).__required()"##,
+      ##"#require(unsafe a.b(c()))"##:
+        ##"unsafe Testing.__requiringUnsafe(Testing.__checkFunctionCall(a.self, calling: { unsafe Testing.__requiringUnsafe($0.b($1)) }, c(), expression: .__fromEffectKeyword("unsafe", .__fromFunctionCall(.__fromSyntaxNode("a"), "b", (nil, .__fromSyntaxNode("c()")))), comments: [], isRequired: true, sourceLocation: Testing.SourceLocation.__here()).__required())"##,
+      ##"#require(a.b(unsafe c()))"##:
+        ##"unsafe Testing.__requiringUnsafe(Testing.__checkFunctionCall(a.self, calling: { unsafe Testing.__requiringUnsafe($0.b($1)) }, unsafe c(), expression: .__fromFunctionCall(.__fromSyntaxNode("a"), "b", (nil, .__fromSyntaxNode("unsafe c()"))), comments: [], isRequired: true, sourceLocation: Testing.SourceLocation.__here()).__required())"##,
+      ##"unsafe #require(a.b(c()))"##:
+        ##"unsafe Testing.__checkFunctionCall(a.self, calling: { unsafe Testing.__requiringUnsafe($0.b($1)) }, c(), expression: .__fromFunctionCall(.__fromSyntaxNode("a"), "b", (nil, .__fromSyntaxNode("c()"))), comments: [], isRequired: true, sourceLocation: Testing.SourceLocation.__here()).__required()"##,
       ##"#require(a?.b(c))"##:
         ##"Testing.__checkFunctionCall(a.self, calling: { $0?.b($1) }, c, expression: .__fromFunctionCall(.__fromSyntaxNode("a"), "b", (nil, .__fromSyntaxNode("c"))), comments: [], isRequired: true, sourceLocation: Testing.SourceLocation.__here()).__required()"##,
       ##"#require(a???.b(c))"##:

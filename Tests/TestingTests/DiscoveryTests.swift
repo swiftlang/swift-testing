@@ -63,7 +63,7 @@ struct DiscoveryTests {
     var value: UInt32
 
     static var testContentKind: TestContentKind {
-      TestContentKind(rawValue: record.kind)
+      TestContentKind(rawValue: unsafe record.kind)
     }
 
     static var expectedHint: TestContentAccessorHint {
@@ -75,7 +75,7 @@ struct DiscoveryTests {
     }
 
     static var expectedContext: UInt {
-      record.context
+      unsafe record.context
     }
 
 #if objectFormat(MachO)
@@ -92,13 +92,13 @@ struct DiscoveryTests {
       0xABCD1234,
       0,
       { outValue, type, hint, _ in
-        guard type.load(as: Any.Type.self) == MyTestContent.self else {
+        guard unsafe type.load(as: Any.Type.self) == MyTestContent.self else {
           return false
         }
-        if let hint, hint.load(as: TestContentAccessorHint.self) != expectedHint {
+        if let hint = unsafe hint, unsafe hint.load(as: TestContentAccessorHint.self) != expectedHint {
           return false
         }
-        _ = outValue.initializeMemory(as: Self.self, to: .init(value: expectedValue))
+        _ = unsafe outValue.initializeMemory(as: Self.self, to: .init(value: expectedValue))
         return true
       },
       0x02040608,

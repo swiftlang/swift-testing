@@ -12,117 +12,128 @@ import SwiftSyntax
 import SwiftSyntaxBuilder
 import SwiftSyntaxMacros
 
+/// A structure containing sets of effect keywords from within a node and its
+/// lexical context.
+struct EffectKeywords {
+  /// The set of effect keywords found within the node of interest.
+  var withinNode: Set<Keyword> = []
+
+  /// The set of effect keywords found within the lexical context of the node.
+  var inLexicalContext: Set<Keyword> = []
+
+  /// The set of all effect keywords represented by this instance.
+  var all: Set<Keyword> {
+    withinNode.union(inLexicalContext)
+  }
+}
+
 // MARK: - Finding effect keywords and expressions
 
-/// Get the effect keyword corresponding to a given syntax node, if any.
-///
-/// - Parameters:
-/// 	- expr: The syntax node that may represent an effectful expression.
-///
-/// - Returns: The effect keyword corresponding to `expr`, if any.
-private func _effectKeyword(for expr: ExprSyntax) -> Keyword? {
-  switch expr.kind {
-  case .tryExpr:
-    return .try
-  case .awaitExpr:
-    return .await
-  case .consumeExpr:
-    return .consume
-  case .borrowExpr:
-    return .borrow
-  case .unsafeExpr:
-    return .unsafe
-  default:
-    return nil
+extension EffectKeywords {
+  /// Get the effect keyword corresponding to a given syntax node, if any.
+  ///
+  /// - Parameters:
+  ///   - expr: The syntax node that may represent an effect expression.
+  ///
+  /// - Returns: The effect keyword corresponding to `expr`, if any.
+  private static func _effectKeyword(for expr: ExprSyntax) -> Keyword? {
+    switch expr.kind {
+    case .tryExpr:
+      return .try
+    case .awaitExpr:
+      return .await
+    case .consumeExpr:
+      return .consume
+    case .borrowExpr:
+      return .borrow
+    case .unsafeExpr:
+      return .unsafe
+    default:
+      return nil
+    }
   }
-}
 
-/// Determine how to descend further into a syntax node tree from a given node.
-///
-/// - Parameters:
-///   - node: The syntax node currently being walked.
-///
-/// - Returns: Whether or not to descend into `node` and visit its children.
-private func _continueKind(for node: Syntax) -> SyntaxVisitorContinueKind {
-  switch node.kind {
-  case .tryExpr, .awaitExpr, .consumeExpr, .borrowExpr, .unsafeExpr:
-    // If this node represents an effectful expression, look inside it for
-    // additional such expressions.
-    return .visitChildren
-  case .closureExpr, .functionDecl:
-    // Do not delve into closures or function declarations.
-    return .skipChildren
-  case .variableDecl:
-    // Delve into variable declarations.
-    return .visitChildren
-  default:
-    // Do not delve into declarations other than variables.
-    if node.isProtocol((any DeclSyntaxProtocol).self) {
+  /// Determine how to descend further into a syntax node tree from a given node.
+  ///
+  /// - Parameters:
+  ///   - node: The syntax node currently being walked.
+  ///
+  /// - Returns: Whether or not to descend into `node` and visit its children.
+  private static func _continueKind(for node: Syntax) -> SyntaxVisitorContinueKind {
+    switch node.kind {
+    case .tryExpr, .awaitExpr, .consumeExpr, .borrowExpr, .unsafeExpr:
+      // If this node represents an effect expression, look inside it for
+      // additional such expressions.
+      return .visitChildren
+    case .closureExpr, .functionDecl:
+      // Do not delve into closures or function declarations.
       return .skipChildren
+    case .variableDecl:
+      // Delve into variable declarations.
+      return .visitChildren
+    default:
+      // Do not delve into declarations other than variables.
+      if node.isProtocol((any DeclSyntaxProtocol).self) {
+        return .skipChildren
+      }
+    }
+
+    // Recurse into everything else.
+    return .visitChildren
+  }
+
+  /// A syntax visitor class that looks for effect keywords in a given
+  /// expression.
+  private final class _EffectFinder: SyntaxAnyVisitor {
+    /// The effect keywords discovered so far.
+    var effectKeywords: Set<Keyword> = []
+
+    override func visitAny(_ node: Syntax) -> SyntaxVisitorContinueKind {
+      if let expr = node.as(ExprSyntax.self), let keyword = _effectKeyword(for: expr) {
+        effectKeywords.insert(keyword)
+      }
+
+      return _continueKind(for: node)
     }
   }
 
-  // Recurse into everything else.
-  return .visitChildren
-}
+  /// Find effect keywords in a syntax node and its lexical context.
+  ///
+  /// - Parameters:
+  ///   - node: The node to inspect.
+  ///   - context: The macro context in which the expression is being parsed.
+  ///
+  /// - Returns: A set of effect keywords such as `await` that are present in
+  ///   `node` or in its lexical context.
+  ///
+  /// This function does not descend into function declarations or closure
+  /// expressions because they represent distinct lexical contexts and their
+  /// effects are uninteresting in the context of `node` unless they are called.
+  static func find(within node: some SyntaxProtocol, in context: some MacroExpansionContext) -> Self {
+    let effectFinder = _EffectFinder(viewMode: .sourceAccurate)
+    effectFinder.walk(node)
+    let withinNode = effectFinder.effectKeywords
 
-/// A syntax visitor class that looks for effectful keywords in a given
-/// expression.
-private final class _EffectFinder: SyntaxAnyVisitor {
-  /// The effect keywords discovered so far.
-  var effectKeywords: Set<Keyword> = []
+    // The lexical context is ordered from innermost to outermost, and we are most
+    // interested in keywords near the macro expansion, so don't use reversed().
+    let result = context.lexicalContext.lazy
+      .prefix { _continueKind(for: $0) == .visitChildren }
+      .compactMap { $0.as(ExprSyntax.self) }
+      .compactMap(_effectKeyword(for:))
+    let inLexicalContext = Set(result)
 
-  override func visitAny(_ node: Syntax) -> SyntaxVisitorContinueKind {
-    if let expr = node.as(ExprSyntax.self), let keyword = _effectKeyword(for: expr) {
-      effectKeywords.insert(keyword)
-    }
-
-    return _continueKind(for: node)
+    return Self(withinNode: withinNode, inLexicalContext: inLexicalContext)
   }
-}
-
-/// Find effectful keywords in a syntax node.
-///
-/// - Parameters:
-///   - node: The node to inspect.
-///
-/// - Returns: A set of effectful keywords such as `await` that are present in
-///   `node`.
-///
-/// This function does not descend into function declarations or closure
-/// expressions because they represent distinct lexical contexts and their
-/// effects are uninteresting in the context of `node` unless they are called.
-func findEffectKeywords(in node: some SyntaxProtocol) -> Set<Keyword> {
-  let effectFinder = _EffectFinder(viewMode: .sourceAccurate)
-  effectFinder.walk(node)
-  return effectFinder.effectKeywords
-}
-
-/// Find effectful keywords in a macro's lexical context.
-///
-/// - Parameters:
-///   - context: The macro context in which the expression is being parsed.
-///
-/// - Returns: A set of effectful keywords such as `await` that are present in
-///   `context` and would apply to an expression macro during its expansion.
-func findEffectKeywords(in context: some MacroExpansionContext) -> Set<Keyword> {
-  // The lexical context is ordered from innermost to outermost, and we are most
-  // interested in keywords near the macro expansion, so don't use reversed().
-  let result = context.lexicalContext.lazy
-    .prefix { _continueKind(for: $0) == .visitChildren }
-    .compactMap { $0.as(ExprSyntax.self) }
-    .compactMap(_effectKeyword(for:))
-  return Set(result)
 }
 
 extension BidirectionalCollection<Syntax> {
-  /// The suffix of syntax nodes in this collection which are effectful
+  /// The suffix of syntax nodes in this collection which are effect
   /// expressions, such as those for `try` or `await`.
   var trailingEffectExpressions: some Collection<Syntax> {
     reversed()
       .prefix { node in
         // This could be simplified if/when swift-syntax introduces a protocol
-        // which all effectful expression syntax node types conform to.
+        // which all effect expression syntax node types conform to.
         // See https://github.com/swiftlang/swift-syntax/issues/3040
         node.is(TryExprSyntax.self) || node.is(AwaitExprSyntax.self) || node.is(UnsafeExprSyntax.self)
       }
@@ -155,94 +166,112 @@ extension ExprSyntaxProtocol {
 
 // MARK: - Inserting effect keywords/thunks
 
-/// Make a function call expression to an effectful thunk function provided by
-/// the testing library.
-///
-/// - Parameters:
-///   - thunkName: The unqualified name of the thunk function to call. This
-///     token must be the name of a function in the `Testing` module.
-///   - expr: The expression to thunk.
-///
-/// - Returns: An expression representing a call to the function named
-///   `thunkName`, passing `expr`.
-private func _makeCallToEffectfulThunk(_ thunkName: TokenSyntax, passing expr: some ExprSyntaxProtocol) -> ExprSyntax {
-  ExprSyntax(
-    FunctionCallExprSyntax(
-      calledExpression: MemberAccessExprSyntax(
-        base: DeclReferenceExprSyntax(baseName: .identifier("Testing")),
-        declName: DeclReferenceExprSyntax(baseName: thunkName)
-      ),
-      leftParen: .leftParenToken(),
-      rightParen: .rightParenToken()
-    ) {
-      LabeledExprSyntax(expression: expr.trimmed)
+extension EffectKeywords {
+  /// Make a function call expression to an effect thunk function provided by
+  /// the testing library.
+  ///
+  /// - Parameters:
+  ///   - thunkName: The unqualified name of the thunk function to call. This
+  ///     token must be the name of a function in the `Testing` module.
+  ///   - expr: The expression to thunk.
+  ///
+  /// - Returns: An expression representing a call to the function named
+  ///   `thunkName`, passing `expr`.
+  private static func _makeCallToEffectThunk(_ thunkName: TokenSyntax, passing expr: some ExprSyntaxProtocol) -> ExprSyntax {
+    ExprSyntax(
+      FunctionCallExprSyntax(
+        calledExpression: MemberAccessExprSyntax(
+          base: DeclReferenceExprSyntax(baseName: .identifier("Testing")),
+          declName: DeclReferenceExprSyntax(baseName: thunkName)
+        ),
+        leftParen: .leftParenToken(),
+        rightParen: .rightParenToken()
+      ) {
+        LabeledExprSyntax(expression: expr.trimmed)
+      }
+    )
+  }
+
+  /// Apply the effect keywords (e.g. `try` or `await`) represented by this
+  /// instance to an expression using thunk functions provided by the testing
+  /// library.
+  ///
+  /// - Parameters:
+  ///   - expr: The expression to apply the keywords and thunk functions to.
+  ///   - insertThunkCalls: Whether or not to also insert calls to thunks to
+  ///     ensure the inserted keywords do not generate warnings. If you aren't
+  ///     sure whether thunk calls are needed, pass `true`.
+  ///
+  /// - Returns: A copy of `expr` if no changes are needed, or an expression
+  ///   that adds the keywords in `self` to `expr`.
+  func apply(to expr: some ExprSyntaxProtocol, insertThunkCalls: Bool = true) -> ExprSyntax {
+    Self.apply(self.all, to: expr, insertThunkCalls: insertThunkCalls)
+  }
+
+  /// Apply the given effect keywords (i.e. `try` and `await`) to an expression
+  /// using thunk functions provided by the testing library.
+  ///
+  /// - Parameters:
+  ///   - effectKeywords: The effect keywords to apply.
+  ///   - expr: The expression to apply the keywords and thunk functions to.
+  ///   - insertThunkCalls: Whether or not to also insert calls to thunks to
+  ///     ensure the inserted keywords do not generate warnings. If you aren't
+  ///     sure whether thunk calls are needed, pass `true`.
+  ///
+  /// - Returns: A copy of `expr` if no changes are needed, or an expression
+  ///   that adds the keywords in `effectKeywords` to `expr`.
+  static func apply(_ effectKeywords: Set<Keyword>, to expr: some ExprSyntaxProtocol, insertThunkCalls: Bool = true) -> ExprSyntax {
+    let originalExpr = expr
+    var expr = ExprSyntax(expr.trimmed)
+
+    let needAwait = effectKeywords.contains(.await) && !expr.is(AwaitExprSyntax.self)
+    let needTry = effectKeywords.contains(.try) && !expr.is(TryExprSyntax.self)
+    let needUnsafe = effectKeywords.contains(.unsafe) && !expr.is(UnsafeExprSyntax.self)
+
+    // First, add thunk function calls.
+    if insertThunkCalls {
+      if needAwait {
+        expr = _makeCallToEffectThunk(.identifier("__requiringAwait"), passing: expr)
+      }
+      if needTry {
+        expr = _makeCallToEffectThunk(.identifier("__requiringTry"), passing: expr)
+      }
+      if needUnsafe {
+        expr = _makeCallToEffectThunk(.identifier("__requiringUnsafe"), passing: expr)
+      }
     }
-  )
-}
 
-/// Apply the given effectful keywords (i.e. `try` and `await`) to an expression
-/// using thunk functions provided by the testing library.
-///
-/// - Parameters:
-///   - effectfulKeywords: The effectful keywords to apply.
-///   - expr: The expression to apply the keywords and thunk functions to.
-///   - insertThunkCalls: Whether or not to also insert calls to thunks to
-///   	ensure the inserted keywords do not generate warnings. If you aren't
-///     sure whether thunk calls are needed, pass `true`.
-///
-/// - Returns: A copy of `expr` if no changes are needed, or an expression that
-///   adds the keywords in `effectfulKeywords` to `expr`.
-func applyEffectfulKeywords(_ effectfulKeywords: Set<Keyword>, to expr: some ExprSyntaxProtocol, insertThunkCalls: Bool = true) -> ExprSyntax {
-  let originalExpr = expr
-  var expr = ExprSyntax(expr.trimmed)
-
-  let needAwait = effectfulKeywords.contains(.await) && !expr.is(AwaitExprSyntax.self)
-  let needTry = effectfulKeywords.contains(.try) && !expr.is(TryExprSyntax.self)
-  let needUnsafe = effectfulKeywords.contains(.unsafe) && !expr.is(UnsafeExprSyntax.self)
-
-  // First, add thunk function calls.
-  if insertThunkCalls {
+    // Then add keyword expressions. (We do this separately so we end up writing
+    // `try await __r(__r(self))` instead of `try __r(await __r(self))` which is
+    // less accepted by the compiler.)
     if needAwait {
-      expr = _makeCallToEffectfulThunk(.identifier("__requiringAwait"), passing: expr)
+      expr = ExprSyntax(
+        AwaitExprSyntax(
+          awaitKeyword: .keyword(.await, trailingTrivia: .space),
+          expression: expr
+        )
+      )
     }
     if needTry {
-      expr = _makeCallToEffectfulThunk(.identifier("__requiringTry"), passing: expr)
+      expr = ExprSyntax(
+        TryExprSyntax(
+          tryKeyword: .keyword(.try, trailingTrivia: .space),
+          expression: expr
+        )
+      )
     }
     if needUnsafe {
-      expr = _makeCallToEffectfulThunk(.identifier("__requiringUnsafe"), passing: expr)
+      expr = ExprSyntax(
+        UnsafeExprSyntax(
+          unsafeKeyword: .keyword(.unsafe, trailingTrivia: .space),
+          expression: expr
+        )
+      )
     }
-  }
 
-  // Then add keyword expressions. (We do this separately so we end up writing
-  // `try await __r(__r(self))` instead of `try __r(await __r(self))` which is
-  // less accepted by the compiler.)
-  if needAwait {
-    expr = ExprSyntax(
-      AwaitExprSyntax(
-        awaitKeyword: .keyword(.await, trailingTrivia: .space),
-        expression: expr
-      )
-    )
-  }
-  if needTry {
-    expr = ExprSyntax(
-      TryExprSyntax(
-        tryKeyword: .keyword(.try, trailingTrivia: .space),
-        expression: expr
-      )
-    )
-  }
-  if needUnsafe {
-    expr = ExprSyntax(
-      UnsafeExprSyntax(
-        unsafeKeyword: .keyword(.unsafe, trailingTrivia: .space),
-        expression: expr
-      )
-    )
-  }
+    expr.leadingTrivia = originalExpr.leadingTrivia
+    expr.trailingTrivia = originalExpr.trailingTrivia
 
-  expr.leadingTrivia = originalExpr.leadingTrivia
-  expr.trailingTrivia = originalExpr.trailingTrivia
-
-  return expr
+    return expr
+  }
 }
