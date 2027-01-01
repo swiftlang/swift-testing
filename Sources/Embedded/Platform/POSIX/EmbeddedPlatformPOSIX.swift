@@ -68,15 +68,11 @@ private nonisolated(unsafe) let _embeddedTargetInfo: UnsafeMutablePointer<CChar>
   }
 
   return withUnsafeBytes(of: name.release) { release in
-    unsafe release.withMemoryRebound(to: CChar.self) { release in
-      withUnsafeBytes(of: name.version) { version in
-        unsafe version.withMemoryRebound(to: CChar.self) { version in
-          unsafe withVaList([release.baseAddress!, version.baseAddress!]) { args in
-            withUnsafeTemporaryAllocation(of: CChar.self, capacity: release.count + version.count + 16) { buffer in
-              _ = unsafe vsnprintf(buffer.baseAddress!, buffer.count, "%s (%s)", args)
-              return unsafe strdup(buffer.baseAddress!)
-            }
-          }
+    withUnsafeBytes(of: name.version) { version in
+      unsafe withVaList([release.baseAddress!, version.baseAddress!]) { args in
+        withUnsafeTemporaryAllocation(of: CChar.self, capacity: release.count + version.count + 16) { buffer in
+          _ = unsafe vsnprintf(buffer.baseAddress!, buffer.count, "%s (%s)", args)
+          return unsafe strdup(buffer.baseAddress!)
         }
       }
     }

@@ -8,9 +8,11 @@
 // See https://swift.org/CONTRIBUTORS.txt for Swift project authors
 //
 
+#if canImport(_TestingInternals)
 private import _TestingInternals
+#endif
 
-extension Span where Element: Equatable {
+extension Span {
   /// Test whether the span contains an element matching a predicate function.
   ///
   /// - Parameters:
@@ -23,9 +25,22 @@ extension Span where Element: Equatable {
       unsafe buffer.contains(where: predicate)
     }
   }
+
+  /// Test whether every element of the span matches a predicate function.
+  ///
+  /// - Parameters:
+  ///   - predicate: The predicate function with which to compare elements.
+  ///
+  /// - Returns: Whether or not `predicate(e)` equals `true` for every element
+  ///   `e` in this span.
+  func allSatisfy(_ predicate: (Element) -> Bool) -> Bool {
+    withUnsafeBufferPointer { buffer in
+      unsafe buffer.allSatisfy(predicate)
+    }
+  }
 }
 
-extension Span where Element == UInt8 {
+extension Span where Element: BinaryInteger, Element.Magnitude == UInt8 {
   /// Find the given element within this span.
   ///
   /// - Parameters:
@@ -34,21 +49,24 @@ extension Span where Element == UInt8 {
   /// - Returns: The first index in `self` where the element equals `element`,
   ///   or `nil` if `element` was not found. If `self` is empty, returns `nil`.
   func firstIndex(of element: Element) -> Index? {
-    // NOTE: Collection.firstIndex(of:) is very slow in DEBUG configuration
-    // because it is completely unspecialized, so drop to memmem() to find the
-    // range.
     if isEmpty {
       return nil
     }
     return withUnsafeBufferPointer { buffer in
+#if canImport(_TestingInternals)
+      // NOTE: Collection.firstIndex(of:) is very slow in DEBUG configuration
+      // because it is completely unspecialized, so drop to memchr() when
+      // available to find the range.
       guard let address = unsafe memchr(buffer.baseAddress!, CInt(element), buffer.count) else {
         return nil
       }
       return unsafe UnsafeRawPointer(address) - UnsafeRawPointer(buffer.baseAddress!)
+#else
+      return unsafe buffer.firstIndex(of: element)
+#endif
     }
   }
 
-#if !os(Windows) // no memmem()
   /// Find the given smaller span within this span.
   ///
   /// - Parameters:
@@ -58,23 +76,26 @@ extension Span where Element == UInt8 {
   ///   `other` was not found. If either `self` or `other` is empty, returns
   ///   `nil`.
   func firstRange(of other: borrowing Self) -> Range<Index>? {
-    // NOTE: Collection.firstRange(of:) is very slow in DEBUG configuration
-    // because it is completely unspecialized, so drop to memmem() to find the
-    // range.
     if isEmpty || other.isEmpty {
       return nil
     }
     return other.withUnsafeBufferPointer { other in
       withUnsafeBufferPointer { buffer in
+#if canImport(_TestingInternals) && !os(Windows) // Windows doesn't have memmem()
+        // NOTE: Collection.firstRange(of:) is very slow in DEBUG configuration
+        // because it is completely unspecialized, so drop to memmem() when
+        // available to find the range.
         guard let address = unsafe memmem(buffer.baseAddress!, buffer.count, other.baseAddress!, other.count) else {
           return nil
         }
         let offset = unsafe UnsafeRawPointer(address) - UnsafeRawPointer(buffer.baseAddress!)
         return offset ..< (offset + other.count)
+#else
+        return unsafe buffer.firstRange(of: other)
+#endif
       }
     }
   }
-#endif
 }
 
 // MARK: -
@@ -111,7 +132,7 @@ extension String {
     self = span.withUnsafeBufferPointer { unsafe Self(decoding: $0, as: unicodeEncoding) }
   }
 
-  /// Create a string by decoding the given Unicode span.
+  /// Create a string by decoding and validating the given Unicode span.
   ///
   /// - Parameters:
   ///   - span: The span to decode. This span must contain valid Unicode code
@@ -122,6 +143,26 @@ extension String {
   @available(_stringInitValidatingAPI, *)
   init?<U>(validating span: Span<U.CodeUnit>, as unicodeEncoding: U.Type) where U: Unicode.Encoding {
     let result = span.withUnsafeBufferPointer { unsafe Self(validating: $0, as: unicodeEncoding) }
+    guard let result else {
+      return nil
+    }
+    self = result
+  }
+
+  /// Create a string by decoding and validating the given span containing a
+  /// `NUL`-terminated UTF-8 C string.
+  ///
+  /// - Parameters:
+  ///   - span: The span to decode. This span must contain valid UTF8 code
+  ///     points followed by a `NUL` code unit. There may be additional valid or
+  ///     invalid code units following the `NUL`, which are ignored.
+  ///
+  /// If the string could not be decoded, this initializer returns `nil`.
+  init?(validatingCString span: Span<CChar>) {
+    if nil == span.firstIndex(of: 0) {
+      return nil
+    }
+    let result = span.withUnsafeBufferPointer { unsafe String(validatingCString: $0.baseAddress!) }
     guard let result else {
       return nil
     }

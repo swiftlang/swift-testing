@@ -153,7 +153,7 @@ extension _AttachableURLWrapper: FileClonable {
       // we can still benefit from an in-kernel copy instead.
       flags |= swt_COPY_FILE_RANGE_CLONE()
     }
-    let fileCloned = unsafe -1 != copy_file_range(srcFD, nil, dstFD, nil, Int(SSIZE_MAX), flags)
+    let fileCloned = -1 != copy_file_range(srcFD, nil, dstFD, nil, Int(SSIZE_MAX), flags)
 #endif
     if !fileCloned {
       // Failed to clone, but we already created the file, so we must unlink it

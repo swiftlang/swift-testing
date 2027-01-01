@@ -201,7 +201,6 @@ extension ABI.VersionNumber: Codable {
   ///
   /// - Throws: Any error that prevented decoding an instance of this type.
   public init(fromRecordJSON recordJSON: borrowing Span<UInt8>) throws(any Error) {
-#if !os(Windows) // no memmem()
     // This is sneaky: if we find the substring ""version": "" in the JSON, and
     // we only find it once, we can assume that what follows up to a comma,
     // whitespace, or brace must be the record's version. This is not a safe or
@@ -249,7 +248,6 @@ extension ABI.VersionNumber: Codable {
         return
       }
     }
-#endif
 
     struct MinimalRecord: Decodable {
       var version: ABI.VersionNumber

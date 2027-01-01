@@ -20,7 +20,7 @@ private import SwiftShims
 ///
 /// This value is not part of the public interface of the testing library.
 let operatingSystemVersion: String = {
-#if !SWT_NO_SYSCTL && os(anyAppleOS)
+#if !SWT_NO_SYSCTL && os(anyAppleOS) && false
   let productVersion = unsafe sysctlbyname("kern.osproductversion", as: String.self) ?? ""
   let buildNumber = unsafe sysctlbyname("kern.osversion", as: String.self) ?? ""
   switch (productVersion, buildNumber) {
@@ -37,14 +37,10 @@ let operatingSystemVersion: String = {
   var name = utsname()
   if unsafe 0 == uname(&name) {
     let release = withUnsafeBytes(of: name.release) { release in
-      unsafe release.withMemoryRebound(to: CChar.self) { release in
-        unsafe String(validatingCString: release.baseAddress!) ?? ""
-      }
+      String(validatingCString: Span(viewing: unsafe release.bytes)) ?? ""
     }
     let version = withUnsafeBytes(of: name.version) { version in
-      unsafe version.withMemoryRebound(to: CChar.self) { version in
-        unsafe String(validatingCString: version.baseAddress!) ?? ""
-      }
+      String(validatingCString: Span(viewing: unsafe version.bytes)) ?? ""
     }
     switch (release, version) {
     case ("", ""):
@@ -262,11 +258,18 @@ func sysctlbyname(_ name: String, as _: String.Type) -> String? {
   name.withCString { name in
     var szValue = 0
     if unsafe 0 == sysctlbyname(name, nil, &szValue, nil, 0) {
-      return withUnsafeTemporaryAllocation(of: CChar.self, capacity: szValue) { buffer in
-        if unsafe 0 == sysctlbyname(name, buffer.baseAddress!, &szValue, nil, 0) {
-          return unsafe String(validatingCString: buffer.baseAddress!)
+      return withTemporaryAllocation(of: CChar.self, capacity: szValue) { output -> String? in
+        let result = unsafe output.withUnsafeMutableBufferPointer { buffer, initializedCount in
+          let result = unsafe sysctlbyname(name, buffer.baseAddress!, &szValue, nil, 0)
+          if result == 0 {
+            initializedCount = szValue
+          }
+          return result
         }
-        return nil
+        guard result == 0 else {
+          return nil
+        }
+        return String(validatingCString: output.span)
       }
     }
     return nil
@@ -283,10 +286,12 @@ func sysctlbyname(_ name: String, as _: String.Type) -> String? {
 /// - Returns: The value of the requested system property, or `nil` if it could
 ///   not be read or could not be converted to a string.
 func systemProperty(named name: String) -> String? {
-  withUnsafeTemporaryAllocation(of: CChar.self, capacity: Int(PROP_VALUE_MAX)) { buffer in
-    let length = unsafe __system_property_get(name, buffer.baseAddress!)
-    if length > 0 {
-      return unsafe String(validatingCString: buffer.baseAddress!)
+  withTemporaryAllocation(of: CChar.self, capacity: Int(PROP_VALUE_MAX)) { output in
+    unsafe output.withUnsafeMutableBufferPointer { buffer, initializedCount in
+      initializedCount = Int(clamping: unsafe __system_property_get(name, buffer.baseAddress!)) + 1
+    }
+    if output.count > 1 {
+      return unsafe String(validatingCString: output.span)
     }
     return nil
   }

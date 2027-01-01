@@ -62,22 +62,21 @@ package struct Win32Error: Error, RawRepresentable {
 ///
 /// - Returns: A Swift string equal to the result of `strerror()` from the C
 ///   standard library.
-@diagnose(StrictMemorySafety, as: ignored)
 func strerror(_ errorCode: CInt) -> String {
 #if !hasFeature(Embedded)
 #if os(Windows)
   String(unsafeUninitializedCapacity: 1024) { buffer in
-    _ = strerror_s(buffer.baseAddress!, buffer.count, errorCode)
-    return strnlen(buffer.baseAddress!, buffer.count)
+    _ = unsafe strerror_s(buffer.baseAddress!, buffer.count, errorCode)
+    return unsafe strnlen(buffer.baseAddress!, buffer.count)
   }
 #elseif os(FreeBSD) || os(OpenBSD)
   // FreeBSD's/OpenBSD's implementation of strerror() is not thread-safe.
   String(unsafeUninitializedCapacity: 1024) { buffer in
-    _ = strerror_r(errorCode, buffer.baseAddress!, buffer.count)
-    return strnlen(buffer.baseAddress!, buffer.count)
+    _ = unsafe strerror_r(errorCode, buffer.baseAddress!, buffer.count)
+    return unsafe strnlen(buffer.baseAddress!, buffer.count)
   }
 #else
-  String(cString: _TestingInternals.strerror(errorCode))
+  unsafe String(cString: _TestingInternals.strerror(errorCode))
 #endif
 #else
   "An error occurred (\(errorCode).)"
@@ -91,7 +90,6 @@ extension CError: CustomStringConvertible {
 }
 
 #if os(Windows)
-@diagnose(StrictMemorySafety, as: ignored)
 extension Win32Error: CustomStringConvertible {
   package var description: String {
     let (address, count) = withUnsafeTemporaryAllocation(of: LPWSTR?.self, capacity: 1) { buffer in
@@ -101,8 +99,8 @@ extension Win32Error: CustomStringConvertible {
       // heap-allocated string. However, the signature for FormatMessageW()
       // still takes an LPWSTR? (Optional<UnsafeMutablePointer<CWideChar>>), so
       // we need to temporarily mis-cast the pointer before we can pass it in.
-      let count = buffer.withMemoryRebound(to: CWideChar.self) { buffer in
-        FormatMessageW(
+      let count = unsafe buffer.withMemoryRebound(to: CWideChar.self) { buffer in
+        unsafe FormatMessageW(
           DWORD(FORMAT_MESSAGE_ALLOCATE_BUFFER) | DWORD(FORMAT_MESSAGE_FROM_SYSTEM) | DWORD(FORMAT_MESSAGE_IGNORE_INSERTS) | DWORD(FORMAT_MESSAGE_MAX_WIDTH_MASK),
           nil,
           rawValue,
@@ -112,12 +110,12 @@ extension Win32Error: CustomStringConvertible {
           nil
         )
       }
-      return (buffer.moveElement(from: buffer.startIndex), count)
+      return (unsafe buffer.moveElement(from: buffer.startIndex), count)
     }
     defer {
-      LocalFree(address)
+      unsafe LocalFree(address)
     }
-    if count > 0, let address, var result = String.decodeCString(address, as: UTF16.self)?.result {
+    if count > 0, let address = unsafe address, var result = unsafe String.decodeCString(address, as: UTF16.self)?.result {
       // Some of the strings produced by FormatMessageW() have trailing
       // whitespace we will want to remove.
       while let lastCharacter = result.last, lastCharacter.isWhitespace {
