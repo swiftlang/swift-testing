@@ -136,6 +136,7 @@ public struct TestContentRecord<T> where T: DiscoverableAsTestContent {
   /// The context of this test content record.
   public var context: Context {
     T.validateMemoryLayout()
+    // FIXME: migrate to Span(ofOne:)
     return withUnsafeBytes(of: _record.context) { context in
       unsafe context.load(as: Context.self)
     }
@@ -143,36 +144,6 @@ public struct TestContentRecord<T> where T: DiscoverableAsTestContent {
 
   /// The type of the `hint` argument to ``load(withHint:)``.
   public typealias Hint = T.TestContentAccessorHint
-
-  /// Invoke an accessor function to load a test content record.
-  ///
-  /// - Parameters:
-  ///   - accessor: The accessor function to call.
-  ///   - typeAddress: A pointer to the type of test content record.
-  ///   - hint: An optional hint value.
-  ///
-  /// - Returns: An instance of the test content type `T`, or `nil` if the
-  ///   underlying test content record did not match `hint` or otherwise did not
-  ///   produce a value.
-  ///
-  /// Do not call this function directly. Instead, call ``load(withHint:)``.
-  private static func _load(using accessor: _TestContentRecordAccessor, withTypeAt typeAddress: UnsafeRawPointer, withHint hint: Hint? = nil) -> T? {
-    withTemporaryAllocation(of: T.self, capacity: 1) { output in
-      unsafe output.withUnsafeMutableBufferPointer { buffer, initializedCount in
-        // TODO: adopt SE-0561
-        if let hint {
-          withUnsafePointer(to: hint) { hint in
-            if unsafe accessor(buffer.baseAddress!, typeAddress, hint, 0) {
-              initializedCount += 1
-            }
-          }
-        } else if unsafe accessor(buffer.baseAddress!, typeAddress, nil, 0) {
-          initializedCount += 1
-        }
-      }
-      return output.isEmpty ? nil : output.removeLast()
-    }
-  }
 
   /// Load the value represented by this record.
   ///
@@ -192,8 +163,21 @@ public struct TestContentRecord<T> where T: DiscoverableAsTestContent {
       return nil
     }
 
-    return withUnsafePointer(to: T.self) { typeAddress in
-      unsafe Self._load(using: accessor, withTypeAt: typeAddress, withHint: hint)
+    var type = T.self
+    return withTemporaryAllocation(of: T.self, capacity: 1) { output in
+      unsafe output.withUnsafeMutableBufferPointer { buffer, initializedCount in
+        // TODO: adopt SE-0561
+        if let hint {
+          withUnsafePointer(to: hint) { hint in
+            if unsafe accessor(buffer.baseAddress!, &type, hint, 0) {
+              initializedCount += 1
+            }
+          }
+        } else if unsafe accessor(buffer.baseAddress!, &type, nil, 0) {
+          initializedCount += 1
+        }
+      }
+      return output.isEmpty ? nil : output.removeLast()
     }
   }
 }
@@ -250,12 +234,11 @@ extension DiscoverableAsTestContent {
     validateMemoryLayout()
 
     return SectionBounds.all(.testContent).lazy.flatMap { [kind = testContentKind.rawValue] sb in
-      sb.bytes.withUnsafeBytes { bytes in
-        unsafe bytes.withMemoryRebound(to: _TestContentRecord.self) { buffer in
-          buffer.indices.lazy
-            .filter { unsafe buffer[$0].kind == kind }
-            .map { unsafe TestContentRecord<Self>(imageAddress: sb.imageAddress, recordAddress: buffer.baseAddress! + $0) }
-        }
+      let span = unsafe sb.bytes._unsafeView(as: _TestContentRecord.self)
+      return span.withUnsafeBufferPointer { buffer in
+        buffer.indices.lazy
+          .filter { unsafe buffer[$0].kind == kind }
+          .map { unsafe TestContentRecord<Self>(imageAddress: sb.imageAddress, recordAddress: buffer.baseAddress! + $0) }
       }
     }
   }
